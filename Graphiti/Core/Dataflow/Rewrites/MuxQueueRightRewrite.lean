@@ -31,6 +31,7 @@ def matcher : Pattern String (String × Nat) 2 := fun g => do
     ) none | MonadExceptOf.throw RewriteError.done
   return list
 
+@[drunfold_defs]
 def lhs : ExprHigh String (String × Nat) := [graph|
     i_1 [type = "io"];
     i_2 [type = "io"];
@@ -48,12 +49,15 @@ def lhs : ExprHigh String (String × Nat) := [graph|
     q -> mux [from="out1", to="in3"];
   ]
 
+@[drunfold_defs]
 def lhs_extract := (lhs T).extract ["q", "mux"] |>.get rfl
 
 theorem double_check_empty_snd : (lhs_extract T).snd = ExprHigh.mk ∅ ∅ := by rfl
 
-def lhsLower := (lhs_extract T).fst.lower.get rfl
+@[drunfold_defs]
+def lhsLower := (lhs_extract T).fst.lower_TR.get rfl
 
+@[drunfold_defs]
 def rhs : ExprHigh String (String × Nat) := [graph|
     i_1 [type = "io"];
     i_2 [type = "io"];
@@ -68,9 +72,11 @@ def rhs : ExprHigh String (String × Nat) := [graph|
     mux -> o_out [from="out1"];
   ]
 
+@[drunfold_defs]
 def rhs_extract := (rhs M).extract ["mux"] |>.get rfl
 
-def rhsLower := (rhs_extract M).fst.lower.get rfl
+@[drunfold_defs]
+def rhsLower := (rhs_extract M).fst.lower_TR.get rfl
 
 def findRhs mod := (rhs_extract 0).fst.modules.find? mod |>.map Prod.fst
 

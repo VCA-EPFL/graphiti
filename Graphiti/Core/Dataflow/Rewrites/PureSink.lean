@@ -30,6 +30,7 @@ def matcher : Pattern String (String × Nat) 2 := fun g => do
 
 variable (types : Vector Nat 2)
 
+@[drunfold_defs]
 def lhs : ExprHigh String (String × Nat) := [graph|
     i [type = "io"];
 
@@ -40,14 +41,17 @@ def lhs : ExprHigh String (String × Nat) := [graph|
     pure -> sink [from="out1", to="in1"];
   ]
 
+@[drunfold_defs]
 def lhs_extract := (lhs types).extract ["pure", "sink"] |>.get rfl
 
 theorem double_check_empty_snd : (lhs_extract types).snd = ExprHigh.mk ∅ ∅ := by rfl
 
-def lhsLower := (lhs_extract types).fst.lower.get rfl
+@[drunfold_defs]
+def lhsLower := (lhs_extract types).fst.lower_TR.get rfl
 
 variable (max_type : Nat)
 
+@[drunfold_defs]
 def rhs : ExprHigh String (String × Nat) := [graph|
     i [type = "io"];
 
@@ -56,9 +60,11 @@ def rhs : ExprHigh String (String × Nat) := [graph|
     i -> sink [to="in1"];
   ]
 
+@[drunfold_defs]
 def rhs_extract := (rhs max_type).extract ["sink"] |>.get rfl
 
-def rhsLower := (rhs_extract max_type).fst.lower.get rfl
+@[drunfold_defs]
+def rhsLower := (rhs_extract max_type).fst.lower_TR.get rfl
 
 def findRhs mod := (rhs_extract 0).1.modules.find? mod |>.map Prod.fst
 

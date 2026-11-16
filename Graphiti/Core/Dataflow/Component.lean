@@ -143,7 +143,7 @@ def cons_n {T} (n : Nat) (l : List (List T)) (t : T) : Option (List (List T)) :=
         λ ind => (↑ind, ⟨ T, λ ol el nl =>
           .some ol = cons_n ind nl el
       ⟩)) |>.toAssocList,
-    init_state := λ s => s = [],
+    init_state := λ s => s = List.replicate n [],
   }
 
 @[drunfold, drcomponents] def queue T (name := "queue") : NatModule (Named name (List T)) :=
@@ -836,8 +836,18 @@ def well_formed'' (s : String) (m : TModule1 String) : Prop :=
   | "branch" => ∃ T, m = ⟨_, StringModule.branch T⟩
   | "cntrl_merge" => ∃ T, m = ⟨_, StringModule.cntrl_merge T⟩
   | "constant" => ∃ (T : Sigma id), m = ⟨_, StringModule.constant T.2⟩
+  | "constantNat" => ∃ (T : Sigma id), m = ⟨_, StringModule.constant T.2⟩
+  | "constantBool" => ∃ (T : Sigma id), m = ⟨_, StringModule.constant T.2⟩
   | "fork" => ∃ (T : Type _ × Nat), m = ⟨_, StringModule.fork T.1 T.2⟩
   | "fork2" => ∃ T, m = ⟨_, StringModule.fork2 T⟩
+  | "fork3" => ∃ T, m = ⟨_, StringModule.fork T 3⟩
+  | "fork4" => ∃ T, m = ⟨_, StringModule.fork T 4⟩
+  | "fork5" => ∃ T, m = ⟨_, StringModule.fork T 5⟩
+  | "fork6" => ∃ T, m = ⟨_, StringModule.fork T 6⟩
+  | "fork7" => ∃ T, m = ⟨_, StringModule.fork T 7⟩
+  | "fork8" => ∃ T, m = ⟨_, StringModule.fork T 8⟩
+  | "fork9" => ∃ T, m = ⟨_, StringModule.fork T 9⟩
+  | "fork10" => ∃ T, m = ⟨_, StringModule.fork T 10⟩
   | "init" => ∃ (T : Sigma id), m = ⟨_, StringModule.init T.1 T.2⟩
   | "initBool" => m = ⟨_, StringModule.init Bool false⟩
   | "join" => ∃ (T : Type _ × Type _), m = ⟨_, StringModule.join T.1 T.2⟩
@@ -846,13 +856,16 @@ def well_formed'' (s : String) (m : TModule1 String) : Prop :=
   | "merge2" => ∃ T, m = ⟨_, StringModule.merge T 2⟩
   | "mux" => ∃ T, m = ⟨_, StringModule.mux T⟩
   | "operator1" => ∃ (T : Type _ × (Sigma (λ x => Inhabited x)) × String), m = ⟨_, @StringModule.operator1 T.1 T.2.1.1 T.2.1.2 T.2.2⟩
+  | "cond_operator1" => ∃ (T : Type _ × (Sigma (λ x => Inhabited x)) × String), m = ⟨_, @StringModule.operator1 T.1 T.2.1.1 T.2.1.2 T.2.2⟩
   | "operator2" => ∃ (T : Type _ × Type _ × (Sigma (λ x => Inhabited x)) × String), m = ⟨_, @StringModule.operator2 T.1 T.2.1 T.2.2.1.1 T.2.2.1.2 T.2.2.2⟩
+  | "cond_operator2" => ∃ (T : Type _ × Type _ × (Sigma (λ x => Inhabited x)) × String), m = ⟨_, @StringModule.operator2 T.1 T.2.1 T.2.2.1.1 T.2.2.1.2 T.2.2.2⟩
   | "operator3" => ∃ (T : Type _ × Type _ × Type _ × (Sigma (λ x => Inhabited x)) × String), m = ⟨_, @StringModule.operator3 T.1 T.2.1 T.2.2.1 T.2.2.2.1.1 T.2.2.2.1.2 T.2.2.2.2⟩
   | "pure" => ∃ (T : Σ R, Σ S, R → S), m = ⟨_, StringModule.pure T.2.2⟩
   | "queue" => ∃ T, m = ⟨_, StringModule.queue T⟩
   | "sink" => ∃ (T : Type _ × Nat), m = ⟨_, StringModule.sink T.1 T.2⟩
   | "split" => ∃ (T : Type _ × Type _), m = ⟨_, StringModule.split T.1 T.2⟩
   | "tagger_untagger_val" => ∃ (T : Sigma (λ x => DecidableEq x) × Type _ × Type _), m = ⟨_, @StringModule.tagger_untagger_val T.1.1 T.1.2 T.2.1 T.2.2⟩
+  | "tag_untagger_val" => ∃ (T : Sigma (λ x => DecidableEq x) × Type _ × Type _), m = ⟨_, @StringModule.tagger_untagger_val T.1.1 T.1.2 T.2.1 T.2.2⟩
   | "tagger_untagger_val_ghost" => ∃ (T : Sigma (λ x => DecidableEq x) × Type _), m = ⟨_, @StringModule.tagger_untagger_val_ghost T.1.1 T.1.2 T.2⟩
   | _ => True
 
@@ -861,8 +874,18 @@ def well_formed' {α} (ε : Env String (String × α)) (s : String × α) : Prop
   | "branch" => ∃ T, ε s = some ⟨_, StringModule.branch T⟩
   | "cntrl_merge" => ∃ T, ε s = some ⟨_, StringModule.cntrl_merge T⟩
   | "constant" => ∃ (T : Sigma id), ε s = some ⟨_, StringModule.constant T.2⟩
+  | "constantNat" => ∃ (T : Sigma id), ε s = some ⟨_, StringModule.constant T.2⟩
+  | "constantBool" => ∃ (T : Sigma id), ε s = some ⟨_, StringModule.constant T.2⟩
   | "fork" => ∃ (T : Type _ × Nat), ε s = some ⟨_, StringModule.fork T.1 T.2⟩
   | "fork2" => ∃ T, ε s = some ⟨_, StringModule.fork2 T⟩
+  | "fork3" => ∃ T, ε s = some ⟨_, StringModule.fork T 3⟩
+  | "fork4" => ∃ T, ε s = some ⟨_, StringModule.fork T 4⟩
+  | "fork5" => ∃ T, ε s = some ⟨_, StringModule.fork T 5⟩
+  | "fork6" => ∃ T, ε s = some ⟨_, StringModule.fork T 6⟩
+  | "fork7" => ∃ T, ε s = some ⟨_, StringModule.fork T 7⟩
+  | "fork8" => ∃ T, ε s = some ⟨_, StringModule.fork T 8⟩
+  | "fork9" => ∃ T, ε s = some ⟨_, StringModule.fork T 9⟩
+  | "fork10" => ∃ T, ε s = some ⟨_, StringModule.fork T 10⟩
   | "init" => ∃ (T : Sigma id), ε s = some ⟨_, StringModule.init T.1 T.2⟩
   | "initBool" => ε s = some ⟨_, StringModule.init Bool false⟩
   | "join" => ∃ (T : Type _ × Type _), ε s = some ⟨_, StringModule.join T.1 T.2⟩
@@ -871,13 +894,16 @@ def well_formed' {α} (ε : Env String (String × α)) (s : String × α) : Prop
   | "merge2" => ∃ T, ε s = some ⟨_, StringModule.merge T 2⟩
   | "mux" => ∃ T, ε s = some ⟨_, StringModule.mux T⟩
   | "operator1" => ∃ (T : Type _ × (Sigma (λ x => Inhabited x)) × String), ε s = some ⟨_, @StringModule.operator1 T.1 T.2.1.1 T.2.1.2 T.2.2⟩
+  | "cond_operator1" => ∃ (T : Type _ × (Sigma (λ x => Inhabited x)) × String), ε s = some ⟨_, @StringModule.operator1 T.1 T.2.1.1 T.2.1.2 T.2.2⟩
   | "operator2" => ∃ (T : Type _ × Type _ × (Sigma (λ x => Inhabited x)) × String), ε s = some ⟨_, @StringModule.operator2 T.1 T.2.1 T.2.2.1.1 T.2.2.1.2 T.2.2.2⟩
+  | "cond_operator2" => ∃ (T : Type _ × Type _ × (Sigma (λ x => Inhabited x)) × String), ε s = some ⟨_, @StringModule.operator2 T.1 T.2.1 T.2.2.1.1 T.2.2.1.2 T.2.2.2⟩
   | "operator3" => ∃ (T : Type _ × Type _ × Type _ × (Sigma (λ x => Inhabited x)) × String), ε s = some ⟨_, @StringModule.operator3 T.1 T.2.1 T.2.2.1 T.2.2.2.1.1 T.2.2.2.1.2 T.2.2.2.2⟩
   | "pure" => ∃ (T : Σ R, Σ S, R → S), ε s = some ⟨_, StringModule.pure T.2.2⟩
   | "queue" => ∃ T, ε s = some ⟨_, StringModule.queue T⟩
   | "sink" => ∃ (T : Type _ × Nat), ε s = some ⟨_, StringModule.sink T.1 T.2⟩
   | "split" => ∃ (T : Type _ × Type _), ε s = some ⟨_, StringModule.split T.1 T.2⟩
   | "tagger_untagger_val" => ∃ (T : Sigma (λ x => DecidableEq x) × Type _ × Type _), ε s = some ⟨_, @StringModule.tagger_untagger_val T.1.1 T.1.2 T.2.1 T.2.2⟩
+  | "tag_untagger_val" => ∃ (T : Sigma (λ x => DecidableEq x) × Type _ × Type _), ε s = some ⟨_, @StringModule.tagger_untagger_val T.1.1 T.1.2 T.2.1 T.2.2⟩
   | "tagger_untagger_val_ghost" => ∃ (T : Sigma (λ x => DecidableEq x) × Type _), ε s = some ⟨_, @StringModule.tagger_untagger_val_ghost T.1.1 T.1.2 T.2⟩
   | _ => True
 
@@ -887,19 +913,20 @@ def well_formed {α} (ε : Env String (String × α)) : Prop :=
 def well_formed_alt {α} (ε : Env String (String × α)) : Prop :=
   ∀ s y, ε s = some y → well_formed'' s.1 y
 
+theorem well_formed'_eq {α} {ε : Env String (String × α)} {s m} (h : ε s = some m) :
+    well_formed' ε s = well_formed'' s.1 m := by
+  unfold well_formed' well_formed''
+  simp only [h, Option.some.injEq]
+
 theorem well_formed_alt_correct {α} {ε : Env String (String × α)} :
   well_formed ε ↔ well_formed_alt ε := by
   dsimp [well_formed, well_formed_alt]
   constructor
   · intro hwf s y hsome
-    have := hwf s (by simp [hsome])
-    dsimp [well_formed'', well_formed'] at *
-    split at this <;> (try obtain ⟨T, ht⟩ := this; exists T) <;> grind
+    simpa [well_formed'_eq hsome, hsome] using hwf s
   · intro hwf s hsome
-    obtain ⟨y, hsome'⟩ := Option.isSome_iff_exists.mp hsome
-    have := hwf _ _ hsome'
-    dsimp [well_formed'', well_formed'] at *
-    split at this <;> (try obtain ⟨T, ht⟩ := this; exists T) <;> grind
+    obtain ⟨y, h⟩ := Option.isSome_iff_exists.mp hsome
+    simpa [well_formed'_eq h] using hwf _ _ h
 
 end Graphiti.Env
 

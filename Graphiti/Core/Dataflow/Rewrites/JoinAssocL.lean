@@ -36,6 +36,7 @@ def identRenaming (s : String) (g : ExprHigh String String) : RewriteResultSL (A
   let next ← ofOption' (.error s!"{decl_name%}: could not find next node") <| followInput g s "in2"
   return [(next.inst, (.some "join1")), (s, (.some "join2"))].toAssocList
 
+@[drunfold_defs]
 def lhs : ExprHigh String (String × Nat) := [graph|
     i_0 [type = "io"];
     i_1 [type = "io"];
@@ -54,10 +55,13 @@ def lhs : ExprHigh String (String × Nat) := [graph|
     join2 -> o_out [from = "out1"];
   ]
 
+@[drunfold_defs]
 def lhs_extract := (lhs T).extract ["join1", "join2"] |>.get rfl
 theorem double_check_empty_snd : (lhs_extract T).snd = ExprHigh.mk ∅ ∅ := by rfl
-def lhsLower := lhs_extract T |>.fst.lower.get rfl
+@[drunfold_defs]
+def lhsLower := lhs_extract T |>.fst.lower_TR.get rfl
 
+@[drunfold_defs]
 def rhs : ExprHigh String (String × Nat) := [graph|
     i_0 [type = "io"];
     i_1 [type = "io"];
@@ -78,8 +82,10 @@ def rhs : ExprHigh String (String × Nat) := [graph|
     pure -> o_out [from = "out1"];
   ]
 
+@[drunfold_defs]
 def rhs_extract := (rhs M).extract ["join1", "join2", "pure"] |>.get rfl
-def rhsLower := (rhs_extract M).fst.lower.get rfl
+@[drunfold_defs]
+def rhsLower := (rhs_extract M).fst.lower_TR.get rfl
 def findRhs mod := (rhs_extract 0).fst.modules.find? mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) :=

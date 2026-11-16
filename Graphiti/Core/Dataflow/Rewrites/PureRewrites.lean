@@ -37,6 +37,7 @@ def matcher : Pattern String (String × Nat) 1 := fun g => do
 variable (T : Vector Nat 1)
 variable (M : Nat)
 
+@[drunfold_defs]
 def lhs : ExprHigh String (String × Nat) := [graph|
     i [type = "io"];
     o [type = "io"];
@@ -47,10 +48,13 @@ def lhs : ExprHigh String (String × Nat) := [graph|
     const -> o [from="out1"];
   ]
 
+@[drunfold_defs]
 def lhs_extract := (lhs T).extract ["const"] |>.get rfl
 theorem double_check_empty_snd : (lhs_extract T).snd = ExprHigh.mk ∅ ∅ := by rfl
-def lhsLower := (lhs_extract T).fst.lower.get rfl
+@[drunfold_defs]
+def lhsLower := (lhs_extract T).fst.lower_TR.get rfl
 
+@[drunfold_defs]
 def rhs : ExprHigh String (String × Nat) := [graph|
     i [type = "io"];
     o [type = "io"];
@@ -61,7 +65,8 @@ def rhs : ExprHigh String (String × Nat) := [graph|
     const -> o [from="out1"];
   ]
 
-def rhsLower := (rhs M).lower.get rfl
+@[drunfold_defs]
+def rhsLower := (rhs M).lower_TR.get rfl
 def findRhs mod := (rhs 0).modules.find? mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) where
@@ -89,6 +94,7 @@ def matcher : Pattern String (String × Nat) 1 := fun g => do
 variable (T : Vector Nat 1)
 variable (M : Nat)
 
+@[drunfold_defs]
 def lhs : ExprHigh String (String × Nat) := [graph|
     i [type = "io"];
     o [type = "io"];
@@ -99,10 +105,13 @@ def lhs : ExprHigh String (String × Nat) := [graph|
     const -> o [from="out1"];
   ]
 
+@[drunfold_defs]
 def lhs_extract := (lhs T).extract ["const"] |>.get rfl
 theorem double_check_empty_snd : (lhs_extract T).snd = ExprHigh.mk ∅ ∅ := by rfl
-def lhsLower := (lhs_extract T).fst.lower.get rfl
+@[drunfold_defs]
+def lhsLower := (lhs_extract T).fst.lower_TR.get rfl
 
+@[drunfold_defs]
 def rhs : ExprHigh String (String × Nat) := [graph|
     i [type = "io"];
     o [type = "io"];
@@ -113,7 +122,8 @@ def rhs : ExprHigh String (String × Nat) := [graph|
     const -> o [from="out1"];
   ]
 
-def rhsLower := (rhs M).lower.get rfl
+@[drunfold_defs]
+def rhsLower := (rhs M).lower_TR.get rfl
 def findRhs mod := (rhs 0).modules.find? mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) where
@@ -141,6 +151,7 @@ def matcher : Pattern String (String × Nat) 1 := fun g => do
 variable (T : Vector Nat 1)
 variable (M : Nat)
 
+@[drunfold_defs]
 def lhs : ExprHigh String (String × Nat) := [graph|
     i [type = "io"];
     o [type = "io"];
@@ -151,10 +162,13 @@ def lhs : ExprHigh String (String × Nat) := [graph|
     const -> o [from="out1"];
   ]
 
+@[drunfold_defs]
 def lhs_extract := (lhs T).extract ["const"] |>.get rfl
 theorem double_check_empty_snd : (lhs_extract T).snd = ExprHigh.mk ∅ ∅ := by rfl
-def lhsLower := (lhs_extract T).fst.lower.get rfl
+@[drunfold_defs]
+def lhsLower := (lhs_extract T).fst.lower_TR.get rfl
 
+@[drunfold_defs]
 def rhs : ExprHigh String (String × Nat) := [graph|
     i [type = "io"];
     o [type = "io"];
@@ -165,7 +179,8 @@ def rhs : ExprHigh String (String × Nat) := [graph|
     const -> o [from="out1"];
   ]
 
-def rhsLower := (rhs M).lower.get rfl
+@[drunfold_defs]
+def rhsLower := (rhs M).lower_TR.get rfl
 def findRhs mod := (rhs 0).modules.find? mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) where
@@ -193,6 +208,7 @@ def matcher : Pattern String (String × Nat) 1 := fun g => do
 variable (T : Vector Nat 1)
 variable (M : Nat)
 
+@[drunfold_defs]
 def lhs : ExprHigh String (String × Nat) := [graph|
     i [type = "io"];
     o [type = "io"];
@@ -203,10 +219,13 @@ def lhs : ExprHigh String (String × Nat) := [graph|
     op -> o [from="out1"];
   ]
 
+@[drunfold_defs]
 def lhs_extract := (lhs T).extract ["op"] |>.get rfl
 theorem double_check_empty_snd : (lhs_extract T).snd = ExprHigh.mk ∅ ∅ := by rfl
-def lhsLower := (lhs_extract T).fst.lower.get rfl
+@[drunfold_defs]
+def lhsLower := (lhs_extract T).fst.lower_TR.get rfl
 
+@[drunfold_defs]
 def rhs : ExprHigh String (String × Nat) := [graph|
     i [type = "io"];
     o [type = "io"];
@@ -217,8 +236,10 @@ def rhs : ExprHigh String (String × Nat) := [graph|
     op -> o [from="out1"];
   ]
 
+@[drunfold_defs]
 def rhs_extract := (rhs M).extract ["op"] |>.get rfl
-def rhsLower := (rhs_extract M).fst.lower.get rfl
+@[drunfold_defs]
+def rhsLower := (rhs_extract M).fst.lower_TR.get rfl
 def findRhs mod := (rhs_extract 0).fst.modules.find? mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) :=
@@ -247,6 +268,7 @@ variable (M : Nat)
 def matcher : Pattern String (String × Nat) 1 := fun g => do
   throw (.error s!"{decl_name%}: not implemented")
 
+@[drunfold_defs]
 def lhs : ExprHigh String (String × Nat) := [graph|
     i1 [type = "io"];
     i2 [type = "io"];
@@ -259,10 +281,13 @@ def lhs : ExprHigh String (String × Nat) := [graph|
     op -> o [from="out1"];
   ]
 
+@[drunfold_defs]
 def lhs_extract := (lhs T).extract ["op"] |>.get rfl
 theorem double_check_empty_snd : (lhs_extract T).snd = ExprHigh.mk ∅ ∅ := by rfl
-def lhsLower := (lhs_extract T).fst.lower.get rfl
+@[drunfold_defs]
+def lhsLower := (lhs_extract T).fst.lower_TR.get rfl
 
+@[drunfold_defs]
 def rhs : ExprHigh String (String × Nat) := [graph|
     i1 [type = "io"];
     i2 [type = "io"];
@@ -277,8 +302,10 @@ def rhs : ExprHigh String (String × Nat) := [graph|
     op -> o [from="out1"];
   ]
 
+@[drunfold_defs]
 def rhs_extract := (rhs M).extract ["op", "join"] |>.get rfl
-def rhsLower := (rhs_extract M).fst.lower.get rfl
+@[drunfold_defs]
+def rhsLower := (rhs_extract M).fst.lower_TR.get rfl
 def findRhs mod := (rhs_extract 0).fst.modules.find? mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) :=
@@ -308,6 +335,7 @@ def matcher : Pattern String (String × Nat) 1 := fun g => do
 variable (T : Vector Nat 1)
 variable (M : Nat)
 
+@[drunfold_defs]
 def lhs : ExprHigh String (String × Nat) := [graph|
     i1 [type = "io"];
     i2 [type = "io"];
@@ -322,10 +350,13 @@ def lhs : ExprHigh String (String × Nat) := [graph|
     op -> o [from="out1"];
   ]
 
+@[drunfold_defs]
 def lhs_extract := (lhs T).extract ["op"] |>.get rfl
 theorem double_check_empty_snd : (lhs_extract T).snd = ExprHigh.mk ∅ ∅ := by rfl
-def lhsLower := (lhs_extract T).fst.lower.get rfl
+@[drunfold_defs]
+def lhsLower := (lhs_extract T).fst.lower_TR.get rfl
 
+@[drunfold_defs]
 def rhs : ExprHigh String (String × Nat) := [graph|
     i1 [type = "io"];
     i2 [type = "io"];
@@ -346,8 +377,10 @@ def rhs : ExprHigh String (String × Nat) := [graph|
     op -> o [from="out1"];
   ]
 
+@[drunfold_defs]
 def rhs_extract := (rhs M).extract ["op", "join1", "join2"] |>.get rfl
-def rhsLower := (rhs_extract M).fst.lower.get rfl
+@[drunfold_defs]
+def rhsLower := (rhs_extract M).fst.lower_TR.get rfl
 def findRhs mod := (rhs_extract 0).fst.modules.find? mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) :=
@@ -377,6 +410,7 @@ def matcher : Pattern String (String × Nat) 1 := fun g => do
 variable (T : Vector Nat 1)
 variable (M : Nat)
 
+@[drunfold_defs]
 def lhs : ExprHigh String (String × Nat) := [graph|
     i [type = "io"];
     o [type = "io"];
@@ -387,10 +421,13 @@ def lhs : ExprHigh String (String × Nat) := [graph|
     op -> o [from="out1"];
   ]
 
+@[drunfold_defs]
 def lhs_extract := (lhs T).extract ["op"] |>.get rfl
 theorem double_check_empty_snd : (lhs_extract T).snd = ExprHigh.mk ∅ ∅ := by rfl
-def lhsLower := (lhs_extract T).fst.lower.get rfl
+@[drunfold_defs]
+def lhsLower := (lhs_extract T).fst.lower_TR.get rfl
 
+@[drunfold_defs]
 def rhs : ExprHigh String (String × Nat) := [graph|
     i [type = "io"];
     o [type = "io"];
@@ -401,8 +438,10 @@ def rhs : ExprHigh String (String × Nat) := [graph|
     op -> o [from="out1"];
   ]
 
+@[drunfold_defs]
 def rhs_extract := (rhs M).extract ["op"] |>.get rfl
-def rhsLower := (rhs_extract M).fst.lower.get rfl
+@[drunfold_defs]
+def rhsLower := (rhs_extract M).fst.lower_TR.get rfl
 def findRhs mod := (rhs_extract 0).fst.modules.find? mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) :=
@@ -431,6 +470,7 @@ variable (M : Nat)
 def matcher : Pattern String (String × Nat) 1 := fun g => do
   throw (.error s!"{decl_name%}: not implemented")
 
+@[drunfold_defs]
 def lhs : ExprHigh String (String × Nat) := [graph|
     i1 [type = "io"];
     i2 [type = "io"];
@@ -443,10 +483,13 @@ def lhs : ExprHigh String (String × Nat) := [graph|
     op -> o [from="out1"];
   ]
 
+@[drunfold_defs]
 def lhs_extract := (lhs T).extract ["op"] |>.get rfl
 theorem double_check_empty_snd : (lhs_extract T).snd = ExprHigh.mk ∅ ∅ := by rfl
-def lhsLower := (lhs_extract T).fst.lower.get rfl
+@[drunfold_defs]
+def lhsLower := (lhs_extract T).fst.lower_TR.get rfl
 
+@[drunfold_defs]
 def rhs : ExprHigh String (String × Nat) := [graph|
     i1 [type = "io"];
     i2 [type = "io"];
@@ -461,8 +504,10 @@ def rhs : ExprHigh String (String × Nat) := [graph|
     op -> o [from="out1"];
   ]
 
+@[drunfold_defs]
 def rhs_extract := (rhs M).extract ["op", "join"] |>.get rfl
-def rhsLower := (rhs_extract M).fst.lower.get rfl
+@[drunfold_defs]
+def rhsLower := (rhs_extract M).fst.lower_TR.get rfl
 def findRhs mod := (rhs_extract 0).fst.modules.find? mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) :=
@@ -492,6 +537,7 @@ def matcher : Pattern String (String × Nat) 1 := fun g => do
 variable (T : Vector Nat 1)
 variable (M : Nat)
 
+@[drunfold_defs]
 def lhs : ExprHigh String (String × Nat) := [graph|
     i [type = "io"];
     o1 [type = "io"];
@@ -504,10 +550,13 @@ def lhs : ExprHigh String (String × Nat) := [graph|
     fork -> o2 [from="out2"];
   ]
 
+@[drunfold_defs]
 def lhs_extract := (lhs T).extract ["fork"] |>.get rfl
 theorem double_check_empty_snd : (lhs_extract T).snd = ExprHigh.mk ∅ ∅ := by rfl
-def lhsLower := (lhs_extract T).fst.lower.get rfl
+@[drunfold_defs]
+def lhsLower := (lhs_extract T).fst.lower_TR.get rfl
 
+@[drunfold_defs]
 def rhs : ExprHigh String (String × Nat) := [graph|
     i [type = "io"];
     o1 [type = "io"];
@@ -522,8 +571,10 @@ def rhs : ExprHigh String (String × Nat) := [graph|
     split -> o2 [from="out2"];
   ]
 
+@[drunfold_defs]
 def rhs_extract := (rhs M).extract ["op", "split"] |>.get rfl
-def rhsLower := (rhs_extract M).fst.lower.get rfl
+@[drunfold_defs]
+def rhsLower := (rhs_extract M).fst.lower_TR.get rfl
 def findRhs mod := (rhs_extract 0).fst.modules.find? mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) :=
