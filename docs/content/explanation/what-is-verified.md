@@ -20,7 +20,7 @@ any rewrite that has a `VerifiedRewrite` yields a graph that refines the origina
 
 Each rewrite's `verified_rewrite`, in the `Correct` file next to it under `Graphiti/Core/Dataflow/Rewrites`, is the
 `VerifiedRewrite` for that rewrite, with the same three axioms. Every rewrite the executable uses has one except
-`combine-branch` and `load-rewrite`. [Rewrites]({{< relref "rewrites" >}}) lists the proof files. The older
+`load-rewrite`. [Rewrites]({{< relref "rewrites" >}}) lists the proof files. The older
 `Graphiti.LoopRewrite.verified_rewrite` in `LoopImplementationProof.lean` proves the queue-based `LoopRewrite.rewrite`.
 
 `Graphiti.Module.refines_implies_trace_inclusion` in `Graphiti/Core/Trace.lean` connects refinement to observable
@@ -51,7 +51,9 @@ The guarantee is conditional, and the conditions are part of the result:
 - The input graph lowers, and is well formed and well typed in that environment.
 - The fresh type counter starts above every type number in the environment.
 - The definitions in `Component.lean` are the specification. If Lean's `branch` behaves differently from the branch
-  Dynamatic generates, the proof is about Lean's.
+  Dynamatic generates, the proof is about Lean's. For example, the two outputs of Lean's `branch` do not wait for each
+  other, as if each output had its own buffer. A Dynamatic branch without output buffers waits until the selected
+  output is ready, and later values wait with it.
 
 ## What the proofs do not reach
 
@@ -59,9 +61,8 @@ Some gaps follow from the approach and some from the current state of the code.
 
 - Progress. Refinement rules out new behaviour, not lost behaviour. A rewrite that deadlocks a circuit can still be
   proved. [Modules and refinement]({{< relref "modules-and-refinement" >}}) explains why.
-- Two rewrites. `combine-branch` is not a refinement, and `CombineBranchCounterexample.lean` proves that it is not.
-  `load-rewrite` has no proof because the memory controller `mc` has no semantics in `Env.well_formed`. Both still
-  run in the executable.
+- One rewrite. `load-rewrite` has no proof because the memory controller `mc` has no semantics in
+  `Env.well_formed`. It still runs in the executable.
 - Undo. A reversed rewrite needs the opposite refinement, and no proof in the repository provides one.
 - The pipeline in `Dataflow.lean`: which loops it picks, the order of stages, and the `--fast` path.
 - Everything outside the Lean proofs: the Python conversion scripts, the oracle binary, the DOT parser and printers,

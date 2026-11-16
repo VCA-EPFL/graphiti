@@ -202,6 +202,89 @@ def split T T' (name := "split") : NatModule (Named name (List T × List T')) :=
     init_state := λ s => s = ⟨[], []⟩,
   }
 
+/--
+The oldest value of a `branch` whose condition is `b`, with the values and conditions that remain.  A value is paired
+with the condition at the same position.  Older pairs whose condition is `!b` stay where they are, so each output of a
+`branch` stays in order but does not wait for the other output.
+-/
+@[simp] def branchPop {T} (b : Bool) : List T → List Bool → Option (T × List T × List Bool)
+  | [], _ => none
+  | _ :: _, [] => none
+  | v :: vs, c :: cs =>
+    if c = b then some (v, vs, cs) else (branchPop b vs cs).map fun p => (p.1, v :: p.2.1, c :: p.2.2)
+
+section BranchPop
+
+variable {T : Type _} {b : Bool} {vs vs' : List T} {cs cs' : List Bool} {x : T}
+
+theorem branchPop_append_vals {ws : List T} (h : branchPop b vs cs = some (x, vs', cs')) :
+    branchPop b (vs ++ ws) cs = some (x, vs' ++ ws, cs') := by
+  fun_induction branchPop b vs cs generalizing vs' cs' <;> simp_all [Option.map_eq_some_iff] <;> grind
+
+theorem branchPop_append_conds {ds : List Bool} (h : branchPop b vs cs = some (x, vs', cs')) :
+    branchPop b vs (cs ++ ds) = some (x, vs', cs' ++ ds) := by
+  fun_induction branchPop b vs cs generalizing vs' cs' <;> simp_all [Option.map_eq_some_iff] <;> grind
+
+theorem branchPop_length (h : branchPop b vs cs = some (x, vs', cs')) :
+    vs.length = vs'.length + 1 ∧ cs.length = cs'.length + 1 := by
+  fun_induction branchPop b vs cs generalizing vs' cs' <;> simp_all [Option.map_eq_some_iff] <;> grind
+
+theorem branchPop_perm (h : branchPop b vs cs = some (x, vs', cs')) :
+    (vs.zip cs).Perm ((x, b) :: vs'.zip cs') := by
+  fun_induction branchPop b vs cs generalizing vs' cs' <;> simp_all [Option.map_eq_some_iff]
+  rename_i ih
+  obtain ⟨_, _, _, h, rfl, rfl, rfl⟩ := h
+  apply ((ih h).cons _).trans
+  apply List.Perm.swap
+
+/-- The pairs with condition `b` lose their oldest element. -/
+theorem branchPop_filter_eq (h : branchPop b vs cs = some (x, vs', cs')) :
+    (vs.zip cs).filter (·.2 == b) = (x, b) :: (vs'.zip cs').filter (·.2 == b) := by
+  fun_induction branchPop b vs cs generalizing vs' cs' <;> simp_all [Option.map_eq_some_iff]
+  rename_i ih
+  obtain ⟨_, _, _, h, rfl, rfl, rfl⟩ := h
+  simp_all [ih h]
+
+/-- The pairs with condition `!b` are unchanged. -/
+theorem branchPop_filter_ne (h : branchPop b vs cs = some (x, vs', cs')) :
+    (vs.zip cs).filter (·.2 == !b) = (vs'.zip cs').filter (·.2 == !b) := by
+  fun_induction branchPop b vs cs generalizing vs' cs' <;> simp_all [Option.map_eq_some_iff]
+  rename_i c _ _ ih
+  obtain ⟨_, _, _, h, rfl, rfl, rfl⟩ := h
+  have := ih h
+  cases b <;> cases c <;> simp_all
+
+theorem branchPop_replicate {pv rv : List T} {rc : List Bool} :
+    branchPop b (pv ++ x :: rv) (List.replicate pv.length (!b) ++ b :: rc)
+      = some (x, pv ++ rv, List.replicate pv.length (!b) ++ rc) := by
+  induction pv <;> simp_all [List.replicate_succ]
+
+/-- `branchPop b` skips a prefix of pairs whose condition is `!b` and removes the first pair whose condition is `b`. -/
+theorem branchPop_eq_some_iff :
+    branchPop b vs cs = some (x, vs', cs') ↔
+    ∃ pv rv rc, vs = pv ++ x :: rv ∧ cs = List.replicate pv.length (!b) ++ b :: rc
+      ∧ vs' = pv ++ rv ∧ cs' = List.replicate pv.length (!b) ++ rc := by
+  refine ⟨fun h => ?_, ?_⟩
+  · fun_induction branchPop b vs cs generalizing vs' cs' <;>
+      simp only [reduceCtorEq, Option.some.injEq, Prod.mk.injEq, Option.map_eq_some_iff, *] at h
+    · refine ⟨[], ?_⟩
+      simp_all
+    · rename_i v _ c _ hc ih
+      obtain ⟨⟨y, vs'', cs''⟩, h, e⟩ := h
+      simp only at e
+      obtain ⟨rfl, rfl, rfl⟩ := e
+      obtain ⟨pv, rv, rc, rfl, rfl, rfl, rfl⟩ := ih h
+      refine ⟨v :: pv, rv, rc, ?_⟩
+      cases b <;> cases c <;> simp_all [List.replicate_succ]
+  · rintro ⟨pv, rv, rc, rfl, rfl, rfl, rfl⟩
+    apply branchPop_replicate
+
+end BranchPop
+
+/--
+A `branch` sends each value to `out1` if its condition is `true` and to `out2` if it is `false`.  Each output emits its
+values in order, but the two outputs do not wait for each other, as if each output had its own buffer.
+-/
 @[drunfold, drcomponents]
 def branch T (name := "branch") : NatModule (Named name (List T × List Bool)) :=
   {
@@ -213,9 +296,9 @@ def branch T (name := "branch") : NatModule (Named name (List T × List Bool)) :
     ].toAssocList
     outputs := [
       (0, ⟨ T, λ (oldValList, oldBoolList) val (newValList, newBoolList) =>
-        val :: newValList = oldValList ∧ true :: newBoolList = oldBoolList ⟩),
+        branchPop true oldValList oldBoolList = some (val, newValList, newBoolList) ⟩),
       (1, ⟨ T, λ (oldValList, oldBoolList) val (newValList, newBoolList) =>
-        val :: newValList = oldValList ∧ false :: newBoolList = oldBoolList ⟩)
+        branchPop false oldValList oldBoolList = some (val, newValList, newBoolList) ⟩)
     ].toAssocList,
     init_state := λ s => s = ⟨[], []⟩,
   }

@@ -96,6 +96,19 @@ theorem Inv.merge_out {ord mg tgO tgM pl} (h : Inv g ord mg tgO tgM pl) (i : Fin
   · apply hp.nodup_iff.mp h.flight_nodup
   · have := h.flight_fresh; grind [hp.mem_iff]
 
+/-- The invariant only depends on the pipeline up to permutation. -/
+theorem Inv.perm {ord mg tgO tgM pl pl'} (h : Inv g ord mg tgO tgM pl) (hp : pl.Perm pl') :
+    Inv g ord mg tgO tgM pl' := by
+  have hp' := (hp.map (·.1.1)).append_left (mg.map Prod.fst)
+  constructor
+  · apply h.order
+  · apply h.nodup
+  · apply h.merge_ok
+  · have := h.pipeline_ok; grind [hp.mem_iff]
+  · apply h.map_ok
+  · apply hp'.nodup_iff.mp h.flight_nodup
+  · have := h.flight_fresh; grind [hp'.mem_iff]
+
 theorem Inv.loop {ord mg tgO tgM pl t y} (h : Inv g ord mg tgO tgM (((t, y), true) :: pl)) :
     Inv g ord ((t, y) :: mg) tgO tgM pl where
   order := h.order
@@ -156,14 +169,18 @@ abbrev RState (α : Type) :=
     (List Nat × AssocList Nat α × List α) × (List Nat × List α) × (List α × List Bool) × (List Nat × List α) ×
     (List (Nat × α) × List Bool)
 
-/-- The internal steps of the rhs with loop body `g`, one per connection. -/
+/--
+The internal steps of the rhs with loop body `g`, one per connection.  The `branch` sends the oldest value whose
+condition is `false` to the tagger (`exit`) and the oldest value whose condition is `true` to `merge` (`loop`).
+-/
 inductive RStep : RState α → RState α → Prop where
-  | exit {brD brB ts md mg tgO tgM tgV st sb jt jb} {p : Nat × α} :
-      p.1 ∈ tgO → tgM.find? p.1 = none →
-      RStep ((p :: brD, false :: brB), ts, md, mg, (tgO, tgM, tgV), st, sb, jt, jb)
-        ((brD, brB), ts, md, mg, (tgO, tgM.cons p.1 p.2, tgV), st, sb, jt, jb)
-  | loop {brD brB ts md mg tg st sb jt jb p} :
-      RStep ((p :: brD, true :: brB), ts, md, mg, tg, st, sb, jt, jb) ((brD, brB), ts, md, p :: mg, tg, st, sb, jt, jb)
+  | exit {brD brB brD' brB' ts md mg tgO tgM tgV st sb jt jb} {p : Nat × α} :
+      NatModule.branchPop false brD brB = some (p, brD', brB') → p.1 ∈ tgO → tgM.find? p.1 = none →
+      RStep ((brD, brB), ts, md, mg, (tgO, tgM, tgV), st, sb, jt, jb)
+        ((brD', brB'), ts, md, mg, (tgO, tgM.cons p.1 p.2, tgV), st, sb, jt, jb)
+  | loop {brD brB brD' brB' ts md mg tg st sb jt jb p} :
+      NatModule.branchPop true brD brB = some (p, brD', brB') →
+      RStep ((brD, brB), ts, md, mg, tg, st, sb, jt, jb) ((brD', brB'), ts, md, p :: mg, tg, st, sb, jt, jb)
   | ts_cond {brD brB tsD tsB md mg tg st sb jt jb b} :
       RStep ((brD, brB), (tsD, b :: tsB), md, mg, tg, st, sb, jt, jb)
         ((brD, brB.concat b), (tsD, tsB), md, mg, tg, st, sb, jt, jb)
@@ -234,6 +251,15 @@ theorem zip_concat {β γ} {l₁ : List β} {l₂ : List γ} {a b} (h : l₁.len
     (l₁ ++ [a]).zip (l₂ ++ [b]) = l₁.zip l₂ ++ [(a, b)] := by
   simp [List.zip_append, h]
 
+/-- An output of `branch` removes its value from the pipeline, which keeps the other values up to permutation. -/
+theorem pipeline_pop {b brD brB brD' brB' ts md mg tg st sb jt jb} {p : Nat × α}
+    (h : NatModule.branchPop b brD brB = some (p, brD', brB')) :
+    (pipeline g ((brD, brB), ts, md, mg, tg, st, sb, jt, jb)).Perm
+      ((p, b) :: pipeline g ((brD', brB'), ts, md, mg, tg, st, sb, jt, jb)) := by
+  have := NatModule.branchPop_perm
+    (NatModule.branchPop_append_conds (ds := ts.2) (NatModule.branchPop_append_vals (ws := ts.1) h))
+  simpa only [pipeline, ← List.cons_append, List.perm_append_right_iff] using this
+
 /--
 Every internal step preserves the invariant.  Only the allocation of a tag changes the in-flight tags, and it moves the
 input from the tagger queue to the in-flight tags, so the inputs waiting on the lhs stay the same.
@@ -245,10 +271,11 @@ theorem RStep.preserves {s s' : RState α} {ord} (h : RStep g s s') (hi : rinv g
   case alloc p ht hm =>
     refine ⟨ord ++ [p], ⟨by simpa [aligned] using ha, ?_⟩, by simp⟩
     simp only [pipeline] at hinv ⊢; apply hinv.alloc ht hm
+  case' exit hb _ _ | loop hb => have := NatModule.branchPop_length hb
   all_goals refine ⟨ord, ⟨by simp [aligned] at ha ⊢; omega, ?_⟩, rfl⟩
   all_goals simp only [aligned] at ha
-  case exit => simp only [pipeline, List.cons_append, List.zip_cons_cons] at hinv ⊢; apply hinv.exit
-  case loop => simp only [pipeline, List.cons_append, List.zip_cons_cons] at hinv ⊢; apply hinv.loop
+  case exit => apply Inv.exit (hinv.perm (pipeline_pop hb))
+  case loop => apply Inv.loop (hinv.perm (pipeline_pop hb))
   case mg_out i =>
     have := hinv.merge_out i
     simp only [pipeline, List.concat_eq_append, List.map_append, List.map_cons, List.map_nil,
@@ -471,7 +498,7 @@ theorem rhs_step {s s' : rhsType} {rule} (h1 : rule ∈ rhsEvaled.internals) (h2
     obtain ⟨⟨⟨_, _⟩, ⟨_, _⟩, _, _, ⟨_, _, _⟩, ⟨_, _⟩, ⟨_, _⟩, ⟨_, _⟩, ⟨_, _⟩⟩, _, h⟩ := h2.1 rfl <;>
     simp only [Prod.mk.injEq] at h <;> casesm* _ ∧ _, ∃ _, _ <;> subst_vars
   all_goals first
-    | (apply RStep.exit <;> assumption) | apply RStep.loop | apply RStep.ts_cond | apply RStep.ts_val
+    | (apply RStep.exit <;> assumption) | (apply RStep.loop <;> assumption) | apply RStep.ts_cond | apply RStep.ts_val
     | apply RStep.jb_out | apply RStep.sb_cond | apply RStep.jt_out | apply RStep.st_tag | apply RStep.sb_val
     | apply RStep.md_out | apply RStep.st_val | apply RStep.mg_out | (apply RStep.alloc <;> assumption)
 

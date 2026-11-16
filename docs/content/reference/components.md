@@ -32,7 +32,7 @@ in this table are not constrained.
 | `cntrl_merge` | `StringModule.cntrl_merge T` | `in1`, `in2`, `out1 : T`, `out2 : Bool` | Queues values in arrival order. `out2` reports `true` for a value from `in1` and `false` for one from `in2`. |
 | `join` | `StringModule.join T T'` | `in1 : T`, `in2 : T'`, `out1 : T × T'` | Pairs the oldest value from each input. |
 | `split` | `StringModule.split T T'` | `in1 : T × T'`, `out1 : T`, `out2 : T'` | Splits each pair into two queues. |
-| `branch` | `StringModule.branch T` | `in1 : T`, `in2 : Bool`, `out1`, `out2` | Sends the oldest value to `out1` if the oldest condition is `true` and to `out2` if it is `false`. |
+| `branch` | `StringModule.branch T` | `in1 : T`, `in2 : Bool`, `out1`, `out2` | Pairs each value with the condition at the same position. `out1` outputs the oldest value whose condition is `true` and `out2` the oldest whose condition is `false`, so each output stays in order but does not wait for the other. |
 | `mux` | `StringModule.mux T` | `in1 : Bool`, `in2 : T`, `in3 : T`, `out1 : T` | Reads the oldest condition. `true` takes the oldest value from `in3`, `false` from `in2`. |
 | `init` | `StringModule.init T d` | `in1`, `out1` | Outputs `d` once without reading an input, then behaves as a queue. |
 | `initBool` | `StringModule.init Bool false` | `in1 : Bool`, `out1 : Bool` | `init` fixed to `Bool` and `false`. |

@@ -169,7 +169,7 @@ theorem refine : rhsEvaled ⊑_{φ} lhsEvaled := by
     all_goals
       dsimp [rhsEvaled, lhsEvaled, PortMap.getIO, reduceAssocListfind?, Module.liftL, Module.liftR] at v h ⊢
       simp at h
-      casesm* _ ∧ _, _ ∨ _ <;> subst_vars <;> refine ⟨_, _, .done _, ?_, rfl⟩ <;> simp <;> rfl
+      casesm* _ ∧ _, _ ∨ _ <;> subst_vars <;> refine ⟨_, _, .done _, ?_, rfl⟩ <;> simp [*] <;> rfl
   · intro rule ⟨⟨bv', bc'⟩, ⟨mt', mf', mc'⟩, ⟨fl', fr'⟩, p'⟩ hrule h
     dsimp [rhsEvaled] at hrule
     simp only [List.mem_cons, List.map_nil, List.append_nil, List.not_mem_nil, or_false] at hrule
@@ -185,7 +185,7 @@ theorem refine : rhsEvaled ⊑_{φ} lhsEvaled := by
     -- The other connections are matched by the corresponding connection of the lhs.
     all_goals
       casesm* ∃ _, _, _ ∧ _, _ ∨ _ <;> subst_vars <;> refine ⟨_, existSR_single_step' _ _ _ ?_, rfl⟩ <;>
-        dsimp [lhsEvaled, Module.liftL, Module.liftR] <;> simp
+        dsimp [lhsEvaled, Module.liftL, Module.liftR] <;> simp [*]
 
 theorem refines_init : Module.refines_initial rhsEvaled lhsEvaled φ := by
   intro _ h

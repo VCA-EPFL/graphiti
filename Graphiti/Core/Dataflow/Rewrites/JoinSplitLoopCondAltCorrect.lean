@@ -174,7 +174,9 @@ theorem refine : rhsEvaled ⊑_{φ} lhsEvaled := by
       all_goals
         casesm* _ ∧ _; subst_vars
         refine ⟨_, _, .done _, ?_, rfl⟩
-        simp [lhsEvaled, PortMap.getIO, reduceAssocListfind?, Module.liftL, Module.liftR]
+        -- For the `branch` outputs, the extra lhs values come after the rhs ones, so both output the same value.
+        simp (disch := assumption) [lhsEvaled, PortMap.getIO, reduceAssocListfind?, Module.liftL, Module.liftR,
+          NatModule.branchPop_append_vals]
         rfl
   · intro rule ⟨⟨jl', jr'⟩, ⟨bv', bb'⟩, ⟨fl', fr'⟩, ⟨il', is'⟩, ⟨sl', sr'⟩⟩ hrule h
     dsimp [rhsEvaled] at hrule

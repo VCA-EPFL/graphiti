@@ -92,7 +92,7 @@ rewrite behind a log entry. It contains every rewrite on this page. For a duplic
 
 ## Proofs
 
-Every rewrite on this page except `combine-branch` and `load-rewrite` has a complete proof. The proof sits next to the
+Every rewrite on this page except `load-rewrite` has a complete proof. The proof sits next to the
 rewrite in a file with a `Correct` suffix, for example `ForkJoinCorrect.lean` for `ForkJoin.lean`. Each pure rewrite
 has its own file, such as `PureRewritesOperator2Correct.lean`. Every proof file defines `verified_rewrite`, the
 `VerifiedRewrite` that `run'_refines` consumes, and pins its axioms to `propext`, `Classical.choice` and `Quot.sound`
@@ -101,7 +101,6 @@ with `#print axioms`.
 | File | Status |
 | --- | --- |
 | `<Rewrite>Correct.lean`, one per rewrite | Complete proof, `<Namespace>.verified_rewrite`. `LoopRewrite2Correct.lean` covers the loop rewrite that the executable applies, for any `initNode`. `ForkRewriteLemmas.lean` holds lemmas shared by the `fork-N` proofs. |
-| `CombineBranchCounterexample.lean` | `combine-branch` is not a refinement. Its right-hand side buffers the two outputs of the shared `branch` in separate `split` nodes, so a later token can leave on a false output before an earlier token leaves on the true output of the same original branch. `not_refines_built` proves this for the modules of the `refinement` field. The rewrite needs a side condition or a different definition before it can be proved. |
 | none | `load-rewrite` has no proof. The node type `mc` has no entry in `Env.well_formed`, so the memory controller has no semantics to prove against. |
 | `LoopRewriteCorrect.lean`, `LoopImplementationProof.lean` | Complete proof, `LoopRewrite.verified_rewrite`, of `LoopRewrite.rewrite` from `LoopRewrite.lean` into a ghost right-hand side. Its left-hand side includes two `queue` nodes. |
 | `JoinRewrite.lean` | Contains `sorry` and is not imported by `Rewrites.lean`. |

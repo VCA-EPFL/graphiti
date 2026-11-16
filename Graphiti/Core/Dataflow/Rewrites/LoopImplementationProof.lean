@@ -260,6 +260,24 @@ omit e in
 theorem elem_in_erase_first {α} {e : α} {a b : List _} {n} :
   e ∈ (List.eraseIdx a n) ++ b → e ∈ a ++ b := by grind [List.mem_of_mem_eraseIdx]
 
+omit e in
+/--
+If `branchPop b` takes `x` from the branch queues `vs`, `cs`, then among the pairs of the branch queues followed by the
+split queues `ws`, `ds`, the pairs with condition `b` lose their oldest element `x`.
+-/
+theorem branchPop_filter_append_eq {α} {b} {vs vs' ws : List α} {cs cs' ds : List Bool} {x}
+    (h : NatModule.branchPop b vs cs = some (x, vs', cs')) :
+    ((vs ++ ws).zip (cs ++ ds)).filter (·.2 == b) = (x, b) :: ((vs' ++ ws).zip (cs' ++ ds)).filter (·.2 == b) := by
+  grind [NatModule.branchPop_filter_eq, NatModule.branchPop_append_conds, NatModule.branchPop_append_vals]
+
+omit e in
+/-- A `branch` pop for condition `b` leaves the pairs with the other condition unchanged. -/
+theorem branchPop_filter_append_ne {α} {b c} {vs vs' ws : List α} {cs cs' ds : List Bool} {x}
+    (h : NatModule.branchPop b vs cs = some (x, vs', cs')) (hc : c ≠ b) :
+    ((vs ++ ws).zip (cs ++ ds)).filter (·.2 == c) = ((vs' ++ ws).zip (cs' ++ ds)).filter (·.2 == c) := by
+  obtain rfl : c = !b := by cases b <;> cases c <;> simp_all
+  rw [NatModule.branchPop_filter_ne (NatModule.branchPop_append_conds (NatModule.branchPop_append_vals h))]
+
 set_option maxHeartbeats 0 in
 theorem state_relation_preserve:
   ∀ (s s' : rhsGhostType) rule,
@@ -757,61 +775,20 @@ theorem state_relation_preserve:
     repeat rw [Prod.mk.injEq] at h
     repeat with_reducible cases ‹_ ∧ _›
     subst_vars
+    -- `out1` pops the oldest `true` pair, which moves to the merge; the `false` pairs stay in place.
+    have hpop := ‹NatModule.branchPop true _ _ = some _›
+    simp only [branchPop_filter_append_eq hpop, branchPop_filter_append_ne (c := false) hpop (by decide),
+      List.map_cons, List.cons_append, List.mem_cons, forall_eq_or_imp] at h9 h10
+    obtain ⟨⟨n', i'', hit, -, hlt, heq⟩, h9⟩ := h9
+    obtain ⟨pv, rv, rc, rfl, rfl, rfl, rfl⟩ := NatModule.branchPop_eq_some_iff.mp hpop
     constructor <;> (try rfl) <;> (try assumption)
-    . clear h10 h12 H13 h13
-      intro elem n i' h1 h2
-      specialize h4 elem n i'
-      specialize h9 elem
-      cases h1
-      . simp only [List.cons_append, List.map_cons, zero_le,
-                   true_and, beq_true, List.zip_cons_cons, List.filter_cons_of_pos, List.mem_cons,
-                   exists_and_right, true_or,
-                   forall_const] at *
-        cases h9; rename_i n' h9
-        cases h9; rename_i h9
-        repeat cases ‹_ ∧ _›
-        constructor
-        . grind [iterate_full_deterministic]
-        . assumption
-      . rename_i h
-        specialize h4 h h2
-        assumption
-    . clear h10 h12 h13 h11 h4 h3
-      intro elem h1
-      specialize h9 elem
-      rw[← List.singleton_append ] at h9
-      rw[← @List.singleton_append _ true ] at h9
-      ac_nf at h9
-      rw[List.zip_append] at h9
-      (repeat rw[List.filter_append] at h9)
-      (repeat rw[List.filter_append] at h1)
-      (repeat rw[List.map_append] at h9)
-      (repeat rw[List.map_append] at h1)
-      have h1 := List.mem_append_right (List.map Prod.fst (List.filter (fun x => x.2 == true) ([newC].zip [true]))) h1
-      ac_nf at *
-      specialize h9 h1
-      . assumption
-      . simp
-    . clear h9 h12 h13 h10 h4 H13
-      rename_i x_merge x_module _ x_tagM _ x_splitD _
-      have H := @List.Nodup.perm _ _ (List.map Prod.fst (List.map Prod.fst (newC :: x_merge ++ List.map Prod.fst x_module ++ x_splitD ++ x_branchD' ++ List.map (fun x => ((x.1, x.2.1), x.2.2.1, x.2.2.2)) x_tagM.toList))) h11
-      apply H
-      simp only [List.append_assoc, Prod.mk.eta, List.cons_append, List.map_append, List.map_map, List.map_cons]
-      (repeat rw [← List.append_assoc])
-      have h := @List.perm_middle _ newC.1.1 (List.map (Prod.fst ∘ Prod.fst) x_merge ++ List.map (Prod.fst ∘ Prod.fst ∘ Prod.fst) x_module ++ List.map (Prod.fst ∘ Prod.fst) x_splitD ) (List.map (Prod.fst ∘ Prod.fst) x_branchD' ++ List.map (Prod.fst ∘ Prod.fst ∘ fun x => ((x.1, x.2.1), x.2.2)) x_tagM.toList)
-      ac_nf at *
-    . clear h9 h10 h4 h11 h13 h3 H13 Hnew
-      intro elem h1
-      specialize h12 elem
-      grind
-    . clear h3 h4 h13 h11 h12 h9 h10
-      (repeat rw [← List.append_assoc ])
-      (repeat rw [List.length_append])
-      rw[← List.singleton_append ] at H13
-      rw[← @List.singleton_append _ true] at H13
-      (repeat rw [List.length_append] at H13)
-      (repeat rw[List.length_singleton] at H13)
+    · intro elem n i' h1 h2
+      rcases List.mem_cons.mp h1 with rfl | h1 <;> grind [iterate_full_deterministic]
+    · apply h11.perm
+      simp [List.perm_iff_count, List.count_append, List.count_cons]
       omega
+    · grind
+    · grind
   . dsimp only [Module.liftR, Module.liftL, cast_eq] at h2
     replace h2 := h2.1 rfl
     obtain ⟨cons, newC, h⟩ := h2
@@ -824,78 +801,20 @@ theorem state_relation_preserve:
     repeat rw [Prod.mk.injEq] at h
     repeat with_reducible cases ‹_ ∧ _›
     subst_vars
+    -- `out2` pops the oldest `false` pair, which moves to the tagger; the `true` pairs stay in place.
+    have hpop := ‹NatModule.branchPop false _ _ = some _›
+    simp only [branchPop_filter_append_eq hpop, branchPop_filter_append_ne (c := true) hpop (by decide),
+      List.map_cons, List.cons_append, List.mem_cons, forall_eq_or_imp] at h9 h10
+    obtain ⟨hnew, h10⟩ := h10
+    obtain ⟨pv, rv, rc, rfl, rfl, rfl, rfl⟩ := NatModule.branchPop_eq_some_iff.mp hpop
     constructor <;> (try rfl) <;> (try assumption)
-    . intro elem
-      specialize h10 elem
-      rename_i X Y _ _
-      rw[← List.singleton_append ] at h10
-      rw[← @List.singleton_append _ false] at h10
-      have Hm := @List.zip_append _ _ [newC] (x_branchD' ++ X) [false] (x_branchB' ++ Y)
-      specialize Hm (by simp)
-      ac_nf at *
-      rw[Hm] at h10
-      (repeat rw[List.filter_append] at h10)
-      (repeat rw[List.map_append] at h10)
-      have H : List.map Prod.fst (List.filter (fun x => x.2 == false) [(newC, false)]) = [newC] := by simp
-      dsimp at h10
-      rw[H] at h10
-      intro h1
-      have h1 := List.mem_append_right [newC] h1
-      specialize h10 h1
-      assumption
-    . clear h9 h12 h13 h10 h4 H13
-      dsimp
-      obtain ⟨⟨ newCT, newCD⟩, newCN, newCDI⟩ := newC
-      dsimp
-      rename_i x_merge x_module _ x_tagM _ x_splitD _ _ _
-      apply @List.Nodup.perm _ (List.map Prod.fst (List.map Prod.fst (x_merge ++ List.map Prod.fst x_module ++ x_splitD ++ ((newCT, newCD), newCN, newCDI) :: x_branchD' ++ List.map (fun x => ((x.1, x.2.1), x.2.2.1, x.2.2.2)) x_tagM.toList)))
-      . assumption
-      . (repeat rw[List.map_append])
-        ac_nf
-        rw[List.perm_append_left_iff]
-        ac_nf
-        rw[List.perm_append_left_iff]
-        rw[List.perm_append_left_iff]
-        rw[← List.singleton_append]
-        rw (occs := [2]) [← List.singleton_append ]
-        (repeat rw[← List.append_assoc ])
-        (repeat rw[List.map_append])
-        rw[← List.append_assoc ]
-        rw[List.perm_append_right_iff ]
-        apply List.perm_append_comm
-    . clear h9 h10 h4 h11 h13 h3 H13
-      intro elem h1
-      specialize h12 elem
-      rename_i left right
-      -- aesop
-      unfold Graphiti.LoopRewrite.iterate at *
-      simp only [Batteries.AssocList.toList] at h1
+    · apply h11.perm
+      simp [List.perm_iff_count, List.count_append, List.count_cons]
+      omega
+    · simp at h12 ⊢
       grind
-    . grind
-    . intro tag i n i' H
-      rename_i x_merge x_module _ x_tagM _ x_splitD _ _ _
-      cases (decEq tag newC.1.1)
-      . specialize H14 tag i n i'
-        rename_i h
-        have HH := @find?_cons_neq _ _ _ tag (newC.1.2, newC.2) newC.1.1 x_tagM h
-        rw[HH] at H
-        specialize H14 H
-        assumption
-      . subst tag
-        rw[find?_cons_eq] at H
-        repeat with_reducible cases ‹_ ∧ _›
-        subst_vars
-        rename_i H _ _
-        obtain ⟨⟨ newCT, newCD⟩, newCN, newCDI⟩ := newC
-        cases H; rename_i i'' H
-        constructor
-        · grind
-        · simp only [List.cons_append, List.map_append, List.map_map,
-                    List.map_cons, List.mem_append, List.mem_cons,
-                    List.length_cons, List.length_append, List.zip_cons_cons,
-                    List.filter_cons_of_neg, List.mem_filter, beq_false,
-                    List.filter_cons_of_pos, Bool.not_eq_eq_eq_not, Bool.not_true, forall_eq_or_imp] at *
-          grind
+    · grind
+    · grind [find?_cons_neq, find?_cons_eq]
 
 /-
 # Proof refinment rhsGhost ⊑ lhs

@@ -31,7 +31,9 @@ their ports, and connecting a pair of ports only makes sense when those types ar
 
 Read through `Graphiti/Core/Dataflow/Component.lean` and nearly every component keeps lists. `pure f` appends `f v` on
 input and takes from the front on output. `join` keeps one list per input and pairs their heads. In this semantics a
-wire behaves like an unbounded buffer.
+wire behaves like an unbounded buffer. Components with several outputs give each output its own order: `fork2` and
+`split` keep one list per output, and each output of `branch` takes the oldest value whose condition selects it, so a
+value waiting on one output never holds back the other.
 
 That abstraction removes time. When a value moves is invisible, and only the order of values on each port counts.
 The proofs therefore say nothing about latency, clock cycles or buffer sizes, and they do not try to. A circuit with
