@@ -12,14 +12,16 @@ proves today, what those proofs assume, and which parts of the tool they do not 
 
 ## The theorems that carry the guarantee
 
-Three theorems matter, and each has an axiom check that fails the build if its proof ever depends on `sorry`.
+A few kinds of theorem matter, and each has an axiom check that fails the build if its proof ever depends on `sorry`.
 
 `Graphiti.run'_refines` in `Graphiti/Core/RewriterLemmas.lean` is the rewriting engine's correctness theorem. Applying
 any rewrite that has a `VerifiedRewrite` yields a graph that refines the original. Its axioms are `propext`,
 `Classical.choice` and `Quot.sound`.
 
-`Graphiti.LoopRewrite.verified_rewrite` in `Graphiti/Core/Dataflow/Rewrites/LoopImplementationProof.lean` is the
-`VerifiedRewrite` for the loop rewrite, with the same three axioms.
+Each rewrite's `verified_rewrite`, in the `Correct` file next to it under `Graphiti/Core/Dataflow/Rewrites`, is the
+`VerifiedRewrite` for that rewrite, with the same three axioms. Every rewrite the executable uses has one except
+`combine-branch` and `load-rewrite`. [Rewrites]({{< relref "rewrites" >}}) lists the proof files. The older
+`Graphiti.LoopRewrite.verified_rewrite` in `LoopImplementationProof.lean` proves the queue-based `LoopRewrite.rewrite`.
 
 `Graphiti.Module.refines_implies_trace_inclusion` in `Graphiti/Core/Trace.lean` connects refinement to observable
 behaviour. It uses only `propext`, and its check lives in `GraphitiTest/Core/Trace.lean`.
@@ -33,9 +35,9 @@ Building `GraphitiCore` reports `sorry` in a handful of places:
 - `FinEnv.exists_fresh` in `Graphiti/Core/Graph/Environment.lean`,
 - one declaration in `Graphiti/Core/Graph/ModuleLemmas.lean`,
 - two declarations in `Graphiti/Core/Graph/ExprLowLemmas.lean`, one of them `build_module_connect_foldr`,
-- the simulation relation and refinement in `Graphiti/Core/Dataflow/Rewrites/JoinCommCorrect.lean`.
+- the matcher in `Graphiti/Core/Dataflow/Rewrites/JoinRewrite.lean`, which `Rewrites.lean` does not import.
 
-None of them sits under the three theorems above. If one did, the axiom list would include `sorryAx` and the check
+None of them sits under the theorems above. If one did, the axiom list would include `sorryAx` and the check
 would fail.
 
 ## What the proofs assume
@@ -43,7 +45,9 @@ would fail.
 The guarantee is conditional, and the conditions are part of the result:
 
 - The environment is well formed. Every node type named `"join"`, `"pure"` and so on is read as the matching
-  component, for any data types and functions.
+  component, for any data types and functions. Some Dynamatic names are read as an existing component: `fork3` to
+  `fork10` as `fork` with that many outputs, `constantNat` and `constantBool` as `constant`, `cond_operator1` and
+  `cond_operator2` as `operator1` and `operator2`, and `tag_untagger_val` as `tagger_untagger_val`.
 - The input graph lowers, and is well formed and well typed in that environment.
 - The fresh type counter starts above every type number in the environment.
 - The definitions in `Component.lean` are the specification. If Lean's `branch` behaves differently from the branch
@@ -55,12 +59,9 @@ Some gaps follow from the approach and some from the current state of the code.
 
 - Progress. Refinement rules out new behaviour, not lost behaviour. A rewrite that deadlocks a circuit can still be
   proved. [Modules and refinement]({{< relref "modules-and-refinement" >}}) explains why.
-- The loop rewrite the executable applies. The proof covers `LoopRewrite.rewrite` from `LoopRewrite.lean`, whose
-  left-hand side includes two `queue` nodes. `Dataflow.lean` applies `LoopRewrite2.rewrite`, a separate definition
-  whose left-hand side has no queues.
-- The other rewrites. In `Graphiti/Core`, only the loop rewrite has a complete `VerifiedRewrite`. Fork splitting, mux
-  and branch combination, the pure rewrites and the oracle's join rewrites run without one. `Graphiti/Experimental`
-  and `Graphiti/Projects/Flushability` contain proof attempts for join and merge rewrites, several with `sorry`.
+- Two rewrites. `combine-branch` is not a refinement, and `CombineBranchCounterexample.lean` proves that it is not.
+  `load-rewrite` has no proof because the memory controller `mc` has no semantics in `Env.well_formed`. Both still
+  run in the executable.
 - Undo. A reversed rewrite needs the opposite refinement, and no proof in the repository provides one.
 - The pipeline in `Dataflow.lean`: which loops it picks, the order of stages, and the `--fast` path.
 - Everything outside the Lean proofs: the Python conversion scripts, the oracle binary, the DOT parser and printers,

@@ -11,25 +11,30 @@ A rewrite is proven once you can build a `VerifiedRewrite` for it. The general t
 `Graphiti/Core/RewriterLemmas.lean` then tells you that applying the rewrite to any well-formed, well-typed graph gives
 a graph that refines the original.
 
-The steps below follow `Graphiti/Core/Dataflow/Rewrites/JoinCommCorrect.lean`, which has every step in place but
-leaves the refinement itself as `sorry`. `Graphiti/Core/Dataflow/Rewrites/LoopImplementationProof.lean` is the complete
-example to copy from once you reach the refinement.
+The steps below follow `Graphiti/Core/Dataflow/Rewrites/JoinCommCorrect.lean`, a short complete proof. Every other
+rewrite in that directory has a proof in the same shape, in a file with a `Correct` suffix. `LoopRewrite2Correct.lean`
+and `ForkJoinCorrect.lean` are larger examples, with a relation that lets the left-hand side catch up with internal
+steps.
 
 Before writing tactics, read `AGENTS.md` at the repository root. It asks for short proofs that lean on `grind` and
 `simp`, and it forbids removing or changing `#print axioms` checks.
 
 ## Create the proof file
 
-Put the proof next to the rewrite, in a file named after it with a `Correct` suffix. Proof files use plain imports
-rather than the `module` system:
+Put the proof next to the rewrite, in a file named after it with a `Correct` suffix. Proof files use the `module`
+system like the rest of `Graphiti/Core`:
 
 ```lean
-import Graphiti.Core.Dataflow.Component
-import Graphiti.Core.Graph.ExprLowLemmas
-import Graphiti.Core.Graph.ExprHighElaborator
-import Graphiti.Core.Graph.ModuleReduction
-import Graphiti.Core.RewriterLemmas
-import Graphiti.Core.Dataflow.Rewrites.JoinComm
+module
+
+public import Graphiti.Core.Dataflow.Component
+public import Graphiti.Core.Graph.ExprLowLemmas
+public import Graphiti.Core.Graph.ExprHighElaborator
+public import Graphiti.Core.Graph.ModuleReduction
+public import Graphiti.Core.RewriterLemmas
+public import Graphiti.Core.Dataflow.Rewrites.JoinComm
+
+@[expose] public section
 
 namespace Graphiti.JoinComm
 ```

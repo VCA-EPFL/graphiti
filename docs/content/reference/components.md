@@ -26,6 +26,7 @@ in this table are not constrained.
 | `pure` | `StringModule.pure f` | `in1 : S`, `out1 : T` | Stores `f v` for each input `v` and outputs the results in order. |
 | `fork2` | `StringModule.fork2 T` | `in1`, `out1`, `out2` | Copies each input into two queues, one per output. |
 | `fork` | `StringModule.fork T n` | `in1`, `out1` to `out{n}` | Copies each input into `n` queues. |
+| `fork3` to `fork10` | `StringModule.fork T n` with `n` from the name | `in1`, `out1` to `out{n}` | `fork` with a fixed number of outputs. |
 | `merge` | `StringModule.merge T n` | `in1` to `in{n}`, `out1` | Stores values from any input and outputs any stored value. |
 | `merge2` | `StringModule.merge T 2` | `in1`, `in2`, `out1` | `merge` with two inputs. |
 | `cntrl_merge` | `StringModule.cntrl_merge T` | `in1`, `in2`, `out1 : T`, `out2 : Bool` | Queues values in arrival order. `out2` reports `true` for a value from `in1` and `false` for one from `in2`. |
@@ -37,11 +38,14 @@ in this table are not constrained.
 | `initBool` | `StringModule.init Bool false` | `in1 : Bool`, `out1 : Bool` | `init` fixed to `Bool` and `false`. |
 | `sink` | `StringModule.sink T n` | `in1` to `in{n}` | Accepts and discards every value. |
 | `constant` | `StringModule.constant t` | `in1 : Unit`, `out1 : T` | Outputs `t` once for each token received. |
+| `constantNat`, `constantBool` | `StringModule.constant t` | `in1 : Unit`, `out1 : T` | Same as `constant`. |
 | `operator1` | `StringModule.operator1 T₁ T s` | `in1`, `out1` | Applies the opaque function `op1_function s`. |
+| `cond_operator1` | `StringModule.operator1 T₁ T s` | `in1`, `out1` | Same as `operator1`. |
 | `operator2` | `StringModule.operator2 T₁ T₂ T s` | `in1`, `in2`, `out1` | Applies the opaque function `op2_function s` to the oldest pair of inputs. |
+| `cond_operator2` | `StringModule.operator2 T₁ T₂ T s` | `in1`, `in2`, `out1` | Same as `operator2`. |
 | `operator3` | `StringModule.operator3 T₁ T₂ T₃ T s` | `in1` to `in3`, `out1` | Applies the opaque function `op3_function s`. |
 | `load` | `StringModule.load S T` | `in1 : S`, `in2 : T`, `out1 : S`, `out2 : T` | Two independent queues, `in1` to `out1` and `in2` to `out2`. |
-| `tagger_untagger_val` | `StringModule.tagger_untagger_val TagT T T'` | `in1 : TagT × T'`, `in2 : T`, `out1 : TagT × T`, `out2 : T'` | See below. |
+| `tagger_untagger_val`, `tag_untagger_val` | `StringModule.tagger_untagger_val TagT T T'` | `in1 : TagT × T'`, `in2 : T`, `out1 : TagT × T`, `out2 : T'` | See below. |
 | `tagger_untagger_val_ghost` | `StringModule.tagger_untagger_val_ghost TagT T` | as above, with ghost data | Proof-only variant used by the loop rewrite proof. |
 
 ### Tagger and untagger
@@ -57,7 +61,7 @@ for a tag.
 Results can come back in any order, and `out2` still releases them in the order the values went in.
 
 The loop rewrite `LoopRewrite2` and the Dynamatic printer use the type string `tag_untagger_val` for this component.
-`Env.well_formed` constrains the string `tagger_untagger_val`.
+`Env.well_formed` constrains both `tagger_untagger_val` and `tag_untagger_val`.
 
 ## Components without a graph type
 
