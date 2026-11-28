@@ -669,8 +669,8 @@ def h2t_t2h_s := [graphEnv|
     ro -> t2h [to="ro"];
   ]
 
-def h2t_t2h_s_lowered := h2t_t2h_s.1.lower_TR |>.get rfl
-
+def h2t_t2h_s_lowered := h2t_t2h_s.1.extract ["t2h", "h2t"] |>.get rfl |>.1.lower_TR |>.get rfl
+#print h2t_t2h_s
 def env_h2t_t2h := h2t_t2h_s.2
 
 @[drenv] theorem find?_handshake_to_token_m : (Batteries.AssocList.find? "handshake_to_token_m" env_h2t_t2h) = .some ⟨_, handshake_to_token_m⟩ := rfl
@@ -716,7 +716,7 @@ instance : MatchInterface wire_top_m h2t_t2h_m := by
 def φ (i : wire_top_m_t) (s : h2t_t2h_m_t) : Prop :=
   let ⟨ i_d , i_v , i_r⟩ := i
 
-  let ⟨⟨ s_D, s_ro ⟩ , ⟨ s_d , s_v , s_ri ⟩⟩:= s -- TODO : why order is this?!
+  let ⟨⟨ s_d , s_v , s_ri ⟩, ⟨ s_D, s_ro ⟩⟩:= s
 
   s_d = i_d ∧
   s_v = i_v ∧
@@ -725,17 +725,47 @@ def φ (i : wire_top_m_t) (s : h2t_t2h_m_t) : Prop :=
   s_ro = s_ri ∧ -- todo : check if prefix or eq
 
   s_D = to_tokens i_d i_v s_ro
+  -- vr_stable should be mentioned??
 
 
 theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_m := by
-  sorry
+  unfold Module.refines_φ
+  intro init_i init_s Hφ
+  obtain ⟨ i_d , i_v , i_r⟩ := init_i
+  obtain ⟨⟨ s_d , s_v , s_ri ⟩, ⟨ s_D, s_ro ⟩⟩ := init_s
+  obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := Hφ
+  apply Module.comp_refines.mk
+  · -- Input
+    intro ident mid_i v hi
+    by_cases HContains : wire_top_m.inputs.contains ident
+    · unfold wire_top_m at HContains; simp at HContains
+      rcases HContains with h | h | h
+      <;> subst_vars <;> simp <;> rw [PortMap.rw_rule_execution] at hi <;> simp at hi
+      . sorry
+      . sorry
+      . sorry
+    · exfalso; exact PortMap.getIO_not_contained_false hi HContains
+  · -- Output
+    intro ident mid_i v hi
+    by_cases HContains : wire_top_m.outputs.contains ident
+    · unfold wire_top_m at HContains; simp at HContains
+      rcases HContains with h | h | h
+      <;> subst_vars <;> simp <;> rw [PortMap.rw_rule_execution] at hi <;> simp at hi
+      . sorry
+      . sorry
+      . sorry
+    · exfalso; exact PortMap.getIO_not_contained_false hi HContains
+  · -- Internal
+    intro rule mid_i hr hstep
+    simp [wire_top_m, wire_m] at hr
+
 
 theorem refines_init : Module.refines_initial wire_top_m h2t_t2h_m φ := by
   intro i hi
   obtain ⟨ d,v,r⟩ := i
   simp[wire_top_m, wire_m] at hi
 
-  refine ⟨ ⟨⟨ [],[]⟩ ,⟨[], [], []⟩⟩ ,?_, ?_⟩
+  refine ⟨ ⟨⟨[], [], []⟩, ⟨ [],[]⟩⟩ ,?_, ?_⟩
   <;> obtain ⟨ rfl, rfl, rfl⟩:= hi
   . simp[h2t_t2h_m, token_to_handshake_m, handshake_to_token_m]
     exact ⟨ rfl, rfl⟩
