@@ -799,7 +799,24 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_m := by
           grind
       · -- vi input
         rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
-        sorry
+        refine ⟨ ⟨⟨ s_d , mi_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro ⟩⟩, ⟨⟨ s_d , mi_v , s_ro ⟩, ⟨ to_tokens s_d mi_v s_ro, s_ro ⟩⟩, ?_⟩
+        dsimp [reducePortMapgetIO] at v hi ⊢
+        obtain ⟨ h1, h2, h3, h4⟩ := hi
+        refine ⟨?_, ?_, ?_⟩
+        . grind
+        . -- almost_mid -> mid
+          refine existSR.step _ _ _ _ List.mem_cons_self ?_ (existSR.done _)
+          dsimp[Module.liftL, Module.liftR]
+          -- witness consumed_output := ((s_d, mi_v, s_ro), (to_tokens s_d s_v s_ro, s_ro))
+          --                  output := to_tokens s_d mi_v s_ro
+          refine ⟨fun _ => ⟨((s_d, mi_v, s_ro), (to_tokens s_d s_v s_ro, s_ro)), to_tokens s_d mi_v s_ro,
+                ⟨⟨rfl, rfl⟩, rfl⟩, ⟨?_, rfl, rfl⟩, rfl⟩,
+                fun h => absurd rfl h⟩
+          rw[←h2] at h1
+          exact to_tokens_mono _ _ _ _ _ _ ⟨prefix_refl _, strict_prefix_is_prefix _ _ h1 , prefix_refl s_ro⟩
+        . -- φ
+          simp[φ]
+          grind
       · -- ro input
         rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
         sorry
