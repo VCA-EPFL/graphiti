@@ -85,6 +85,36 @@ def to_tokens (d: DV) (v r: D)
   | dh :: dt, vh :: vt, rh :: rt =>
     (if (¬vh ∨ (v0 ∧ ¬r0)) then none else some dh) :: to_tokens dt vt rt vh rh
 
+theorem to_tokens_mono_aux :
+    ∀ (d1 d2 : DV) (v1 v2 r1 r2 : D) (v0 r0 : Bool),
+      d1 <+: d2 → v1 <+: v2 → r1 <+: r2 →
+      to_tokens d1 v1 r1 v0 r0 <+: to_tokens d2 v2 r2 v0 r0 := by
+  intro d1
+  induction d1 with
+  | nil => intro d2 v1 v2 r1 r2 v0 r0 hd hv hr; simp [to_tokens]
+  | cons dh1 dt1 ih =>
+    intro d2 v1 v2 r1 r2 v0 r0 hd hv hr
+    obtain ⟨td, rfl⟩ := hd
+    cases v1 with
+    | nil => simp [to_tokens]
+    | cons vh1 vt1 =>
+      obtain ⟨tv, rfl⟩ := hv
+      cases r1 with
+      | nil => simp [to_tokens]
+      | cons rh1 rt1 =>
+        obtain ⟨tr, rfl⟩ := hr
+        simp only [to_tokens, List.cons_append]
+        apply List.cons_prefix_cons.mpr
+        refine ⟨rfl, ?_⟩
+        exact ih (dt1 ++ td) vt1 (vt1 ++ tv) rt1 (rt1 ++ tr) vh1 rh1
+          (List.prefix_append _ _) (List.prefix_append _ _) (List.prefix_append _ _)
+
+theorem to_tokens_mono :
+        ∀ (d1 d2 : DV) (v1 v2 r1 r2 : D), d1 <+: d2 ∧ v1 <+: v2 ∧ r1 <+: r2  →
+        to_tokens d1 v1 r1 <+: to_tokens d2 v2 r2 := by
+  intro d1 d2 v1 v2 r1 r2 ⟨hd, hv, hr⟩
+  exact to_tokens_mono_aux d1 d2 v1 v2 r1 r2 false false hd hv hr
+
 def token_to_stalled_token : Tok → D → Tok
   | [], _ => []
   | _, [] => []
@@ -149,7 +179,7 @@ def handshake_to_token_m (s : String := "") : StringModule (Named s (DV × D × 
 -- Note: we are assuming that input D is comming from a source outputting asap.
 -- We need to make sure that input ready is not faster than D
 def token_to_handshake_m (s : String := "") : StringModule (Named s (Tok × D)) := -- (Di , r)
-  { inputs := [(↑"Di", ⟨ Named s!"{s}.Di" Tok, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩),
+  { inputs := [(↑"Di", ⟨ Named s!"{s}.Di" Tok, λ s tt s' => s.1 <+: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩), -- Note: I change input from strict prefix to handle interface cancelation, todo: check for other modules <+: or <<:
                (↑"ro", ⟨ Named s!"{s}.ro" D, λ s tt s' => s.2 <<: tt ∧ s'.2 = tt ∧ s'.1 = s.1  ∧
                           vr_stable (token_valid (token_to_stalled_token s.1 tt)) tt⟩)].toAssocList, -- vr_stable of outputed valid and the ready in the input
     outputs := [(↑"do", ⟨ Named s!"{s}.do" DV, λ s tt s' => s = s' ∧ token_data (token_to_stalled_token s.1 s.2) tt ⟩),
@@ -572,7 +602,7 @@ theorem refines_init : Module.refines_initial plus1_m plus1_buf_m φ := by
   obtain ⟨⟨rfl, rfl⟩, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩ := hi
   simp [φ, to_tokens, token_data, token_valid, plus1, token_to_stalled_token]
   refine ⟨rfl, rfl, rfl, similarP.empty, List.nil_prefix, List.nil_prefix, ?_⟩
-  refine⟨ [], ?_, List.nil_prefix⟩
+  refine⟨ [], ?_, List.nil_prefix⟩11
   simp [token_to_stalled_token, default ,token_data]
 
 
@@ -589,14 +619,14 @@ def wire_m (s : String := "") : StringModule (Named s (DV × (D × D))) :=
 { inputs := [(↑"di", ⟨ Named s!"{s}.di" DV, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2.1 = s.2.1 ∧ s'.2.2 = s.2.2 ⟩),
             (↑"vi", ⟨ Named s!"{s}.vi" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ⟩),
             (↑"ro", ⟨ Named s!"{s}.ro" D, λ s tt s' => s.2.2 <<: tt ∧ s'.2.2 = tt ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ⟩)].toAssocList,
-  outputs := [(↑"do", ⟨ Named s!"{s}.do" DV, λ s tt s' => s = s' ∧ tt = s.1 ⟩),
+  outputs := [(↑"dto", ⟨ Named s!"{s}.dto" DV, λ s tt s' => s = s' ∧ tt = s.1 ⟩),
               (↑"vo", ⟨ Named s!"{s}.vo" D, λ s tt s' => s = s' ∧ tt = s.2.1 ⟩),
               (↑"ri", ⟨ Named s!"{s}.ri" D, λ s tt s' => s = s' ∧ tt = s.2.2 ⟩)].toAssocList
   init_state := λ s => s = default
 }
 
 def wire_s := [graphEnv|
-    dti [type="io"];
+    di [type="io"];
     vi [type="io"];
     ro [type="io"];
 
@@ -606,11 +636,11 @@ def wire_s := [graphEnv|
 
     wire [type="wire_m", typeImp=$(⟨_, wire_m "wire"⟩)];
 
-    dti -> wire [to="di"];
+    di -> wire [to="di"];
     vi -> wire [to="vi"];
     ro -> wire [to="ro"];
 
-    wire -> dto [from="do"];
+    wire -> dto [from="dto"];
     wire -> vo [from="vo"];
     wire -> ri [from="ri"];
   ]
@@ -619,7 +649,7 @@ def wire_s_lowered := wire_s.1.lower_TR |>.get rfl
 
 def env_wire := wire_s.2
 
-@[drenv] theorem find?_wire_m : (Batteries.AssocList.find? "wire_m" env_wire) = .some ⟨_, wire_m⟩ := rfl
+@[drenv] theorem find?_wire_m : (Batteries.AssocList.find? "wire_m" env_wire) = .some ⟨_, wire_m "wire"⟩ := rfl
 
 seal env_wire in
 def_module wire_top_m_t : Type :=
@@ -644,10 +674,11 @@ reduction_by
         dsimp [Module.renamePorts, Module.mapPorts2, Module.mapOutputPorts, Module.mapInputPorts, reduceAssocListfind?]
         simp (disch := decide) only [AssocList.bijectivePortRenaming_invert]
         dsimp [Module.product]
+        dsimp [wire_m, reduceAssocListfind?, drcompute]
         )
 
 def h2t_t2h_s := [graphEnv|
-    dti [type="io"];
+    di [type="io"];
     vi [type="io"];
     ro [type="io"];
 
@@ -658,7 +689,7 @@ def h2t_t2h_s := [graphEnv|
     h2t [type="handshake_to_token_m", typeImp=$(⟨_, handshake_to_token_m "h2t"⟩)];
     t2h [type="token_to_handshake_m", typeImp=$(⟨_, token_to_handshake_m "t2h"⟩)];
 
-    dti -> h2t [to="di"];
+    di -> h2t [to="di"];
     vi -> h2t [to="vi"];
     h2t -> ri [from="ri"];
 
@@ -673,8 +704,8 @@ def h2t_t2h_s_lowered := h2t_t2h_s.1.extract ["t2h", "h2t"] |>.get rfl |>.1.lowe
 #print h2t_t2h_s
 def env_h2t_t2h := h2t_t2h_s.2
 
-@[drenv] theorem find?_handshake_to_token_m : (Batteries.AssocList.find? "handshake_to_token_m" env_h2t_t2h) = .some ⟨_, handshake_to_token_m⟩ := rfl
-@[drenv] theorem find?_token_to_handshake_m : (Batteries.AssocList.find? "token_to_handshake_m" env_h2t_t2h) = .some ⟨_, token_to_handshake_m⟩ := rfl
+@[drenv] theorem find?_handshake_to_token_m : (Batteries.AssocList.find? "handshake_to_token_m" env_h2t_t2h) = .some ⟨_, handshake_to_token_m "h2t"⟩ := rfl
+@[drenv] theorem find?_token_to_handshake_m : (Batteries.AssocList.find? "token_to_handshake_m" env_h2t_t2h) = .some ⟨_, token_to_handshake_m "t2h"⟩ := rfl
 
 seal env_h2t_t2h in
 def_module h2t_t2h_m_t : Type :=
@@ -731,29 +762,64 @@ def φ (i : wire_top_m_t) (s : h2t_t2h_m_t) : Prop :=
 theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_m := by
   unfold Module.refines_φ
   intro init_i init_s Hφ
-  obtain ⟨ i_d , i_v , i_r⟩ := init_i
-  obtain ⟨⟨ s_d , s_v , s_ri ⟩, ⟨ s_D, s_ro ⟩⟩ := init_s
-  obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := Hφ
   apply Module.comp_refines.mk
   · -- Input
     intro ident mid_i v hi
     by_cases HContains : wire_top_m.inputs.contains ident
-    · unfold wire_top_m at HContains; simp at HContains
-      rcases HContains with h | h | h
-      <;> subst_vars <;> simp <;> rw [PortMap.rw_rule_execution] at hi <;> simp at hi
-      . sorry
-      . sorry
-      . sorry
+    ·
+      obtain ⟨ i_d , i_v , i_r⟩ := init_i
+      obtain ⟨⟨ s_d , s_v , s_ri ⟩, ⟨ s_D, s_ro ⟩⟩ := init_s
+      simp [wire_top_m] at HContains;
+      obtain ⟨h1, h2, h3, h4, h5⟩ := Hφ
+      subst_vars
+      obtain ⟨ mi_d , mi_v , mi_r⟩ := mid_i
+      rcases HContains with rfl | rfl | rfl
+      · -- di input
+        rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
+        -- almost mid recive the input at d then mid has the internal tranaction to forward d
+        refine ⟨ ⟨⟨ mi_d , s_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro ⟩⟩, ⟨⟨ mi_d , s_v , s_ro ⟩, ⟨ to_tokens mi_d s_v s_ro, s_ro ⟩⟩, ?_⟩
+        dsimp [reducePortMapgetIO] at v hi ⊢
+        obtain ⟨ h1, h2, h3, h4⟩ := hi
+        refine ⟨?_, ?_, ?_⟩
+        . grind
+        . -- almost_mid -> mid
+          --unfold h2t_t2h_m
+          refine existSR.step _ _ _ _ List.mem_cons_self ?_ (existSR.done _)
+          dsimp[Module.liftL, Module.liftR]
+          -- witness consumed_output := ((mi_d, s_v, s_ro), (to_tokens s_d s_v s_ro, s_ro))
+          --                  output := to_tokens mi_d s_v s_ro
+          refine ⟨fun _ => ⟨((mi_d, s_v, s_ro), (to_tokens s_d s_v s_ro, s_ro)), to_tokens mi_d s_v s_ro,
+                ⟨⟨rfl, rfl⟩, rfl⟩, ⟨?_, rfl, rfl⟩, rfl⟩,
+                fun h => absurd rfl h⟩
+          simp
+          rw[←h2] at h1
+          exact to_tokens_mono _ _ _ _ _ _ ⟨strict_prefix_is_prefix _ _ h1, prefix_refl s_v , prefix_refl s_ro⟩
+        . -- φ
+          simp[φ]
+          grind
+      · -- vi input
+        rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
+        sorry
+      · -- ro input
+        rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
+        sorry
     · exfalso; exact PortMap.getIO_not_contained_false hi HContains
   · -- Output
     intro ident mid_i v hi
     by_cases HContains : wire_top_m.outputs.contains ident
-    · unfold wire_top_m at HContains; simp at HContains
-      rcases HContains with h | h | h
-      <;> subst_vars <;> simp <;> rw [PortMap.rw_rule_execution] at hi <;> simp at hi
-      . sorry
-      . sorry
-      . sorry
+    · obtain ⟨ i_d , i_v , i_r⟩ := init_i
+      obtain ⟨⟨ s_d , s_v , s_ri ⟩, ⟨ s_D, s_ro ⟩⟩:= init_s
+      obtain ⟨ mi_d , mi_v , mi_r⟩ := mid_i
+      obtain ⟨h1, h2, h3, h4, h5⟩ := Hφ
+      subst_vars
+      simp [wire_top_m] at HContains
+      rcases HContains with rfl | rfl | rfl
+      · rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
+        sorry
+      · rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
+        sorry
+      · rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
+        sorry
     · exfalso; exact PortMap.getIO_not_contained_false hi HContains
   · -- Internal
     intro rule mid_i hr hstep
