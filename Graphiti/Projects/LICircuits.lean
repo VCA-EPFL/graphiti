@@ -179,7 +179,7 @@ def handshake_to_token_m (s : String := "") : StringModule (Named s (DV × D × 
 -- Note: we are assuming that input D is comming from a source outputting asap.
 -- We need to make sure that input ready is not faster than D
 def token_to_handshake_m (s : String := "") : StringModule (Named s (Tok × D)) := -- (Di , r)
-  { inputs := [(↑"Di", ⟨ Named s!"{s}.Di" Tok, λ s tt s' => s.1 <+: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩), -- Note: I change input from strict prefix to handle interface cancelation, todo: check for other modules <+: or <<:
+  { inputs := [(↑"Di", ⟨ Named s!"{s}.Di" Tok, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩),
                (↑"ro", ⟨ Named s!"{s}.ro" D, λ s tt s' => s.2 <<: tt ∧ s'.2 = tt ∧ s'.1 = s.1  ∧
                           vr_stable (token_valid (token_to_stalled_token s.1 tt)) tt⟩)].toAssocList, -- vr_stable of outputed valid and the ready in the input
     outputs := [(↑"do", ⟨ Named s!"{s}.do" DV, λ s tt s' => s = s' ∧ token_data (token_to_stalled_token s.1 s.2) tt ⟩),
@@ -618,7 +618,8 @@ open List
 def wire_m (s : String := "") : StringModule (Named s (DV × (D × D))) :=
 { inputs := [(↑"di", ⟨ Named s!"{s}.di" DV, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2.1 = s.2.1 ∧ s'.2.2 = s.2.2 ⟩),
             (↑"vi", ⟨ Named s!"{s}.vi" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ⟩),
-            (↑"ro", ⟨ Named s!"{s}.ro" D, λ s tt s' => s.2.2 <<: tt ∧ s'.2.2 = tt ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ⟩)].toAssocList,
+            (↑"ro", ⟨ Named s!"{s}.ro" D, λ s tt s' => s.2.2 <<: tt ∧ s'.2.2 = tt ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ∧
+            vr_stable (token_valid (token_to_stalled_token s.1 tt)) tt⟩)].toAssocList, -- Note : added to match the T2H rule
   outputs := [(↑"dto", ⟨ Named s!"{s}.dto" DV, λ s tt s' => s = s' ∧ tt = s.1 ⟩),
               (↑"vo", ⟨ Named s!"{s}.vo" D, λ s tt s' => s = s' ∧ tt = s.2.1 ⟩),
               (↑"ri", ⟨ Named s!"{s}.ri" D, λ s tt s' => s = s' ∧ tt = s.2.2 ⟩)].toAssocList
@@ -776,67 +777,110 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_m := by
       rcases HContains with rfl | rfl | rfl
       · -- di input
         rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
-        -- almost mid recive the input at d then mid has the internal tranaction to forward d
-        refine ⟨ ⟨⟨ mi_d , s_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro ⟩⟩, ⟨⟨ mi_d , s_v , s_ro ⟩, ⟨ to_tokens mi_d s_v s_ro, s_ro ⟩⟩, ?_⟩
-        dsimp [reducePortMapgetIO] at v hi ⊢
+        dsimp [reducePortMapgetIO] at v hi
         obtain ⟨ h1, h2, h3, h4⟩ := hi
-        refine ⟨?_, ?_, ?_⟩
-        . grind
-        . -- almost_mid -> mid
-          --unfold h2t_t2h_m
-          refine existSR.step _ _ _ _ List.mem_cons_self ?_ (existSR.done _)
-          dsimp[Module.liftL, Module.liftR]
-          -- witness consumed_output := ((mi_d, s_v, s_ro), (to_tokens s_d s_v s_ro, s_ro))
-          --                  output := to_tokens mi_d s_v s_ro
-          refine ⟨fun _ => ⟨((mi_d, s_v, s_ro), (to_tokens s_d s_v s_ro, s_ro)), to_tokens mi_d s_v s_ro,
-                ⟨⟨rfl, rfl⟩, rfl⟩, ⟨?_, rfl, rfl⟩, rfl⟩,
-                fun h => absurd rfl h⟩
-          simp
-          rw[←h2] at h1
-          exact to_tokens_mono _ _ _ _ _ _ ⟨strict_prefix_is_prefix _ _ h1, prefix_refl s_v , prefix_refl s_ro⟩
-        . -- φ
-          simp[φ]
-          grind
+        rw [←h2] at h1
+        by_cases heq : to_tokens s_d s_v s_ro = to_tokens mi_d s_v s_ro
+        · -- d grew, but the token stream didn't: no internal step needed
+          refine ⟨ ⟨⟨ mi_d , s_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro ⟩⟩,
+                   ⟨⟨ mi_d , s_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro ⟩⟩, ?_⟩
+          dsimp [reducePortMapgetIO]
+          refine ⟨?_, existSR.done _, ?_⟩
+          . grind
+          . simp[φ]
+            grind
+        · -- token stream genuinely grew: keep the internal step
+          refine ⟨ ⟨⟨ mi_d , s_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro ⟩⟩,
+                   ⟨⟨ mi_d , s_v , s_ro ⟩, ⟨ to_tokens mi_d s_v s_ro, s_ro ⟩⟩, ?_⟩
+          dsimp [reducePortMapgetIO]
+          refine ⟨?_, ?_, ?_⟩
+          . grind
+          . -- almost_mid -> mid
+            refine existSR.step _ _ _ _ List.mem_cons_self ?_ (existSR.done _)
+            dsimp[Module.liftL, Module.liftR]
+            -- witness consumed_output := ((mi_d, s_v, s_ro), (to_tokens s_d s_v s_ro, s_ro))
+            --                  output := to_tokens mi_d s_v s_ro
+            refine ⟨fun _ => ⟨((mi_d, s_v, s_ro), (to_tokens s_d s_v s_ro, s_ro)), to_tokens mi_d s_v s_ro,
+                  ⟨⟨rfl, rfl⟩, rfl⟩, ⟨?_, rfl, rfl⟩, rfl⟩,
+                  fun h => absurd rfl h⟩
+            exact (strict_prefix_iff_prefix_neq _ _).mpr
+              ⟨to_tokens_mono _ _ _ _ _ _ ⟨strict_prefix_is_prefix _ _ h1, prefix_refl s_v, prefix_refl s_ro⟩, heq⟩
+          . simp[φ]
+            grind
       · -- vi input
         rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
-        refine ⟨ ⟨⟨ s_d , mi_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro ⟩⟩, ⟨⟨ s_d , mi_v , s_ro ⟩, ⟨ to_tokens s_d mi_v s_ro, s_ro ⟩⟩, ?_⟩
-        dsimp [reducePortMapgetIO] at v hi ⊢
+        dsimp [reducePortMapgetIO] at v hi
         obtain ⟨ h1, h2, h3, h4⟩ := hi
+        rw [←h2] at h1
+        by_cases heq : to_tokens s_d s_v s_ro = to_tokens s_d mi_v s_ro
+        · -- v grew, but the token stream didn't: no internal step needed
+          refine ⟨ ⟨⟨ s_d , mi_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro ⟩⟩,
+                   ⟨⟨ s_d , mi_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro ⟩⟩, ?_⟩
+          dsimp [reducePortMapgetIO]
+          refine ⟨?_, existSR.done _, ?_⟩
+          . grind
+          . simp[φ]
+            grind
+        · -- token stream genuinely grew: keep the internal step
+          refine ⟨ ⟨⟨ s_d , mi_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro ⟩⟩,
+                   ⟨⟨ s_d , mi_v , s_ro ⟩, ⟨ to_tokens s_d mi_v s_ro, s_ro ⟩⟩, ?_⟩
+          dsimp [reducePortMapgetIO]
+          refine ⟨?_, ?_, ?_⟩
+          . grind
+          . -- almost_mid -> mid
+            refine existSR.step _ _ _ _ List.mem_cons_self ?_ (existSR.done _)
+            dsimp[Module.liftL, Module.liftR]
+            refine ⟨fun _ => ⟨((s_d, mi_v, s_ro), (to_tokens s_d s_v s_ro, s_ro)), to_tokens s_d mi_v s_ro,
+                  ⟨⟨rfl, rfl⟩, rfl⟩, ⟨?_, rfl, rfl⟩, rfl⟩,
+                  fun h => absurd rfl h⟩
+            exact (strict_prefix_iff_prefix_neq _ _).mpr
+              ⟨to_tokens_mono s_d s_d s_v mi_v s_ro s_ro ⟨prefix_refl s_d, strict_prefix_is_prefix _ _ h1, prefix_refl s_ro⟩, heq⟩
+          . simp[φ]
+            grind
+      · -- ro input
+        rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
+        refine ⟨ ⟨⟨ s_d , s_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, mi_r ⟩⟩, ⟨⟨ s_d , s_v , mi_r ⟩, ⟨ to_tokens s_d s_v mi_r, mi_r ⟩⟩, ?_⟩
+        dsimp [reducePortMapgetIO] at v hi ⊢
+        obtain ⟨ h1, h2, h3, h4, h5⟩ := hi
         refine ⟨?_, ?_, ?_⟩
-        . grind
+        . -- init -> almost_mid
+          simp
+          refine ⟨ by grind, by grind, ?_⟩
+          sorry -- we have 1 more rule for ready
+
         . -- almost_mid -> mid
-          refine existSR.step _ _ _ _ List.mem_cons_self ?_ (existSR.done _)
-          dsimp[Module.liftL, Module.liftR]
-          -- witness consumed_output := ((s_d, mi_v, s_ro), (to_tokens s_d s_v s_ro, s_ro))
-          --                  output := to_tokens s_d mi_v s_ro
-          refine ⟨fun _ => ⟨((s_d, mi_v, s_ro), (to_tokens s_d s_v s_ro, s_ro)), to_tokens s_d mi_v s_ro,
-                ⟨⟨rfl, rfl⟩, rfl⟩, ⟨?_, rfl, rfl⟩, rfl⟩,
-                fun h => absurd rfl h⟩
-          rw[←h2] at h1
-          exact to_tokens_mono _ _ _ _ _ _ ⟨prefix_refl _, strict_prefix_is_prefix _ _ h1 , prefix_refl s_ro⟩
+          sorry
         . -- φ
           simp[φ]
           grind
-      · -- ro input
-        rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
-        sorry
     · exfalso; exact PortMap.getIO_not_contained_false hi HContains
   · -- Output
     intro ident mid_i v hi
     by_cases HContains : wire_top_m.outputs.contains ident
     · obtain ⟨ i_d , i_v , i_r⟩ := init_i
       obtain ⟨⟨ s_d , s_v , s_ri ⟩, ⟨ s_D, s_ro ⟩⟩:= init_s
-      obtain ⟨ mi_d , mi_v , mi_r⟩ := mid_i
+      simp [wire_top_m] at HContains
       obtain ⟨h1, h2, h3, h4, h5⟩ := Hφ
       subst_vars
-      simp [wire_top_m] at HContains
+      obtain ⟨ mi_d , mi_v , mi_r⟩ := mid_i
       rcases HContains with rfl | rfl | rfl
-      · rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
+      · -- do
+        rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
+
         sorry
-      · rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
+      · -- vo
+        rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
         sorry
-      · rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
-        sorry
+      · -- ro
+        rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
+        refine ⟨ ⟨⟨ s_d , s_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro ⟩⟩, ⟨⟨ s_d , s_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro ⟩⟩, ?_⟩
+        dsimp [reducePortMapgetIO] at v hi ⊢
+        refine ⟨existSR.done _, ?_, ?_⟩
+        . simp
+          refine ⟨?_, by grind ⟩
+          sorry -- we need to have this vr valid condition for wire as well
+        . simp[φ]
+          grind
     · exfalso; exact PortMap.getIO_not_contained_false hi HContains
   · -- Internal
     intro rule mid_i hr hstep
