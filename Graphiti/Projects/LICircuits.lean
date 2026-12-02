@@ -85,6 +85,21 @@ def to_tokens (d: DV) (v r: D)
   | dh :: dt, vh :: vt, rh :: rt =>
     (if (¬vh ∨ (v0 ∧ ¬r0)) then none else some dh) :: to_tokens dt vt rt vh rh
 
+-- len(to_tokens d v r) = min len(d) len(v) len(r)
+theorem to_tokens_length (d : DV) (v r : D) (v0 r0 : Bool) :
+    (to_tokens d v r v0 r0).length = min d.length (min v.length r.length) := by
+  induction d generalizing v r v0 r0 with
+  | nil => simp [to_tokens]
+  | cons dh dt ih =>
+    cases v with
+    | nil => simp [to_tokens]
+    | cons vh vt =>
+      cases r with
+      | nil => simp [to_tokens]
+      | cons rh rt =>
+        simp [to_tokens, ih]
+
+
 theorem to_tokens_mono_aux :
     ∀ (d1 d2 : DV) (v1 v2 r1 r2 : D) (v0 r0 : Bool),
       d1 <+: d2 → v1 <+: v2 → r1 <+: r2 →
@@ -115,12 +130,15 @@ theorem to_tokens_mono :
   intro d1 d2 v1 v2 r1 r2 ⟨hd, hv, hr⟩
   exact to_tokens_mono_aux d1 d2 v1 v2 r1 r2 false false hd hv hr
 
+-- keeps the output stable until the ready is not asserted
 def token_to_stalled_token : Tok → D → Tok
   | [], _ => []
   | _, [] => []
   | x :: xs, r :: rs =>
     x :: (if r || x.isNone then token_to_stalled_token xs rs        -- advace
           else token_to_stalled_token (x :: xs) rs)                  -- stay on the same data
+
+#eval token_to_stalled_token [none, some 10 , some 11] [false, false,true, false, true, false , true, true, true]
 
 def token_compact (s : Tok) : DV := s.reduceOption -- removes none from Tok
 def token_valid (s : Tok) : D := s.map Option.isSome
@@ -455,6 +473,25 @@ theorem token_to_stalled_token_mono :
       · obtain ⟨t', heq⟩ := ih (x :: xs) (x :: xs ++ t) (List.prefix_append (x :: xs) t)
         exact ⟨t', by simp [List.cons_append, heq]⟩
 
+theorem token_to_stalled_token_mono_r :
+    ∀ (xx : Tok) (zz zz' : D), zz <+: zz' →
+      token_to_stalled_token xx zz <+: token_to_stalled_token xx zz' := by
+  intro xx zz zz' h
+  induction zz generalizing xx zz' with
+  | nil => cases xx <;> simp [token_to_stalled_token]
+  | cons r rs ih =>
+    cases xx with
+    | nil => simp [token_to_stalled_token]
+    | cons x xs =>
+      obtain ⟨t, rfl⟩ := h
+      simp only [List.cons_append]
+      unfold token_to_stalled_token
+      split_ifs with hcond
+      · obtain ⟨t', heq⟩ := ih xs (rs ++ t) (List.prefix_append rs t)
+        exact ⟨t', by simp [List.cons_append, heq]⟩
+      · obtain ⟨t', heq⟩ := ih (x :: xs) (rs ++ t) (List.prefix_append rs t)
+        exact ⟨t', by simp [List.cons_append, heq]⟩
+
 
 
 instance : MatchInterface plus1_m plus1_buf_m := by
@@ -551,48 +588,73 @@ theorem refines' : plus1_m ⊑_{φ} plus1_buf_m := by
   · -- Internal
     intro rule mid_i hr hstep
     obtain ⟨⟨tDi, tro⟩, ⟨pdi, pvi, pro⟩, ⟨hdi, hvi, hri⟩⟩ := init_i
-    obtain ⟨x, r, e⟩ := init_s
+    obtain ⟨x, ⟨ r, e⟩, ⟨ d1, d2⟩ ⟩:= init_s
     obtain ⟨⟨a1, a2⟩, ⟨b1, b2, b3⟩, ⟨c1, c2, c3⟩⟩ := mid_i
-    obtain ⟨hx, hr', he, ht, hp, h1, h2, h3, h4⟩ := Hφ
-    refine ⟨(x, r, e), existSR.done _, ?_⟩
-    simp [plus1_m, Module.liftL, Module.liftR, token_to_handshake_m, plus1_hw_m, handshake_to_token_m] at hr
+    obtain ⟨hx, hd2, hr', he, hd1, hd12, htr, hpr, hpv, hdata, hv, h2di⟩ := Hφ
+    simp [plus1_m, Module.liftL, Module.liftR, token_to_handshake_m, plus1_hw_m, handshake_to_token_m, token_data, token_valid, token_to_stalled_token] at hr
     rcases hr with rfl | rfl | rfl | rfl | rfl | rfl <;> simp at hstep
     · -- t2hs.do -> p1.di
-      obtain ⟨⟨rfl, rfl⟩, ⟨⟨hs, rfl⟩, rfl, rfl ,rfl⟩, rfl, rfl⟩ := hstep
-      rw[stalled_of_all_true _ _ ht ] at hs ⊢
+      refine ⟨⟨x, ⟨ r, e⟩, ⟨ d1, d2⟩ ⟩, existSR.done _, ?_⟩
+      obtain ⟨⟨htkd, rfl, rfl⟩, ⟨⟨hs, rfl, rfl, rfl⟩, rfl, rfl⟩⟩ := hstep
       dsimp [φ]
-      refine ⟨hx, hr', he, ht, hp, by simp,by grind , h3.trans ?_, h4⟩
-      simp only[plus1]
-      apply prefix_map
-      exact h1
+      refine ⟨by grind, by grind, by grind, by grind, by grind, by grind,
+        by grind, by grind, by grind, ?_, by grind, by grind⟩
+      simp only[plus1] at hdata ⊢
+      exact hdata.trans (prefix_map _ (strict_prefix_is_prefix _ _ hs))
     · -- t2hs.vo -> p1.vi
+      refine ⟨⟨x, ⟨ r, e⟩, ⟨ d1, d2⟩ ⟩, existSR.done _, ?_⟩
       obtain ⟨⟨rfl, rfl⟩, ⟨⟨hs, rfl⟩, rfl, rfl, rfl⟩, rfl, rfl⟩ := hstep
-      rw [stalled_of_all_true _ _ ht] at hs ⊢
-      exact ⟨hx, hr', he, ht, hp, h1, List.prefix_refl _, h3, h4.trans (strict_prefix_is_prefix _ _ hs)⟩
-    · -- p1.ri -> t2hs.ro
-      obtain ⟨⟨⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩, rfl⟩, hs, rfl⟩ := hstep
-      have hle := hs.1.le
-      simp only[φ]
-      refine ⟨hx, hr', he, List.prefix_refl a2, hp, h1.trans ?_, h2.trans ?_, h3, h4⟩
-      -- todo: monotonic :token_to_stalled_token tDi tro <+: token_to_stalled_token tDi a2
-      · unfold token_data; exact List.IsPrefix.map _ (take_mono (List.prefix_refl _) hle)
-      · unfold token_valid; exact List.IsPrefix.map _ (take_mono (List.prefix_refl _) hle)
+      refine ⟨by grind, by grind, by grind, by grind, by grind, by grind,
+        by grind, by grind, by grind[token_valid], by grind, ?_, by grind⟩
+      exact hv.trans (strict_prefix_is_prefix _ _ hs)
+    · -- p1.ri -> t2hs.ro ---
+      refine ⟨⟨x, ⟨ r, e⟩, ⟨ d1, d2⟩ ⟩, existSR.done _, ?_⟩
+      obtain ⟨⟨⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩, rfl⟩, hs, rfl, hvr⟩ := hstep
+      refine ⟨by grind, by grind, by grind, by grind, by grind, by grind,
+        by grind, by grind, ?_, by grind, by grind, ?_⟩
+      . apply hpv.trans
+        exact prefix_map _ (token_to_stalled_token_mono_r _ _ _ (strict_prefix_is_prefix _ _ hs))
+      . obtain ⟨old, hold_td, hold_pre⟩ := h2di
+        obtain ⟨C, hC⟩ := token_to_stalled_token_mono_r tDi tro a2 (strict_prefix_is_prefix _ _ hs)
+        refine ⟨old ++ C.map (fun a => a.getD 0), ?_, hold_pre.trans (List.prefix_append _ _)⟩
+        rw [← hC]
+        exact token_data_append hold_td (token_data_default C)
+
     · -- p1.do -> hs2t.di
-      obtain ⟨ ⟨⟨hs, rfl , rfl, rfl⟩, rfl, rfl, rfl⟩, rfl, rfl⟩ := hstep
-      simp only[φ]
-      exact ⟨hx, hr', he.trans (to_tokens_mono (strict_prefix_is_prefix _ _ hs) (List.prefix_refl _) (List.prefix_refl _)),
-        ht, hp, h1, h2, List.prefix_refl _, h4⟩
+      by_cases heq : to_tokens hdi hvi hri = to_tokens c1 c2 c3 -- case on if the output changes
+      . -- No output change, no internal step on the lhs
+        refine ⟨⟨x, ⟨ r, e⟩, ⟨ d1, d2⟩ ⟩, existSR.done _, ?_⟩
+        obtain ⟨⟨⟨hs, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩, rfl, rfl⟩ := hstep
+        refine ⟨by grind, by grind, by grind, by grind, by grind, by grind,
+        by grind, by grind, by grind, by grind, by grind, by grind⟩
+      .
+        refine ⟨⟨x, ⟨ r, e⟩, ⟨ d1, to_tokens c1 c2 c3⟩ ⟩, ?_, ?_⟩
+        <;>obtain ⟨⟨⟨hs, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩, rfl, rfl⟩ := hstep
+        . -- init -> mid
+
+          sorry
+        . -- φ
+          refine ⟨by grind, by grind, by grind, by grind, by grind, ?_,
+          by grind, by grind, by grind, by grind, by grind, by grind⟩
+          -- i need to change d1 as well
+          -- get from e , change e
+          -- claim to be checked , if adding 1 tp d v r state changes the output this means that it was the minimum lengh
+          -- we can case on none , some of the added output
+          sorry
+
+
     · -- p1.vo -> hs2t.vi
       obtain ⟨⟨rfl, rfl⟩, ⟨⟨hs, rfl⟩, rfl, rfl, rfl⟩, rfl, rfl⟩ := hstep
-      simp only[φ]
-      exact ⟨hx, hr', he.trans (to_tokens_mono (List.prefix_refl _) (strict_prefix_is_prefix _ _ hs) (List.prefix_refl _)),
-        ht, hp, h1, h2, h3, List.prefix_refl _⟩
+      dsimp [φ]
+      refine ⟨by grind, ?_, by grind, by grind, by grind, by grind,
+        by grind, by grind, by grind, by grind, by grind, by grind⟩
+      sorry
     · -- hs2t.ri -> p1.ro
-      obtain ⟨⟨hs, rfl, rfl⟩, ⟨hs2, rfl, rfl, rfl⟩, rfl, rfl⟩ := hstep
-      simp only[φ]
-      have he': e <+: to_tokens hdi hvi b3 :=
-        he.trans (to_tokens_mono (List.prefix_refl hdi) (List.prefix_refl hvi) hs)
-      exact ⟨hx, hr', he', by grind, by simp, h1, h2, h3, h4⟩
+      obtain ⟨⟨⟨h1, h2⟩, rfl, rfl⟩, ⟨hs, rfl, rfl, rfl⟩, rfl, rfl⟩ := hstep
+      dsimp [φ]
+      refine ⟨by grind, ?_, by grind, by grind, by grind, by grind,
+        by grind, by grind, by grind, by grind, by grind, by grind⟩
+      sorry
 
 theorem refines_init : Module.refines_initial plus1_m plus1_buf_m φ := by
   intro i hi
@@ -602,7 +664,7 @@ theorem refines_init : Module.refines_initial plus1_m plus1_buf_m φ := by
   obtain ⟨⟨rfl, rfl⟩, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩ := hi
   simp [φ, to_tokens, token_data, token_valid, plus1, token_to_stalled_token]
   refine ⟨rfl, rfl, rfl, similarP.empty, List.nil_prefix, List.nil_prefix, ?_⟩
-  refine⟨ [], ?_, List.nil_prefix⟩11
+  refine⟨ [], ?_, List.nil_prefix⟩
   simp [token_to_stalled_token, default ,token_data]
 
 
