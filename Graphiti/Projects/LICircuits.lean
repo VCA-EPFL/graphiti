@@ -182,8 +182,21 @@ def vr_stable (v r: D) (vstay : Bool := false ) (rstay: Bool := false): Prop:=
       (vstay -> v0 = true) ∧  (rstay -> r0 = true) ∧
       (if (r0 == v0) then vr_stable vs rs false false  -- if there were any data it is transfered
       else if (r0 = true ∧ v0 = false) then vr_stable vs rs false true
-      else vr_stable vs rs false true  -- r0 = false ∧ v0 = true
+      else vr_stable vs rs true false  -- r0 = false ∧ v0 = true
       )
+
+def dvr_stable (d : DV) (v r: D) (d0 : BitVec 32:= 0) (vstay : Bool := false ) (rstay: Bool := false) : Prop:=
+  match d, v, r with
+  | [], _, _              => True
+  | _, [], _              => True
+  | _, _, []             => True
+  | d1 :: ds, v0 :: vs, r0 :: rs =>
+      (vstay -> d0 = d1) ∧ (vstay -> v0 = true) ∧  (rstay -> r0 = true) ∧
+      (if (r0 == v0) then dvr_stable ds vs rs d1 false false  -- if there were any data it is transfered
+      else if (r0 = true ∧ v0 = false) then dvr_stable ds vs rs d1 false true
+      else dvr_stable ds vs rs d1 true false  -- r0 = false ∧ v0 = true
+      )
+
 
 
 def handshake_to_token_m (s : String := "") : StringModule (Named s (DV × D × D)) := -- (d, v, r)
@@ -638,7 +651,7 @@ theorem refines' : plus1_m ⊑_{φ} plus1_buf_m := by
           by grind, by grind, by grind, by grind, by grind, by grind⟩
           -- i need to change d1 as well
           -- get from e , change e
-          -- claim to be checked , if adding 1 tp d v r state changes the output this means that it was the minimum lengh
+          -- claim to be checked , if adding 1 to d v r state changes the output this means that it was the minimum lengh
           -- we can case on none , some of the added output
           sorry
 
@@ -678,10 +691,9 @@ namespace InterfaceCancellation
 open List
 
 def wire_m (s : String := "") : StringModule (Named s (DV × (D × D))) :=
-{ inputs := [(↑"di", ⟨ Named s!"{s}.di" DV, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2.1 = s.2.1 ∧ s'.2.2 = s.2.2 ⟩),
-            (↑"vi", ⟨ Named s!"{s}.vi" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ⟩),
-            (↑"ro", ⟨ Named s!"{s}.ro" D, λ s tt s' => s.2.2 <<: tt ∧ s'.2.2 = tt ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ∧
-            vr_stable (token_valid (token_to_stalled_token s.1 tt)) tt⟩)].toAssocList, -- Note : added to match the T2H rule
+{ inputs := [(↑"di", ⟨ Named s!"{s}.di" DV, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2.1 = s.2.1 ∧ s'.2.2 = s.2.2 ∧ dvr_stable tt s.2.1 s.2.2⟩),
+            (↑"vi", ⟨ Named s!"{s}.vi" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ∧ dvr_stable s.1 tt s.2.2⟩),
+            (↑"ro", ⟨ Named s!"{s}.ro" D, λ s tt s' => s.2.2 <<: tt ∧ s'.2.2 = tt ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ∧ dvr_stable s.1 s.2.1 tt⟩)].toAssocList, -- Note : added to match the T2H rule
   outputs := [(↑"dto", ⟨ Named s!"{s}.dto" DV, λ s tt s' => s = s' ∧ tt = s.1 ⟩),
               (↑"vo", ⟨ Named s!"{s}.vo" D, λ s tt s' => s = s' ∧ tt = s.2.1 ⟩),
               (↑"ri", ⟨ Named s!"{s}.ri" D, λ s tt s' => s = s' ∧ tt = s.2.2 ⟩)].toAssocList
