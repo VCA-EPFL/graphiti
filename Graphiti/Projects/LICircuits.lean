@@ -131,14 +131,29 @@ theorem to_tokens_mono :
   exact to_tokens_mono_aux d1 d2 v1 v2 r1 r2 false false hd hv hr
 
 -- keeps the output stable until the ready is not asserted
-def token_to_stalled_token : Tok → D → Tok
+-- `Tok` carries one distinct value per element (no stuttering); `token_to_stalled_token`
+-- expands each value into as many repeated copies as needed, holding it until `r` is
+-- asserted (or the value is `none`), before advancing to the next one.
+
+def token_to_stalled_token (data : Tok) (ready : D) (c : Nat := 0) : Tok :=
+  match data, ready with
   | [], _ => []
   | _, [] => []
   | x :: xs, r :: rs =>
-    x :: (if r || x.isNone then token_to_stalled_token xs rs        -- advace
-          else token_to_stalled_token (x :: xs) rs)                  -- stay on the same data
+    if (x.isNone && c≠0 ) then token_to_stalled_token  xs (r :: rs) (c-1)      -- skip
+    else  x ::
+          (if r || x.isNone then token_to_stalled_token xs  rs       (c)       -- advace
+          else                   token_to_stalled_token (x :: xs) rs (c+1))    -- stall
 
-#eval token_to_stalled_token [none, some 10 , some 11] [false, false,true, false, true, false , true, true, true]
+def token_to_stalled_token_old : Tok → D → Tok
+  | [], _ => []
+  | _, [] => []
+  | x :: xs, r :: rs =>
+    x :: (if r || x.isNone then token_to_stalled_token_old xs rs        -- advace
+          else token_to_stalled_token_old (x :: xs) rs)                  -- stay on the same data
+
+#eval token_to_stalled_token [none, some 2 , none, none, some 4] [false, false,true,true, true] 0
+#eval token_to_stalled_token_old [none, some 2 , none, none, some 4] [false, false,true,true, true]
 
 def token_compact (s : Tok) : DV := s.reduceOption -- removes none from Tok
 def token_valid (s : Tok) : D := s.map Option.isSome
@@ -467,43 +482,88 @@ theorem strict_prefix_map {α β} (f : α → β) {l l' : List α} (h : l <<: l'
 theorem prefix_map {α β} (f : α → β) {l l' : List α} (h : l <+: l') :
     l.map f <+: l'.map f := by grind
 
-theorem token_to_stalled_token_mono :
+theorem token_to_stalled_token_old_mono :
     ∀ (xx yy : Tok) (zz : D), xx <+: yy →
-      token_to_stalled_token xx zz <+: token_to_stalled_token yy zz := by
+      token_to_stalled_token_old xx zz <+: token_to_stalled_token_old yy zz := by
   intro xx yy zz h
   induction zz generalizing xx yy with
-  | nil => cases xx <;> simp [token_to_stalled_token]
+  | nil => cases xx <;> simp [token_to_stalled_token_old]
   | cons r rs ih =>
     cases xx with
-    | nil => simp [token_to_stalled_token]
+    | nil => simp [token_to_stalled_token_old]
     | cons x xs =>
       obtain ⟨t, rfl⟩ := h
       simp only [List.cons_append]
-      unfold token_to_stalled_token
+      unfold token_to_stalled_token_old
       split_ifs with hcond
       · obtain ⟨t', heq⟩ := ih xs (xs ++ t) (List.prefix_append xs t)
         exact ⟨t', by simp [List.cons_append, heq]⟩
       · obtain ⟨t', heq⟩ := ih (x :: xs) (x :: xs ++ t) (List.prefix_append (x :: xs) t)
         exact ⟨t', by simp [List.cons_append, heq]⟩
 
+theorem token_to_stalled_token_mono :
+    ∀ (xx yy : Tok) (zz : D) (c : Nat), xx <+: yy →
+      token_to_stalled_token xx zz c <+: token_to_stalled_token yy zz c := by
+  intro xx yy zz c h
+  revert yy h
+  induction xx, zz, c using token_to_stalled_token.induct
+  · intro yy h; simp [token_to_stalled_token]
+  · intro yy h
+    rename_i data c hne
+    cases data with
+    | nil => exact absurd rfl hne
+    | cons x xs => simp [token_to_stalled_token]
+  · intro yy h
+    rename_i c x xs r rs hcond ih
+    obtain ⟨t, rfl⟩ := h
+    simp only [List.cons_append]
+    unfold token_to_stalled_token
+    rw [if_pos hcond, if_pos hcond]
+    exact ih (xs ++ t) (List.prefix_append xs t)
+  · intro yy h
+    rename_i c x xs r rs hcond ih1 ih2
+    obtain ⟨t, rfl⟩ := h
+    simp only [List.cons_append]
+    unfold token_to_stalled_token
+    rw [if_neg hcond, if_neg hcond]
+    by_cases hr : r || x.isNone
+    · rw [if_pos hr, if_pos hr]
+      exact List.cons_prefix_cons.mpr ⟨rfl, ih1 (xs ++ t) (List.prefix_append xs t)⟩
+    · rw [if_neg hr, if_neg hr]
+      exact List.cons_prefix_cons.mpr
+        ⟨rfl, by simpa [List.cons_append] using ih2 (x :: xs ++ t) (List.prefix_append (x :: xs) t)⟩
+
+
 theorem token_to_stalled_token_mono_r :
-    ∀ (xx : Tok) (zz zz' : D), zz <+: zz' →
-      token_to_stalled_token xx zz <+: token_to_stalled_token xx zz' := by
-  intro xx zz zz' h
-  induction zz generalizing xx zz' with
-  | nil => cases xx <;> simp [token_to_stalled_token]
-  | cons r rs ih =>
-    cases xx with
-    | nil => simp [token_to_stalled_token]
-    | cons x xs =>
-      obtain ⟨t, rfl⟩ := h
-      simp only [List.cons_append]
-      unfold token_to_stalled_token
-      split_ifs with hcond
-      · obtain ⟨t', heq⟩ := ih xs (rs ++ t) (List.prefix_append rs t)
-        exact ⟨t', by simp [List.cons_append, heq]⟩
-      · obtain ⟨t', heq⟩ := ih (x :: xs) (rs ++ t) (List.prefix_append rs t)
-        exact ⟨t', by simp [List.cons_append, heq]⟩
+    ∀ (xx : Tok) (zz zz' : D) (c : Nat), zz <+: zz' →
+      token_to_stalled_token xx zz c <+: token_to_stalled_token xx zz' c := by
+  intro xx zz zz' c h
+  revert zz' h
+  induction xx, zz, c using token_to_stalled_token.induct
+  · intro zz' h; simp [token_to_stalled_token]
+  · intro zz' h
+    rename_i data c hne
+    cases data with
+    | nil => exact absurd rfl hne
+    | cons x xs => simp [token_to_stalled_token]
+  · intro zz' h
+    rename_i c x xs r rs hcond ih
+    obtain ⟨t, rfl⟩ := h
+    simp only [List.cons_append]
+    unfold token_to_stalled_token
+    rw [if_pos hcond, if_pos hcond]
+    exact ih (r :: rs ++ t) (List.prefix_append (r :: rs) t)
+  · intro zz' h
+    rename_i c x xs r rs hcond ih1 ih2
+    obtain ⟨t, rfl⟩ := h
+    simp only [List.cons_append]
+    unfold token_to_stalled_token
+    rw [if_neg hcond, if_neg hcond]
+    by_cases hr : r || x.isNone
+    · rw [if_pos hr, if_pos hr]
+      exact List.cons_prefix_cons.mpr ⟨rfl, ih1 (rs ++ t) (List.prefix_append rs t)⟩
+    · rw [if_neg hr, if_neg hr]
+      exact List.cons_prefix_cons.mpr ⟨rfl, ih2 (rs ++ t) (List.prefix_append rs t)⟩
 
 
 
@@ -560,11 +620,11 @@ theorem refines' : plus1_m ⊑_{φ} plus1_buf_m := by
           grind
         . apply hpv.trans
           apply IsPrefix.map
-          exact token_to_stalled_token_mono _ _ _ (strict_prefix_is_prefix _ _ hsp)
+          exact token_to_stalled_token_mono _ _ _ 0 (strict_prefix_is_prefix _ _ hsp)
 
         . -- use i_2di' = old ++ C(use 0 for nones) as a witness
           obtain ⟨old, hold_td, hold_pre⟩ := h2di
-          obtain ⟨C, hC⟩ := token_to_stalled_token_mono x m1D m1r (strict_prefix_is_prefix _ _ hsp)
+          obtain ⟨C, hC⟩ := token_to_stalled_token_mono x m1D m1r 0 (strict_prefix_is_prefix _ _ hsp)
           refine ⟨old ++ C.map (fun a => a.getD 0), ?_, hold_pre.trans (List.prefix_append _ _)⟩
           rw [← hC]
           exact token_data_append hold_td (token_data_default C)
@@ -626,9 +686,9 @@ theorem refines' : plus1_m ⊑_{φ} plus1_buf_m := by
       refine ⟨by grind, by grind, by grind, by grind, by grind, by grind,
         by grind, by grind, ?_, by grind, by grind, ?_⟩
       . apply hpv.trans
-        exact prefix_map _ (token_to_stalled_token_mono_r _ _ _ (strict_prefix_is_prefix _ _ hs))
+        exact prefix_map _ (token_to_stalled_token_mono_r _ _ _ 0 (strict_prefix_is_prefix _ _ hs))
       . obtain ⟨old, hold_td, hold_pre⟩ := h2di
-        obtain ⟨C, hC⟩ := token_to_stalled_token_mono_r tDi tro a2 (strict_prefix_is_prefix _ _ hs)
+        obtain ⟨C, hC⟩ := token_to_stalled_token_mono_r tDi tro a2 0 (strict_prefix_is_prefix _ _ hs)
         refine ⟨old ++ C.map (fun a => a.getD 0), ?_, hold_pre.trans (List.prefix_append _ _)⟩
         rw [← hC]
         exact token_data_append hold_td (token_data_default C)
