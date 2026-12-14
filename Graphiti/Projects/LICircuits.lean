@@ -142,7 +142,7 @@ def token_to_stalled_token (data : Tok) (ready : D) (c : Nat := 0) : Tok :=
   | x :: xs, r :: rs =>
     if (x.isNone && c≠0 ) then token_to_stalled_token  xs (r :: rs) (c-1)      -- skip
     else  x ::
-          (if r || x.isNone then token_to_stalled_token xs  rs       (c)       -- advace
+          (if r || x.isNone then token_to_stalled_token xs  rs       (c)       -- advance
           else                   token_to_stalled_token (x :: xs) rs (c+1))    -- stall
 
 def token_to_stalled_token_old : Tok → D → Tok
@@ -215,21 +215,22 @@ def dvr_stable (d : DV) (v r: D) (d0 : BitVec 32:= 0) (vstay : Bool := false ) (
 
 
 def handshake_to_token_m (s : String := "") : StringModule (Named s (DV × D × D)) := -- (d, v, r)
-  { inputs := [(↑"di", ⟨ Named s!"{s}.di" DV, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩),
-               (↑"vi", ⟨ Named s!"{s}.vi" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ⟩)].toAssocList,
+  { inputs := [(↑"di", ⟨ Named s!"{s}.di" DV, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ∧ dvr_stable tt s.2.1 s.2.2⟩),
+               (↑"vi", ⟨ Named s!"{s}.vi" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ∧ dvr_stable s.1 tt s.2.2⟩)].toAssocList,
     outputs := [(↑"Do", ⟨ Named s!"{s}.Do" Tok, λ s tt s' => s = s' ∧ tt = to_tokens s.1 s.2.1 s.2.2⟩),
-                (↑"ri", ⟨ Named s!"{s}.ri" D, λ s tt s' => s.2.2 <+: s'.2.2 ∧ vr_stable s'.2.1 s'.2.2 ∧ s'.2.2 = tt ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ⟩)].toAssocList
+                (↑"ri", ⟨ Named s!"{s}.ri" D, λ s tt s' => s.2.2 <+: s'.2.2 ∧ dvr_stable s'.1 s'.2.1 tt ∧ s'.2.2 = tt ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ⟩)].toAssocList
     init_state := λ s => s = default
   }
 
 -- Note: we are assuming that input D is comming from a source outputting asap.
 -- We need to make sure that input ready is not faster than D
-def token_to_handshake_m (s : String := "") : StringModule (Named s (Tok × D)) := -- (Di , r)
-  { inputs := [(↑"Di", ⟨ Named s!"{s}.Di" Tok, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩),
-               (↑"ro", ⟨ Named s!"{s}.ro" D, λ s tt s' => s.2 <<: tt ∧ s'.2 = tt ∧ s'.1 = s.1  ∧
-                          vr_stable (token_valid (token_to_stalled_token s.1 tt)) tt⟩)].toAssocList, -- vr_stable of outputed valid and the ready in the input
-    outputs := [(↑"do", ⟨ Named s!"{s}.do" DV, λ s tt s' => s = s' ∧ token_data (token_to_stalled_token s.1 s.2) tt ⟩),
-                (↑"vo", ⟨ Named s!"{s}.vo" D, λ s tt s' => s = s' ∧ tt = token_valid (token_to_stalled_token s.1 s.2)⟩)].toAssocList
+-- TODO: check we actually need to have d stable and keep the state : vr_stable or dvr_stable
+def token_to_handshake_m (s : String := "") : StringModule (Named s (Tok × D × DV)) := -- (Di , r, d)
+  { inputs := [(↑"Di", ⟨ Named s!"{s}.Di" Tok, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2.1 = s.2.1 ∧ s'.2.2 = s.2.2⟩),
+               (↑"ro", ⟨ Named s!"{s}.ro" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ∧
+                          dvr_stable s.2.2 (token_valid (token_to_stalled_token s.1 tt)) tt⟩)].toAssocList, -- vr_stable of outputed valid and the ready in the input
+    outputs := [(↑"do", ⟨ Named s!"{s}.do" DV, λ s tt s' => s.1 = s'.1 ∧ s.2.1 = s'.2.1 ∧ s.2.2 <<: tt ∧ token_data (token_to_stalled_token s.1 s.2.1) s'.2.2 ∧  s'.2.2 = tt ⟩),
+                (↑"vo", ⟨ Named s!"{s}.vo" D, λ s tt s' => s = s' ∧ tt = token_valid (token_to_stalled_token s.1 s.2.1)⟩)].toAssocList
     init_state := λ s => s = default
   }
 
@@ -582,7 +583,7 @@ def φ (i : plus1_m_t) (s : plus1_buf_m_t) : Prop :=
   -- Spec internals
   s_r <+: i_1Di.map incTok ∧ --  = or <+: ?? <+: with no almostmid
   s_e <+: s_r ∧
-  s_d1 <+: s_e ∧
+  s_d1 = s_e ∧
   s_d1 ≲ s_d2 ∧
   -- Impl  internals
   i_1ro <+: i_2ro ∧ i_2ro <+: i_3ri ∧
@@ -754,9 +755,9 @@ def wire_m (s : String := "") : StringModule (Named s (DV × (D × D))) :=
 { inputs := [(↑"di", ⟨ Named s!"{s}.di" DV, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2.1 = s.2.1 ∧ s'.2.2 = s.2.2 ∧ dvr_stable tt s.2.1 s.2.2⟩),
             (↑"vi", ⟨ Named s!"{s}.vi" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ∧ dvr_stable s.1 tt s.2.2⟩),
             (↑"ro", ⟨ Named s!"{s}.ro" D, λ s tt s' => s.2.2 <<: tt ∧ s'.2.2 = tt ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ∧ dvr_stable s.1 s.2.1 tt⟩)].toAssocList, -- Note : added to match the T2H rule
-  outputs := [(↑"dto", ⟨ Named s!"{s}.dto" DV, λ s tt s' => s = s' ∧ tt = s.1 ⟩),
-              (↑"vo", ⟨ Named s!"{s}.vo" D, λ s tt s' => s = s' ∧ tt = s.2.1 ⟩),
-              (↑"ri", ⟨ Named s!"{s}.ri" D, λ s tt s' => s = s' ∧ tt = s.2.2 ⟩)].toAssocList
+  outputs := [(↑"dto", ⟨ Named s!"{s}.dto" DV, λ s tt s' => s = s' ∧ tt = s.1.take (min s.1.length (min s.2.1.length s.2.2.length)) ⟩),
+              (↑"vo", ⟨ Named s!"{s}.vo" D, λ s tt s' => s = s' ∧ tt = s.2.1.take (min s.1.length (min s.2.1.length s.2.2.length)) ⟩),
+              (↑"ri", ⟨ Named s!"{s}.ri" D, λ s tt s' => s = s' ∧ tt = s.2.2.take (min s.1.length (min s.2.1.length s.2.2.length)) ⟩)].toAssocList
   init_state := λ s => s = default
 }
 
@@ -877,21 +878,43 @@ instance : MatchInterface wire_top_m h2t_t2h_m := by
   dsimp [wire_top_m, h2t_t2h_m]
   solve_match_interface
 
+-- conditions needed (by claude exhaustive search):
+-- (d.length ≥ v.length), (v.length = r.length), (vr_stable v r)
+theorem to_tokens_token_valid_round_trip (d : DV) (v r : D)
+    (hd : v.length ≤ d.length) (hvr : v.length = r.length) (hstable : vr_stable v r) :
+    v = token_valid (token_to_stalled_token (to_tokens d v r) r) := by
+  sorry
+theorem to_tokens_token_valid_round_trip2 (d : DV) (v r : D)
+     (hstable : vr_stable v r) :
+    List.take (List.min [v.length,d.length, r.length ] (by simp)) v = List.take (List.min [v.length,d.length, r.length ] (by simp)) (token_valid (token_to_stalled_token (to_tokens d v r) r) ):= by
+  sorry
+theorem to_tokens_token_valid_round_trip3 (d : DV) (v r : D)
+     (hstable : vr_stable v r) :
+    List.take (List.min [v.length,d.length, r.length ] (by simp)) v =  (token_valid (token_to_stalled_token (to_tokens d v r) r) ):= by
+  sorry
+#eval to_tokens [1] [true] [false,false,false,false, true]
+#eval token_to_stalled_token (to_tokens [1] [true] [false,false,false,false, true]) [false,false,false,true, true]
+#eval token_valid (token_to_stalled_token (to_tokens [1] [true] [false]) [false])
+#eval token_to_stalled_token (to_tokens [1] [true] [false,false,false,false, true]) [false, false]
+#eval token_valid (token_to_stalled_token (to_tokens [1] [true] [false,false,false,false, true]) [false,false,false,false, true])
 -- Refinement of the
 #print Graphiti.LICircuits.InterfaceCancellation.h2t_t2h_m_t
 def φ (i : wire_top_m_t) (s : h2t_t2h_m_t) : Prop :=
   let ⟨ i_d , i_v , i_r⟩ := i
 
-  let ⟨⟨ s_d , s_v , s_ri ⟩, ⟨ s_D, s_ro ⟩⟩:= s
-
-  s_d = i_d ∧
+  let ⟨⟨ s_di , s_v , s_ri ⟩, ⟨ s_D, s_ro, s_do ⟩⟩:= s
+  -- data
+  s_di = i_d ∧
+  s_do <+: s_di ∧ -- prefix becuase v/r might not be long enough to fully pass
+  -- valid
   s_v = i_v ∧
+  token_valid (token_to_stalled_token s_D s_ro) <+: s_v ∧ -- TODO prefix is wrong it can grow larger by stuttering
+  -- ready
   s_ri = i_r ∧
-
   s_ro = s_ri ∧ -- todo : check if prefix or eq
 
-  s_D = to_tokens i_d i_v s_ro
-  -- vr_stable should be mentioned??
+  s_D = to_tokens i_d i_v s_ri
+  -- todo: vr_stable should be mentioned??
 
 
 theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_m := by
@@ -903,29 +926,32 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_m := by
     by_cases HContains : wire_top_m.inputs.contains ident
     ·
       obtain ⟨ i_d , i_v , i_r⟩ := init_i
-      obtain ⟨⟨ s_d , s_v , s_ri ⟩, ⟨ s_D, s_ro ⟩⟩ := init_s
+      obtain ⟨⟨ s_d , s_v , s_ri ⟩, ⟨ s_D, s_ro, s_do ⟩⟩ := init_s
       simp [wire_top_m] at HContains;
-      obtain ⟨h1, h2, h3, h4, h5⟩ := Hφ
-      subst_vars
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := Hφ
+      --subst_vars
       obtain ⟨ mi_d , mi_v , mi_r⟩ := mid_i
       rcases HContains with rfl | rfl | rfl
       · -- di input
         rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
         dsimp [reducePortMapgetIO] at v hi
-        obtain ⟨ h1, h2, h3, h4⟩ := hi
-        rw [←h2] at h1
+        obtain ⟨ h8, h9, h10, h11⟩ := hi
+        rw [←h9] at h8
         by_cases heq : to_tokens s_d s_v s_ro = to_tokens mi_d s_v s_ro
         · -- d grew, but the token stream didn't: no internal step needed
-          refine ⟨ ⟨⟨ mi_d , s_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro ⟩⟩,
-                   ⟨⟨ mi_d , s_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro ⟩⟩, ?_⟩
+          refine ⟨ ⟨⟨ mi_d , s_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro, s_do⟩⟩,
+                   ⟨⟨ mi_d , s_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro, s_do⟩⟩, ?_⟩
           dsimp [reducePortMapgetIO]
           refine ⟨?_, existSR.done _, ?_⟩
           . grind
           . simp[φ]
-            grind
+            refine ⟨?_, by grind, by grind, by grind, by grind⟩
+            subst_vars
+            exact h2.trans (strict_prefix_is_prefix _ _ h8)
+
         · -- token stream genuinely grew: keep the internal step
-          refine ⟨ ⟨⟨ mi_d , s_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro ⟩⟩,
-                   ⟨⟨ mi_d , s_v , s_ro ⟩, ⟨ to_tokens mi_d s_v s_ro, s_ro ⟩⟩, ?_⟩
+          refine ⟨ ⟨⟨ mi_d , s_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro, s_do⟩⟩,
+                   ⟨⟨ mi_d , s_v , s_ro ⟩, ⟨ to_tokens mi_d s_v s_ro, s_ro, s_do⟩⟩, ?_⟩
           dsimp [reducePortMapgetIO]
           refine ⟨?_, ?_, ?_⟩
           . grind
@@ -934,27 +960,35 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_m := by
             dsimp[Module.liftL, Module.liftR]
             -- witness consumed_output := ((mi_d, s_v, s_ro), (to_tokens s_d s_v s_ro, s_ro))
             --                  output := to_tokens mi_d s_v s_ro
-            refine ⟨fun _ => ⟨((mi_d, s_v, s_ro), (to_tokens s_d s_v s_ro, s_ro)), to_tokens mi_d s_v s_ro,
-                  ⟨⟨rfl, rfl⟩, rfl⟩, ⟨?_, rfl, rfl⟩, rfl⟩,
+            refine ⟨fun _ => ⟨((mi_d, s_v, s_ro), (to_tokens s_d s_v s_ro, s_ro, s_do)), to_tokens mi_d s_v s_ro,
+                  ⟨⟨rfl, rfl⟩, rfl⟩, ⟨?_, rfl, rfl, rfl⟩, rfl⟩,
                   fun h => absurd rfl h⟩
+            have h8' : s_d <<: mi_d := by rw [h1]; exact h8
             exact (strict_prefix_iff_prefix_neq _ _).mpr
-              ⟨to_tokens_mono _ _ _ _ _ _ ⟨strict_prefix_is_prefix _ _ h1, prefix_refl s_v, prefix_refl s_ro⟩, heq⟩
+              ⟨to_tokens_mono _ _ _ _ _ _ ⟨strict_prefix_is_prefix _ _ h8', prefix_refl s_v, prefix_refl s_ro⟩, heq⟩
           . simp[φ]
-            grind
+            refine ⟨?_, by grind, ?_, by grind, by grind⟩
+            . subst_vars
+              exact h2.trans (strict_prefix_is_prefix _ _ h8)
+            .
+
       · -- vi input
         rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
         dsimp [reducePortMapgetIO] at v hi
-        obtain ⟨ h1, h2, h3, h4⟩ := hi
-        rw [←h2] at h1
+        obtain ⟨ h8, h9, h10, h11⟩ := hi
+        rw [←h9] at h8
         by_cases heq : to_tokens s_d s_v s_ro = to_tokens s_d mi_v s_ro
         · -- v grew, but the token stream didn't: no internal step needed
-          refine ⟨ ⟨⟨ s_d , mi_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro ⟩⟩,
-                   ⟨⟨ s_d , mi_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro ⟩⟩, ?_⟩
+          refine ⟨ ⟨⟨ s_d , mi_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro, s_do ⟩⟩,
+                   ⟨⟨ s_d , mi_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro, s_do ⟩⟩, ?_⟩
           dsimp [reducePortMapgetIO]
           refine ⟨?_, existSR.done _, ?_⟩
           . grind
           . simp[φ]
-            grind
+            refine ⟨by grind, by grind, ?_, by grind, by grind⟩
+            subst_vars
+            exact h4.trans (strict_prefix_is_prefix _ _ h8)
+
         · -- token stream genuinely grew: keep the internal step
           refine ⟨ ⟨⟨ s_d , mi_v , s_ro ⟩, ⟨ to_tokens s_d s_v s_ro, s_ro ⟩⟩,
                    ⟨⟨ s_d , mi_v , s_ro ⟩, ⟨ to_tokens s_d mi_v s_ro, s_ro ⟩⟩, ?_⟩
