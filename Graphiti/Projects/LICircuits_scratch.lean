@@ -156,7 +156,7 @@ theorem hold_run_le_right (v r : D) : hold_run v r ≤ r.length := by
 -- the defining property of `hold_run`: under a hold (`vr_stable v r true false`),
 -- either `r` is entirely consumed as `false`s (length exactly `n`), or at position `n`
 -- both lists have a further element and it is `(true,true)` (the hold cleanly resolves)
-------------------------------------------------------------------------------------------
+------------------------------------------------------------------------------------------ important
 theorem hold_run_spec (v r : D) (hv : v ≠ []) (hr : r ≠ [])
     (hstable : vr_stable v r true false) :
     let n := hold_run v r
@@ -319,3 +319,329 @@ theorem to_tokens_hold (n : Nat) (d0 : BitVec 32) (dt : DV) (v' r' : D)
     rw [to_tokens_carry_irrelevant dt' v' r' true true (by decide)]
     simp [List.replicate_succ', List.append_assoc]
   rw [hinner]
+
+-- the degenerate case of a hold that consumes `v` and `r` entirely and in lockstep
+-- (`hold_run v r = v.length = r.length`): `v` and `r` must be exactly `n` `true`s / `false`s
+theorem hold_run_eq_length_forces (v r : D) (hlen : v.length = r.length)
+    (heq : hold_run v r = v.length) :
+    v = List.replicate v.length true ∧ r = List.replicate v.length false := by
+  induction v, r using hold_run.induct with
+  | case1 v0 vs r0 rs h ih =>
+    obtain ⟨hv0, hr0⟩ := h
+    subst hv0
+    subst hr0
+    have hn : hold_run (true :: vs) (false :: rs) = hold_run vs rs + 1 := by simp [hold_run]
+    rw [hn] at heq
+    simp only [List.length_cons] at heq hlen
+    have heq' : hold_run vs rs = vs.length := by omega
+    have hlen' : vs.length = rs.length := by omega
+    obtain ⟨hvs, hrs⟩ := ih hlen' heq'
+    have hvlen : (true :: vs : D).length = vs.length + 1 := by simp
+    constructor
+    · rw [hvlen, List.replicate_succ]
+      exact congrArg (true :: ·) hvs
+    · rw [hvlen, List.replicate_succ]
+      exact congrArg (false :: ·) hrs
+  | case2 v0 vs r0 rs h =>
+    exfalso
+    have h0 : hold_run (v0 :: vs) (r0 :: rs) = 0 := by simp [hold_run, h]
+    rw [h0] at heq
+    simp only [List.length_cons] at heq
+    omega
+  | case3 v r =>
+    rcases v with _ | ⟨v0, vs⟩
+    · have hr : r = [] := by
+        simp only [List.length_nil] at hlen
+        exact List.length_eq_zero_iff.mp hlen.symm
+      subst hr
+      simp
+    · exfalso
+      rcases r with _ | ⟨r0, rs⟩
+      · simp only [List.length_cons, List.length_nil] at hlen
+        omega
+      · rename_i hx
+        exact hx v0 vs r0 rs rfl rfl
+
+-- one-step unfolding of plain `token_to_stalled_token` (credit `c = 0`) for the two
+-- "non-hold" shapes it can face: a ready advance on a present token, or any step on `none`
+theorem advance_step_tv (x : Option (BitVec 32)) (xs : Tok) (rs : D) (hx : x ≠ none) :
+    token_to_stalled_token (x :: xs) (true :: rs) = x :: token_to_stalled_token xs rs := by
+  have hxnone : x.isNone = false := by cases x with | none => exact absurd rfl hx | some _ => rfl
+  conv_lhs => unfold token_to_stalled_token
+  simp [hxnone]
+
+theorem none_step_tv (xs : Tok) (r0 : Bool) (rs : D) :
+    token_to_stalled_token (none :: xs) (r0 :: rs) = none :: token_to_stalled_token xs rs := by
+  conv_lhs => unfold token_to_stalled_token
+  simp
+
+-- the "trivial advance" lemma: for any non-hold head (`¬(v0 = true ∧ r0 = false)`), one step of
+-- `to_tokens`+`token_to_stalled_token` emits exactly `v0`'s validity and continues completely
+-- fresh (carry `(false,false)`) on the tail
+------------------------------------------------------------------------------- important
+theorem step_valid_eq (d0 : BitVec 32) (dt : DV) (v0 r0 : Bool) (vt rt : D)
+    (hnh : ¬ (v0 = true ∧ r0 = false)) :
+    token_valid (token_to_stalled_token
+        (to_tokens (d0 :: dt) (v0 :: vt) (r0 :: rt) false false) (r0 :: rt))
+    = v0 :: token_valid (token_to_stalled_token (to_tokens dt vt rt false false) rt) := by
+  have step1 : to_tokens (d0 :: dt) (v0 :: vt) (r0 :: rt) false false
+      = (if v0 then some d0 else none) :: to_tokens dt vt rt false false := by
+    show (if (¬v0 ∨ (false ∧ ¬false)) then (none : Option (BitVec 32)) else some d0) ::
+        to_tokens dt vt rt v0 r0
+      = (if v0 then some d0 else none) :: to_tokens dt vt rt false false
+    rw [to_tokens_carry_irrelevant dt vt rt v0 r0 hnh]
+    congr 1
+    cases v0 <;> simp
+  rw [step1]
+  cases v0 with
+  | true =>
+    have hr0 : r0 = true := by
+      cases r0 with
+      | true => rfl
+      | false => exact absurd ⟨rfl, rfl⟩ hnh
+    subst hr0
+    rw [show (if true then some d0 else none) = some d0 from rfl]
+    rw [advance_step_tv (some d0) (to_tokens dt vt rt false false) rt (by simp)]
+    simp [token_valid]
+  | false =>
+    rw [show (if false then some d0 else none) = none from rfl]
+    rw [none_step_tv (to_tokens dt vt rt false false) r0 rt]
+    simp [token_valid]
+
+-- the "hold exhausted" terminal case: `v` is entirely a run of `k+1` `true`s and `r` is
+-- exactly `k+1` matching `false`s (case A of `hold_run_spec` under equal lengths) — the whole
+-- computation collapses to `k+1` copies of the one data value, i.e. `v` exactly
+theorem hold_exhausted_valid (k : Nat) (d0 : BitVec 32) (dt : DV) (hd : k ≤ dt.length) :
+    token_valid (token_to_stalled_token
+        (to_tokens (d0 :: dt) (List.replicate (k+1) true) (List.replicate (k+1) false) false false)
+        (List.replicate (k+1) false))
+    = List.replicate (k+1) true := by
+  have htok : to_tokens (d0 :: dt) (List.replicate (k+1) true) (List.replicate (k+1) false) false false
+      = some d0 :: List.replicate k none := by
+    rw [List.replicate_succ, List.replicate_succ]
+    show (if (¬ true ∨ (false ∧ ¬ false)) then (none : Option (BitVec 32)) else some d0) ::
+        to_tokens dt (List.replicate k true) (List.replicate k false) true false
+      = some d0 :: List.replicate k none
+    rw [if_neg (show ¬(¬ true ∨ (false ∧ ¬ false)) by decide)]
+    congr 1
+    rw [show List.replicate k true = List.replicate k true ++ ([] : D) from (List.append_nil _).symm,
+        show List.replicate k false = List.replicate k false ++ ([] : D) from (List.append_nil _).symm]
+    rw [to_tokens_stall k dt [] [] hd]
+    have : to_tokens (List.drop k dt) ([] : D) ([] : D) true = [] := by
+      cases List.drop k dt with
+      | nil => rfl
+      | cons dh dt' => rfl
+    rw [this]
+    simp
+  rw [htok]
+  have hfst : token_to_stalled_token (some d0 :: List.replicate k none) (List.replicate (k+1) false)
+      = (token_to_stalled_token' (some d0 :: List.replicate k none) (List.replicate (k+1) false) 0).1 :=
+    (token_to_stalled_token'_fst _ _ 0).symm
+  rw [hfst]
+  have hstall := stall_phase (k+1) (some d0) (List.replicate k none) [] 0 (by simp)
+  simp only [List.append_nil] at hstall
+  rw [hstall]
+  simp [token_to_stalled_token', token_valid]
+
+-- the "hold resolves" composition: a clean hold (`n` extra `(true,false)` pairs, resolved by a
+-- `(true,true)` pair) contributes exactly `n+2` leading `true`s to the output and then continues
+-- fresh (`v'`, `r'`), combining `to_tokens_hold` with `segment_phase`
+theorem hold_resolve_valid (n : Nat) (d0 : BitVec 32) (dt : DV) (v' r' : D)
+    (hd : n + 1 ≤ dt.length) :
+    token_valid (token_to_stalled_token
+        (to_tokens (d0 :: dt) (true :: (List.replicate n true ++ true :: v'))
+            (false :: (List.replicate n false ++ true :: r')) false false)
+        (false :: (List.replicate n false ++ true :: r')))
+    = List.replicate (n+2) true ++
+      token_valid (token_to_stalled_token (to_tokens (dt.drop (n+1)) v' r' false false) r') := by
+  rw [to_tokens_hold n d0 dt v' r' hd]
+  have hready : (false :: (List.replicate n false ++ true :: r') : D)
+      = List.replicate (n+1) false ++ [true] ++ r' := by
+    simp [List.replicate_succ]
+  rw [hready]
+  have hfst : token_to_stalled_token
+        (some d0 :: (List.replicate (n+1) none ++ to_tokens (dt.drop (n+1)) v' r' false false))
+        (List.replicate (n+1) false ++ [true] ++ r')
+      = (token_to_stalled_token'
+          (some d0 :: (List.replicate (n+1) none ++ to_tokens (dt.drop (n+1)) v' r' false false))
+          (List.replicate (n+1) false ++ [true] ++ r') 0).1 :=
+    (token_to_stalled_token'_fst _ _ 0).symm
+  rw [hfst]
+  by_cases hr' : r' = []
+  · subst hr'
+    have hrest : to_tokens (dt.drop (n+1)) v' ([] : D) false false = [] := by
+      cases (dt.drop (n+1)) with
+      | nil => cases v' with | nil => rfl | cons _ _ => rfl
+      | cons dh dt' => cases v' with | nil => rfl | cons _ _ => rfl
+    rw [hrest]
+    simp only [List.append_nil]
+    have hstall := stall_phase (n+1) (some d0) (List.replicate (n+1) none) [true] 0 (by simp)
+    rw [hstall]
+    have hlast : (token_to_stalled_token' (some d0 :: List.replicate (n+1) none) [true] (0 + (n+1))).1
+        = [some d0] := by
+      show (token_to_stalled_token' (some d0 :: List.replicate (n+1) none) (true :: []) (0 + (n+1))).1
+        = [some d0]
+      rw [advance_step (d0) (List.replicate (n+1) none) [] (0 + (n+1))]
+      simp [token_to_stalled_token']
+    rw [hlast]
+    simp [token_valid, token_to_stalled_token, List.replicate_succ']
+  · rw [segment_phase (n+1) d0 (to_tokens (dt.drop (n+1)) v' r' false false) r' 0 hr']
+    rw [show (token_to_stalled_token' (to_tokens (dt.drop (n+1)) v' r' false false) r' 0).1
+        = token_to_stalled_token (to_tokens (dt.drop (n+1)) v' r' false false) r'
+        from token_to_stalled_token'_fst _ _ 0]
+    simp [token_valid, List.replicate_succ']
+
+-- `vr_stable`'s "stay" flags only ever add constraints on the current head; dropping to the
+-- default `(false,false)` flags always weakens a `vr_stable` fact
+theorem vr_stable_weaken (v r : D) (vstay rstay : Bool) (h : vr_stable v r vstay rstay) :
+    vr_stable v r false false := by
+  cases v with
+  | nil => trivial
+  | cons v0 vs =>
+    cases r with
+    | nil => trivial
+    | cons r0 rs =>
+      simp only [vr_stable] at h ⊢
+      obtain ⟨_, _, h3⟩ := h
+      exact ⟨by simp, by simp, h3⟩
+
+-- the main dichotomy theorem, indexed by `v.length` for strong induction: under `vr_stable`
+-- and equal `v`/`r` lengths (with enough data), `to_tokens` followed by `token_to_stalled_token`
+-- exactly reconstructs the validity pattern `v`
+theorem main_dichotomy_aux : ∀ n : Nat, ∀ (v r : D) (d : DV),
+    v.length = n → v.length ≤ d.length → v.length = r.length → vr_stable v r →
+    token_valid (token_to_stalled_token (to_tokens d v r) r) = v := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    intro v r d hvn hvd hvr hstable
+    cases v with
+    | nil =>
+      have hr : r = [] := by
+        simp only [List.length_nil] at hvr
+        exact List.length_eq_zero_iff.mp hvr.symm
+      subst hr
+      have h1 : to_tokens d ([] : D) ([] : D) = [] := by cases d <;> rfl
+      rw [h1]
+      simp [token_to_stalled_token, token_valid]
+    | cons v0 vs =>
+      cases r with
+      | nil =>
+        simp only [List.length_cons, List.length_nil] at hvr
+        omega
+      | cons r0 rs =>
+        cases d with
+        | nil =>
+          simp only [List.length_cons, List.length_nil] at hvd
+          omega
+        | cons d0 dt =>
+          simp only [List.length_cons] at hvn
+          simp only [vr_stable] at hstable
+          obtain ⟨_, _, hrest⟩ := hstable
+          have hlenvr : vs.length = rs.length := by
+            simp only [List.length_cons] at hvr
+            omega
+          have hlend : vs.length ≤ dt.length := by
+            simp only [List.length_cons] at hvd
+            omega
+          by_cases hhold : v0 = true ∧ r0 = false
+          · obtain ⟨hv0, hr0⟩ := hhold
+            subst hv0
+            subst hr0
+            have heq1 : (false == true) = false := by decide
+            rw [heq1] at hrest
+            rw [if_neg (by decide : ¬ (false = true ∧ true = false))] at hrest
+            by_cases hvs : vs = []
+            · subst hvs
+              have hrs : rs = [] := by
+                simp only [List.length_nil] at hlenvr
+                exact List.length_eq_zero_iff.mp hlenvr.symm
+              subst hrs
+              have hres := hold_exhausted_valid 0 d0 dt (Nat.zero_le _)
+              simpa using hres
+            · have hrs : rs ≠ [] := by
+                intro hrsnil
+                apply hvs
+                have : vs.length = 0 := by
+                  rw [hrsnil] at hlenvr
+                  simpa using hlenvr
+                exact List.length_eq_zero_iff.mp this
+              obtain hA | ⟨hB1, hB2⟩ | ⟨v', r', hveq, hreq⟩ := hold_run_spec vs rs hvs hrs hrest
+              · -- case A: vs exhausted entirely within the hold
+                have hle : hold_run vs rs ≤ vs.length := hold_run_le_left vs rs
+                have heqlen : hold_run vs rs = vs.length := le_antisymm hle hA
+                obtain ⟨hvseq, hrseq⟩ := hold_run_eq_length_forces vs rs hlenvr heqlen
+                have hv_eq : (true :: vs : D) = List.replicate (vs.length + 1) true := by
+                  rw [List.replicate_succ]
+                  exact congrArg (true :: ·) hvseq
+                have hr_eq : (false :: rs : D) = List.replicate (vs.length + 1) false := by
+                  rw [List.replicate_succ]
+                  exact congrArg (false :: ·) hrseq
+                rw [hv_eq, hr_eq]
+                exact hold_exhausted_valid vs.length d0 dt hlend
+              · -- case B: vacuous under the equal-length invariant
+                exfalso
+                have hlenrs : rs.length = hold_run vs rs := by
+                  conv_lhs => rw [hB2]
+                  simp
+                omega
+              · -- case C: the hold cleanly resolves
+                have hvlen : vs.length = hold_run vs rs + 1 + v'.length := by
+                  conv_lhs => rw [hveq]
+                  simp only [List.length_append, List.length_replicate, List.length_cons]
+                  omega
+                have hrlen : rs.length = hold_run vs rs + 1 + r'.length := by
+                  conv_lhs => rw [hreq]
+                  simp only [List.length_append, List.length_replicate, List.length_cons]
+                  omega
+                have hv'r' : v'.length = r'.length := by omega
+                have hdm : hold_run vs rs + 1 ≤ dt.length := by omega
+                have hv_eq : (true :: vs : D)
+                    = true :: (List.replicate (hold_run vs rs) true ++ true :: v') :=
+                  congrArg (true :: ·) hveq
+                have hr_eq : (false :: rs : D)
+                    = false :: (List.replicate (hold_run vs rs) false ++ true :: r') :=
+                  congrArg (false :: ·) hreq
+                rw [hv_eq, hr_eq]
+                rw [hold_resolve_valid (hold_run vs rs) d0 dt v' r' hdm]
+                have hstable' : vr_stable v' r' false false := by
+                  apply vr_stable_hold_resolve (hold_run vs rs) v' r'
+                  rw [← hveq, ← hreq]
+                  exact hrest
+                have hdroplen : v'.length ≤ (dt.drop (hold_run vs rs + 1)).length := by
+                  rw [List.length_drop]
+                  omega
+                have hihlt : v'.length < n := by omega
+                have hres := ih v'.length hihlt v' r' (dt.drop (hold_run vs rs + 1)) rfl
+                  hdroplen hv'r' hstable'
+                rw [hres]
+                have hcomb : (true :: (List.replicate (hold_run vs rs) true ++ true :: v') : D)
+                    = List.replicate (hold_run vs rs + 2) true ++ v' := by
+                  rw [← List.cons_append, ← List.replicate_succ]
+                  rw [show (true :: v' : D) = [true] ++ v' from rfl]
+                  rw [← List.append_assoc]
+                  rw [← List.replicate_succ']
+                exact hcomb.symm
+          · -- non-hold branch: idle or ready-waiting
+            have hvrs : vr_stable vs rs := by
+              split_ifs at hrest
+              all_goals exact vr_stable_weaken vs rs _ _ hrest
+            rw [step_valid_eq d0 dt v0 r0 vs rs hhold]
+            have hihlt : vs.length < n := by omega
+            have hres := ih vs.length hihlt vs rs dt rfl hlend hlenvr hvrs
+            rw [hres]
+
+-- the main dichotomy theorem: under `vr_stable v r` with `v` and `r` the same length and
+-- enough underlying data, `to_tokens` followed by `token_to_stalled_token` exactly
+-- reconstructs the validity pattern `v`
+theorem main_dichotomy (v r : D) (d : DV)
+    (hvd : v.length ≤ d.length) (hvr : v.length = r.length) (hstable : vr_stable v r) :
+    token_valid (token_to_stalled_token (to_tokens d v r) r) = v :=
+  main_dichotomy_aux v.length v r d rfl hvd hvr hstable
+
+theorem to_tokens_token_valid_round_trip (d : DV) (v r : D)
+    (hd : v.length ≤ d.length) (hvr : v.length = r.length) (hstable : vr_stable v r) :
+    v = token_valid (token_to_stalled_token (to_tokens d v r) r) := (main_dichotomy v r d hd hvr hstable).symm
+
+
+end Graphiti.LICircuits.Scratch
