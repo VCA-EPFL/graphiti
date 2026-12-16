@@ -1,0 +1,392 @@
+{"modules":
+ {"serv_alu":
+  {"ports":
+   {"o_rd": {"direction": "output", "bits": [17]},
+    "o_cmp": {"direction": "output", "bits": [5]},
+    "i_sub": {"direction": "input", "bits": [6]},
+    "i_rs1": {"direction": "input", "bits": [14]},
+    "i_rd_sel": {"direction": "input", "bits": [11, 12, 13]},
+    "i_op_b": {"direction": "input", "bits": [15]},
+    "i_en": {"direction": "input", "bits": [3]},
+    "i_cnt0": {"direction": "input", "bits": [4]},
+    "i_cmp_sig": {"direction": "input", "bits": [10]},
+    "i_cmp_eq": {"direction": "input", "bits": [9]},
+    "i_buf": {"direction": "input", "bits": [16]},
+    "i_bool_op": {"direction": "input", "bits": [7, 8]},
+    "clk": {"direction": "input", "bits": [2]}},
+   "netnames":
+   {"rs1_sx": {"hide_name": 0, "bits": [21], "attributes": {}},
+    "result_slt": {"hide_name": 0, "bits": [40], "attributes": {}},
+    "result_lt": {"hide_name": 0, "bits": [30], "attributes": {}},
+    "result_eq": {"hide_name": 0, "bits": [33], "attributes": {}},
+    "result_bool": {"hide_name": 0, "bits": [39], "attributes": {}},
+    "result_add": {"hide_name": 0, "bits": [26], "attributes": {}},
+    "op_b_sx": {"hide_name": 0, "bits": [22], "attributes": {}},
+    "o_rd": {"hide_name": 0, "bits": [17], "attributes": {}},
+    "o_cmp": {"hide_name": 0, "bits": [5], "attributes": {}},
+    "i_sub": {"hide_name": 0, "bits": [6], "attributes": {}},
+    "i_rs1": {"hide_name": 0, "bits": [14], "attributes": {}},
+    "i_rd_sel": {"hide_name": 0, "bits": [11, 12, 13], "attributes": {}},
+    "i_op_b": {"hide_name": 0, "bits": [15], "attributes": {}},
+    "i_en": {"hide_name": 0, "bits": [3], "attributes": {}},
+    "i_cnt0": {"hide_name": 0, "bits": [4], "attributes": {}},
+    "i_cmp_sig": {"hide_name": 0, "bits": [10], "attributes": {}},
+    "i_cmp_eq": {"hide_name": 0, "bits": [9], "attributes": {}},
+    "i_buf": {"hide_name": 0, "bits": [16], "attributes": {}},
+    "i_bool_op": {"hide_name": 0, "bits": [7, 8], "attributes": {}},
+    "cmp_r": {"hide_name": 0, "bits": [18], "attributes": {}},
+    "clk": {"hide_name": 0, "bits": [2], "attributes": {}},
+    "add_cy_r": {"hide_name": 0, "bits": [20], "attributes": {}},
+    "add_cy": {"hide_name": 0, "bits": [27], "attributes": {}},
+    "add_b": {"hide_name": 0, "bits": [23], "attributes": {}},
+    "$serv/serv_alu.v:77$and$25_Y":
+    {"hide_name": 0, "bits": [45], "attributes": {}},
+    "$serv/serv_alu.v:76$and$23_Y":
+    {"hide_name": 0, "bits": [43], "attributes": {}},
+    "$serv/serv_alu.v:75$and$21_Y":
+    {"hide_name": 0, "bits": [41], "attributes": {}},
+    "$serv/serv_alu.v:74$or$24_Y":
+    {"hide_name": 0, "bits": [44], "attributes": {}},
+    "$serv/serv_alu.v:74$or$22_Y":
+    {"hide_name": 0, "bits": [42], "attributes": {}},
+    "$serv/serv_alu.v:65$xor$14_Y":
+    {"hide_name": 0, "bits": [34], "attributes": {}},
+    "$serv/serv_alu.v:65$not$15_Y":
+    {"hide_name": 0, "bits": [35], "attributes": {}},
+    "$serv/serv_alu.v:65$and$18_Y":
+    {"hide_name": 0, "bits": [38], "attributes": {}},
+    "$serv/serv_alu.v:65$and$17_Y":
+    {"hide_name": 0, "bits": [37], "attributes": {}},
+    "$serv/serv_alu.v:65$and$16_Y":
+    {"hide_name": 0, "bits": [36], "attributes": {}},
+    "$serv/serv_alu.v:49$or$11_Y":
+    {"hide_name": 0, "bits": [32], "attributes": {}},
+    "$serv/serv_alu.v:49$logic_not$10_Y":
+    {"hide_name": 0, "bits": [31], "attributes": {}},
+    "$serv/serv_alu.v:47$not$6_Y":
+    {"hide_name": 0, "bits": [28], "attributes": {}},
+    "$serv/serv_alu.v:47$add$7_Y":
+    {"hide_name": 0, "bits": [29], "attributes": {}},
+    "$serv/serv_alu.v:45$add$4_Y":
+    {"hide_name": 0, "bits": [24, 25], "attributes": {}},
+    "$0\\add_cy_r[0:0]": {"hide_name": 0, "bits": [19], "attributes": {}}},
+   "cells":
+   {"$serv/serv_alu.v:81$ternary$28":
+    {"type": "$mux",
+     "port_directions":
+     {"Y": "output", "S": "input", "B": "input", "A": "input"},
+     "parameters": {"WIDTH": "00000000000000000000000000000001"},
+     "hide_name": 1,
+     "connections": {"Y": [19], "S": [3], "B": [27], "A": [6]},
+     "attributes": {}},
+    "$serv/serv_alu.v:77$and$25":
+    {"type": "$and",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [45], "B": [39], "A": [13]},
+     "attributes": {}},
+    "$serv/serv_alu.v:76$and$23":
+    {"type": "$and",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [43], "B": [40], "A": [12]},
+     "attributes": {}},
+    "$serv/serv_alu.v:75$and$21":
+    {"type": "$and",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [41], "B": [26], "A": [11]},
+     "attributes": {}},
+    "$serv/serv_alu.v:74$or$26":
+    {"type": "$or",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [17], "B": [45], "A": [44]},
+     "attributes": {}},
+    "$serv/serv_alu.v:74$or$24":
+    {"type": "$or",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [44], "B": [43], "A": [42]},
+     "attributes": {}},
+    "$serv/serv_alu.v:74$or$22":
+    {"type": "$or",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [42], "B": [41], "A": [16]},
+     "attributes": {}},
+    "$serv/serv_alu.v:67$and$20":
+    {"type": "$and",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [40], "B": [4], "A": [18]},
+     "attributes": {}},
+    "$serv/serv_alu.v:65$xor$14":
+    {"type": "$xor",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [34], "B": [15], "A": [14]},
+     "attributes": {}},
+    "$serv/serv_alu.v:65$or$19":
+    {"type": "$or",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [39], "B": [38], "A": [36]},
+     "attributes": {}},
+    "$serv/serv_alu.v:65$not$15":
+    {"type": "$not",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [35], "A": [7]},
+     "attributes": {}},
+    "$serv/serv_alu.v:65$and$18":
+    {"type": "$and",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [38], "B": [14], "A": [37]},
+     "attributes": {}},
+    "$serv/serv_alu.v:65$and$17":
+    {"type": "$and",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [37], "B": [15], "A": [8]},
+     "attributes": {}},
+    "$serv/serv_alu.v:65$and$16":
+    {"type": "$and",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [36], "B": [35], "A": [34]},
+     "attributes": {}},
+    "$serv/serv_alu.v:51$ternary$13":
+    {"type": "$mux",
+     "port_directions":
+     {"Y": "output", "S": "input", "B": "input", "A": "input"},
+     "parameters": {"WIDTH": "00000000000000000000000000000001"},
+     "hide_name": 1,
+     "connections": {"Y": [5], "S": [9], "B": [33], "A": [30]},
+     "attributes": {}},
+    "$serv/serv_alu.v:49$or$11":
+    {"type": "$or",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [32], "B": [4], "A": [18]},
+     "attributes": {}},
+    "$serv/serv_alu.v:49$logic_not$10":
+    {"type": "$not",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [31], "A": [26]},
+     "attributes": {}},
+    "$serv/serv_alu.v:49$and$12":
+    {"type": "$and",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [33], "B": [32], "A": [31]},
+     "attributes": {}},
+    "$serv/serv_alu.v:47$not$6":
+    {"type": "$not",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [28], "A": [22]},
+     "attributes": {}},
+    "$serv/serv_alu.v:47$add$8":
+    {"type": "$xor",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [30], "B": [27], "A": [29]},
+     "attributes": {}},
+    "$serv/serv_alu.v:47$add$7":
+    {"type": "$xor",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [29], "B": [28], "A": [21]},
+     "attributes": {}},
+    "$serv/serv_alu.v:45$add$5":
+    {"type": "$add",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000010",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000010",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [26, 27], "B": [20], "A": [24, 25]},
+     "attributes": {}},
+    "$serv/serv_alu.v:45$add$4":
+    {"type": "$add",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000010",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [24, 25], "B": [23], "A": [14]},
+     "attributes": {}},
+    "$serv/serv_alu.v:43$xor$3":
+    {"type": "$xor",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [23], "B": [6], "A": [15]},
+     "attributes": {}},
+    "$serv/serv_alu.v:41$and$2":
+    {"type": "$and",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [22], "B": [10], "A": [15]},
+     "attributes": {}},
+    "$serv/serv_alu.v:40$and$1":
+    {"type": "$and",
+     "port_directions": {"Y": "output", "B": "input", "A": "input"},
+     "parameters":
+     {"Y_WIDTH": "00000000000000000000000000000001",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "A_SIGNED": "00000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [21], "B": [10], "A": [14]},
+     "attributes": {}},
+    "$procdff$32":
+    {"type": "$dff",
+     "port_directions": {"Q": "output", "D": "input", "CLK": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000001", "CLK_POLARITY": "1"},
+     "hide_name": 1,
+     "connections": {"Q": [20], "D": [19], "CLK": [2]},
+     "attributes": {}},
+    "$auto$ff.cc:337:slice$33":
+    {"type": "$dffe",
+     "port_directions":
+     {"Q": "output", "EN": "input", "D": "input", "CLK": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000001",
+      "EN_POLARITY": "1",
+      "CLK_POLARITY": "1"},
+     "hide_name": 1,
+     "connections": {"Q": [18], "EN": [3], "D": [5], "CLK": [2]},
+     "attributes": {}}},
+   "attributes": {}}},
+ "creator": "Graphiti RTLIL"}

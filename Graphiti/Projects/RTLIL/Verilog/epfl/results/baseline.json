@@ -1,0 +1,1976 @@
+{
+  "benchmarks": [
+    {
+      "name": "ctrl",
+      "category": "random_control",
+      "top": "top",
+      "inputs": 7,
+      "outputs": 26,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/ctrl.v",
+      "base_json": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/ctrl_base.json",
+      "rtlil_cells": 409,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "top",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/ctrl_base.json"
+        ],
+        "standard_cmos2": {
+          "ffs": 0,
+          "comb_gates": 125,
+          "total_cells": 125,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 15,
+          "ltp": 7,
+          "cell_breakdown": {
+            "$_NAND_": 64,
+            "$_NOR_": 46,
+            "$_NOT_": 15
+          }
+        },
+        "aggressive_share_cmos2": {
+          "ffs": 0,
+          "comb_gates": 125,
+          "total_cells": 125,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 15,
+          "ltp": 7,
+          "cell_breakdown": {
+            "$_NAND_": 64,
+            "$_NOR_": 46,
+            "$_NOT_": 15
+          }
+        },
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 28,
+          "total_cells": 28,
+          "luts": 28,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 2,
+          "cell_breakdown": {
+            "$lut": 28
+          }
+        },
+        "standard_lut6": {
+          "ffs": 0,
+          "comb_gates": 28,
+          "total_cells": 28,
+          "luts": 28,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 2,
+          "cell_breakdown": {
+            "$lut": 28
+          }
+        },
+        "aggressive_lut6": {
+          "ffs": 0,
+          "comb_gates": 28,
+          "total_cells": 28,
+          "luts": 28,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 2,
+          "cell_breakdown": {
+            "$lut": 28
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 424,
+          "total_cells": 424,
+          "luts": 0,
+          "and_gates": 174,
+          "not_gates": 250,
+          "ltp": 19,
+          "cell_breakdown": {
+            "$_AND_": 174,
+            "$_NOT_": 250
+          }
+        },
+        "standard_aig": {
+          "ffs": 0,
+          "comb_gates": 163,
+          "total_cells": 163,
+          "luts": 0,
+          "and_gates": 95,
+          "not_gates": 68,
+          "ltp": 12,
+          "cell_breakdown": {
+            "$_AND_": 95,
+            "$_NOT_": 68
+          }
+        },
+        "aggressive_aig": {
+          "ffs": 0,
+          "comb_gates": 176,
+          "total_cells": 176,
+          "luts": 0,
+          "and_gates": 99,
+          "not_gates": 77,
+          "ltp": 12,
+          "cell_breakdown": {
+            "$_AND_": 99,
+            "$_NOT_": 77
+          }
+        }
+      }
+    },
+    {
+      "name": "int2float",
+      "category": "random_control",
+      "top": "top",
+      "inputs": 11,
+      "outputs": 7,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/int2float.v",
+      "base_json": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/int2float_base.json",
+      "rtlil_cells": 545,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "top",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/int2float_base.json"
+        ],
+        "standard_cmos2": {
+          "ffs": 0,
+          "comb_gates": 224,
+          "total_cells": 224,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 25,
+          "ltp": 12,
+          "cell_breakdown": {
+            "$_NAND_": 105,
+            "$_NOR_": 94,
+            "$_NOT_": 25
+          }
+        },
+        "aggressive_share_cmos2": {
+          "ffs": 0,
+          "comb_gates": 224,
+          "total_cells": 224,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 25,
+          "ltp": 12,
+          "cell_breakdown": {
+            "$_NAND_": 105,
+            "$_NOR_": 94,
+            "$_NOT_": 25
+          }
+        },
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 49,
+          "total_cells": 49,
+          "luts": 49,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 3,
+          "cell_breakdown": {
+            "$lut": 49
+          }
+        },
+        "standard_lut6": {
+          "ffs": 0,
+          "comb_gates": 44,
+          "total_cells": 44,
+          "luts": 44,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 3,
+          "cell_breakdown": {
+            "$lut": 44
+          }
+        },
+        "aggressive_lut6": {
+          "ffs": 0,
+          "comb_gates": 37,
+          "total_cells": 37,
+          "luts": 37,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 3,
+          "cell_breakdown": {
+            "$lut": 37
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 563,
+          "total_cells": 563,
+          "luts": 0,
+          "and_gates": 260,
+          "not_gates": 303,
+          "ltp": 31,
+          "cell_breakdown": {
+            "$_AND_": 260,
+            "$_NOT_": 303
+          }
+        },
+        "standard_aig": {
+          "ffs": 0,
+          "comb_gates": 339,
+          "total_cells": 339,
+          "luts": 0,
+          "and_gates": 193,
+          "not_gates": 146,
+          "ltp": 22,
+          "cell_breakdown": {
+            "$_AND_": 193,
+            "$_NOT_": 146
+          }
+        },
+        "aggressive_aig": {
+          "ffs": 0,
+          "comb_gates": 350,
+          "total_cells": 350,
+          "luts": 0,
+          "and_gates": 199,
+          "not_gates": 151,
+          "ltp": 22,
+          "cell_breakdown": {
+            "$_AND_": 199,
+            "$_NOT_": 151
+          }
+        }
+      }
+    },
+    {
+      "name": "router",
+      "category": "random_control",
+      "top": "top",
+      "inputs": 60,
+      "outputs": 30,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/router.v",
+      "base_json": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/router_base.json",
+      "rtlil_cells": 490,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "top",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/router_base.json"
+        ],
+        "standard_cmos2": {
+          "ffs": 0,
+          "comb_gates": 232,
+          "total_cells": 232,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 47,
+          "ltp": 20,
+          "cell_breakdown": {
+            "$_NAND_": 99,
+            "$_NOR_": 86,
+            "$_NOT_": 47
+          }
+        },
+        "aggressive_share_cmos2": {
+          "ffs": 0,
+          "comb_gates": 232,
+          "total_cells": 232,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 47,
+          "ltp": 20,
+          "cell_breakdown": {
+            "$_NAND_": 99,
+            "$_NOR_": 86,
+            "$_NOT_": 47
+          }
+        },
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 64,
+          "total_cells": 64,
+          "luts": 64,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 11,
+          "cell_breakdown": {
+            "$lut": 64
+          }
+        },
+        "standard_lut6": {
+          "ffs": 0,
+          "comb_gates": 50,
+          "total_cells": 50,
+          "luts": 50,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 5,
+          "cell_breakdown": {
+            "$lut": 50
+          }
+        },
+        "aggressive_lut6": {
+          "ffs": 0,
+          "comb_gates": 42,
+          "total_cells": 42,
+          "luts": 42,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 5,
+          "cell_breakdown": {
+            "$lut": 42
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 493,
+          "total_cells": 493,
+          "luts": 0,
+          "and_gates": 257,
+          "not_gates": 236,
+          "ltp": 72,
+          "cell_breakdown": {
+            "$_AND_": 257,
+            "$_NOT_": 236
+          }
+        },
+        "standard_aig": {
+          "ffs": 0,
+          "comb_gates": 265,
+          "total_cells": 265,
+          "luts": 0,
+          "and_gates": 161,
+          "not_gates": 104,
+          "ltp": 33,
+          "cell_breakdown": {
+            "$_AND_": 161,
+            "$_NOT_": 104
+          }
+        },
+        "aggressive_aig": {
+          "ffs": 0,
+          "comb_gates": 260,
+          "total_cells": 260,
+          "luts": 0,
+          "and_gates": 158,
+          "not_gates": 102,
+          "ltp": 36,
+          "cell_breakdown": {
+            "$_AND_": 158,
+            "$_NOT_": 102
+          }
+        }
+      }
+    },
+    {
+      "name": "dec",
+      "category": "random_control",
+      "top": "dec",
+      "inputs": 8,
+      "outputs": 256,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/dec.v",
+      "base_json": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/dec_base.json",
+      "rtlil_cells": 320,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "dec",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/dec_base.json"
+        ],
+        "standard_cmos2": {
+          "ffs": 0,
+          "comb_gates": 312,
+          "total_cells": 312,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 8,
+          "ltp": 4,
+          "cell_breakdown": {
+            "$_NAND_": 32,
+            "$_NOR_": 272,
+            "$_NOT_": 8
+          }
+        },
+        "aggressive_share_cmos2": {
+          "ffs": 0,
+          "comb_gates": 312,
+          "total_cells": 312,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 8,
+          "ltp": 4,
+          "cell_breakdown": {
+            "$_NAND_": 32,
+            "$_NOR_": 272,
+            "$_NOT_": 8
+          }
+        },
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 287,
+          "total_cells": 287,
+          "luts": 287,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 2,
+          "cell_breakdown": {
+            "$lut": 287
+          }
+        },
+        "standard_lut6": {
+          "ffs": 0,
+          "comb_gates": 287,
+          "total_cells": 287,
+          "luts": 287,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 2,
+          "cell_breakdown": {
+            "$lut": 287
+          }
+        },
+        "aggressive_lut6": {
+          "ffs": 0,
+          "comb_gates": 287,
+          "total_cells": 287,
+          "luts": 287,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 2,
+          "cell_breakdown": {
+            "$lut": 287
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 320,
+          "total_cells": 320,
+          "luts": 0,
+          "and_gates": 304,
+          "not_gates": 16,
+          "ltp": 4,
+          "cell_breakdown": {
+            "$_AND_": 304,
+            "$_NOT_": 16
+          }
+        },
+        "standard_aig": {
+          "ffs": 0,
+          "comb_gates": 312,
+          "total_cells": 312,
+          "luts": 0,
+          "and_gates": 304,
+          "not_gates": 8,
+          "ltp": 4,
+          "cell_breakdown": {
+            "$_AND_": 304,
+            "$_NOT_": 8
+          }
+        },
+        "aggressive_aig": {
+          "ffs": 0,
+          "comb_gates": 312,
+          "total_cells": 312,
+          "luts": 0,
+          "and_gates": 304,
+          "not_gates": 8,
+          "ltp": 4,
+          "cell_breakdown": {
+            "$_AND_": 304,
+            "$_NOT_": 8
+          }
+        }
+      }
+    },
+    {
+      "name": "cavlc",
+      "category": "random_control",
+      "top": "top",
+      "inputs": 10,
+      "outputs": 11,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/cavlc.v",
+      "base_json": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/cavlc_base.json",
+      "rtlil_cells": 1600,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "top",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/cavlc_base.json"
+        ],
+        "standard_cmos2": {
+          "ffs": 0,
+          "comb_gates": 702,
+          "total_cells": 702,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 57,
+          "ltp": 14,
+          "cell_breakdown": {
+            "$_NAND_": 326,
+            "$_NOR_": 319,
+            "$_NOT_": 57
+          }
+        },
+        "aggressive_share_cmos2": {
+          "ffs": 0,
+          "comb_gates": 702,
+          "total_cells": 702,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 57,
+          "ltp": 14,
+          "cell_breakdown": {
+            "$_NAND_": 326,
+            "$_NOR_": 319,
+            "$_NOT_": 57
+          }
+        },
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 122,
+          "total_cells": 122,
+          "luts": 122,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 4,
+          "cell_breakdown": {
+            "$lut": 122
+          }
+        },
+        "standard_lut6": {
+          "ffs": 0,
+          "comb_gates": 128,
+          "total_cells": 128,
+          "luts": 128,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 4,
+          "cell_breakdown": {
+            "$lut": 128
+          }
+        },
+        "aggressive_lut6": {
+          "ffs": 0,
+          "comb_gates": 124,
+          "total_cells": 124,
+          "luts": 124,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 4,
+          "cell_breakdown": {
+            "$lut": 124
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 1609,
+          "total_cells": 1609,
+          "luts": 0,
+          "and_gates": 693,
+          "not_gates": 916,
+          "ltp": 32,
+          "cell_breakdown": {
+            "$_AND_": 693,
+            "$_NOT_": 916
+          }
+        },
+        "standard_aig": {
+          "ffs": 0,
+          "comb_gates": 1070,
+          "total_cells": 1070,
+          "luts": 0,
+          "and_gates": 618,
+          "not_gates": 452,
+          "ltp": 25,
+          "cell_breakdown": {
+            "$_AND_": 618,
+            "$_NOT_": 452
+          }
+        },
+        "aggressive_aig": {
+          "ffs": 0,
+          "comb_gates": 1093,
+          "total_cells": 1093,
+          "luts": 0,
+          "and_gates": 624,
+          "not_gates": 469,
+          "ltp": 25,
+          "cell_breakdown": {
+            "$_AND_": 624,
+            "$_NOT_": 469
+          }
+        }
+      }
+    },
+    {
+      "name": "priority",
+      "category": "random_control",
+      "top": "top",
+      "inputs": 128,
+      "outputs": 8,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/priority.v",
+      "base_json": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/priority_base.json",
+      "rtlil_cells": 2349,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "top",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/priority_base.json"
+        ],
+        "standard_cmos2": {
+          "ffs": 0,
+          "comb_gates": 671,
+          "total_cells": 671,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 120,
+          "ltp": 139,
+          "cell_breakdown": {
+            "$_NAND_": 346,
+            "$_NOR_": 205,
+            "$_NOT_": 120
+          }
+        },
+        "aggressive_share_cmos2": {
+          "ffs": 0,
+          "comb_gates": 671,
+          "total_cells": 671,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 120,
+          "ltp": 139,
+          "cell_breakdown": {
+            "$_NAND_": 346,
+            "$_NOR_": 205,
+            "$_NOT_": 120
+          }
+        },
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 220,
+          "total_cells": 220,
+          "luts": 220,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 31,
+          "cell_breakdown": {
+            "$lut": 220
+          }
+        },
+        "standard_lut6": {
+          "ffs": 0,
+          "comb_gates": 144,
+          "total_cells": 144,
+          "luts": 144,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 19,
+          "cell_breakdown": {
+            "$lut": 144
+          }
+        },
+        "aggressive_lut6": {
+          "ffs": 0,
+          "comb_gates": 149,
+          "total_cells": 149,
+          "luts": 149,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 18,
+          "cell_breakdown": {
+            "$lut": 149
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 2367,
+          "total_cells": 2367,
+          "luts": 0,
+          "and_gates": 978,
+          "not_gates": 1389,
+          "ltp": 498,
+          "cell_breakdown": {
+            "$_AND_": 978,
+            "$_NOT_": 1389
+          }
+        },
+        "standard_aig": {
+          "ffs": 0,
+          "comb_gates": 1357,
+          "total_cells": 1357,
+          "luts": 0,
+          "and_gates": 747,
+          "not_gates": 610,
+          "ltp": 207,
+          "cell_breakdown": {
+            "$_AND_": 747,
+            "$_NOT_": 610
+          }
+        },
+        "aggressive_aig": {
+          "ffs": 0,
+          "comb_gates": 1141,
+          "total_cells": 1141,
+          "luts": 0,
+          "and_gates": 568,
+          "not_gates": 573,
+          "ltp": 307,
+          "cell_breakdown": {
+            "$_AND_": 568,
+            "$_NOT_": 573
+          }
+        }
+      }
+    },
+    {
+      "name": "i2c",
+      "category": "random_control",
+      "top": "i2c",
+      "inputs": 147,
+      "outputs": 142,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/i2c.v",
+      "base_json": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/i2c_base.json",
+      "rtlil_cells": 2728,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "i2c",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/i2c_base.json"
+        ],
+        "standard_cmos2": {
+          "ffs": 0,
+          "comb_gates": 1205,
+          "total_cells": 1205,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 156,
+          "ltp": 14,
+          "cell_breakdown": {
+            "$_NAND_": 523,
+            "$_NOR_": 526,
+            "$_NOT_": 156
+          }
+        },
+        "aggressive_share_cmos2": {
+          "ffs": 0,
+          "comb_gates": 1205,
+          "total_cells": 1205,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 156,
+          "ltp": 14,
+          "cell_breakdown": {
+            "$_NAND_": 523,
+            "$_NOR_": 526,
+            "$_NOT_": 156
+          }
+        },
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 350,
+          "total_cells": 350,
+          "luts": 350,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 4,
+          "cell_breakdown": {
+            "$lut": 350
+          }
+        },
+        "standard_lut6": {
+          "ffs": 0,
+          "comb_gates": 273,
+          "total_cells": 273,
+          "luts": 273,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 4,
+          "cell_breakdown": {
+            "$lut": 273
+          }
+        },
+        "aggressive_lut6": {
+          "ffs": 0,
+          "comb_gates": 279,
+          "total_cells": 279,
+          "luts": 279,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 4,
+          "cell_breakdown": {
+            "$lut": 279
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 2824,
+          "total_cells": 2824,
+          "luts": 0,
+          "and_gates": 1342,
+          "not_gates": 1482,
+          "ltp": 38,
+          "cell_breakdown": {
+            "$_AND_": 1342,
+            "$_NOT_": 1482
+          }
+        },
+        "standard_aig": {
+          "ffs": 0,
+          "comb_gates": 1721,
+          "total_cells": 1721,
+          "luts": 0,
+          "and_gates": 1015,
+          "not_gates": 706,
+          "ltp": 20,
+          "cell_breakdown": {
+            "$_AND_": 1015,
+            "$_NOT_": 706
+          }
+        },
+        "aggressive_aig": {
+          "ffs": 0,
+          "comb_gates": 1768,
+          "total_cells": 1768,
+          "luts": 0,
+          "and_gates": 1032,
+          "not_gates": 736,
+          "ltp": 21,
+          "cell_breakdown": {
+            "$_AND_": 1032,
+            "$_NOT_": 736
+          }
+        }
+      }
+    },
+    {
+      "name": "arbiter",
+      "category": "random_control",
+      "top": "top",
+      "inputs": 256,
+      "outputs": 129,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/arbiter.v",
+      "base_json": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/arbiter_base.json",
+      "rtlil_cells": 23873,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "top",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/arbiter_base.json"
+        ],
+        "standard_cmos2": {
+          "ffs": 0,
+          "comb_gates": 12097,
+          "total_cells": 12097,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 241,
+          "ltp": 88,
+          "cell_breakdown": {
+            "$_NAND_": 649,
+            "$_NOR_": 11207,
+            "$_NOT_": 241
+          }
+        },
+        "aggressive_share_cmos2": {
+          "ffs": 0,
+          "comb_gates": 12097,
+          "total_cells": 12097,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 241,
+          "ltp": 88,
+          "cell_breakdown": {
+            "$_NAND_": 649,
+            "$_NOR_": 11207,
+            "$_NOT_": 241
+          }
+        },
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 2722,
+          "total_cells": 2722,
+          "luts": 2722,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 18,
+          "cell_breakdown": {
+            "$lut": 2722
+          }
+        },
+        "standard_lut6": {
+          "ffs": 0,
+          "comb_gates": 2720,
+          "total_cells": 2720,
+          "luts": 2720,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 18,
+          "cell_breakdown": {
+            "$lut": 2720
+          }
+        },
+        "aggressive_lut6": {
+          "ffs": 0,
+          "comb_gates": 2722,
+          "total_cells": 2722,
+          "luts": 2722,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 18,
+          "cell_breakdown": {
+            "$lut": 2722
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 23876,
+          "total_cells": 23876,
+          "luts": 0,
+          "and_gates": 11839,
+          "not_gates": 12037,
+          "ltp": 174,
+          "cell_breakdown": {
+            "$_AND_": 11839,
+            "$_NOT_": 12037
+          }
+        },
+        "standard_aig": {
+          "ffs": 0,
+          "comb_gates": 23321,
+          "total_cells": 23321,
+          "luts": 0,
+          "and_gates": 11928,
+          "not_gates": 11393,
+          "ltp": 173,
+          "cell_breakdown": {
+            "$_AND_": 11928,
+            "$_NOT_": 11393
+          }
+        },
+        "aggressive_aig": {
+          "ffs": 0,
+          "comb_gates": 23232,
+          "total_cells": 23232,
+          "luts": 0,
+          "and_gates": 11839,
+          "not_gates": 11393,
+          "ltp": 174,
+          "cell_breakdown": {
+            "$_AND_": 11839,
+            "$_NOT_": 11393
+          }
+        }
+      }
+    },
+    {
+      "name": "voter",
+      "category": "random_control",
+      "top": "top",
+      "inputs": 1001,
+      "outputs": 1,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/voter.v",
+      "base_json": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/voter_base.json",
+      "rtlil_cells": 34103,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "top",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/voter_base.json"
+        ],
+        "standard_cmos2": {
+          "ffs": 0,
+          "comb_gates": 16598,
+          "total_cells": 16598,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 1877,
+          "ltp": 58,
+          "cell_breakdown": {
+            "$_NAND_": 7661,
+            "$_NOR_": 7060,
+            "$_NOT_": 1877
+          }
+        },
+        "aggressive_share_cmos2": {
+          "ffs": 0,
+          "comb_gates": 16598,
+          "total_cells": 16598,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 1877,
+          "ltp": 58,
+          "cell_breakdown": {
+            "$_NAND_": 7661,
+            "$_NOR_": 7060,
+            "$_NOT_": 1877
+          }
+        },
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 2826,
+          "total_cells": 2826,
+          "luts": 2826,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 17,
+          "cell_breakdown": {
+            "$lut": 2826
+          }
+        },
+        "standard_lut6": {
+          "ffs": 0,
+          "comb_gates": 1653,
+          "total_cells": 1653,
+          "luts": 1653,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 13,
+          "cell_breakdown": {
+            "$lut": 1653
+          }
+        },
+        "aggressive_lut6": {
+          "ffs": 0,
+          "comb_gates": 1797,
+          "total_cells": 1797,
+          "luts": 1797,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 13,
+          "cell_breakdown": {
+            "$lut": 1797
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 34106,
+          "total_cells": 34106,
+          "luts": 0,
+          "and_gates": 13758,
+          "not_gates": 20348,
+          "ltp": 136,
+          "cell_breakdown": {
+            "$_AND_": 13758,
+            "$_NOT_": 20348
+          }
+        },
+        "standard_aig": {
+          "ffs": 0,
+          "comb_gates": 19681,
+          "total_cells": 19681,
+          "luts": 0,
+          "and_gates": 9972,
+          "not_gates": 9709,
+          "ltp": 102,
+          "cell_breakdown": {
+            "$_AND_": 9972,
+            "$_NOT_": 9709
+          }
+        },
+        "aggressive_aig": {
+          "ffs": 0,
+          "comb_gates": 17844,
+          "total_cells": 17844,
+          "luts": 0,
+          "and_gates": 8429,
+          "not_gates": 9415,
+          "ltp": 110,
+          "cell_breakdown": {
+            "$_AND_": 8429,
+            "$_NOT_": 9415
+          }
+        }
+      }
+    },
+    {
+      "name": "mem_ctrl",
+      "category": "random_control",
+      "top": "mem_ctrl",
+      "inputs": 1204,
+      "outputs": 1231,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/mem_ctrl.v",
+      "base_json": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/mem_ctrl_base.json",
+      "rtlil_cells": 103337,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "mem_ctrl",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/mem_ctrl.v"
+        ],
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 11869,
+          "total_cells": 11869,
+          "luts": 11869,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 25,
+          "cell_breakdown": {
+            "$lut": 11869
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 104918,
+          "total_cells": 104918,
+          "luts": 0,
+          "and_gates": 46836,
+          "not_gates": 58082,
+          "ltp": 198,
+          "cell_breakdown": {
+            "$_AND_": 46836,
+            "$_NOT_": 58082
+          }
+        }
+      }
+    },
+    {
+      "name": "adder",
+      "category": "arithmetic",
+      "top": "top",
+      "inputs": 256,
+      "outputs": 129,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/adder.v",
+      "base_json": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/adder_base.json",
+      "rtlil_cells": 2541,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "top",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/adder_base.json"
+        ],
+        "standard_cmos2": {
+          "ffs": 0,
+          "comb_gates": 1746,
+          "total_cells": 1746,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 303,
+          "ltp": 256,
+          "cell_breakdown": {
+            "$_NAND_": 817,
+            "$_NOR_": 626,
+            "$_NOT_": 303
+          }
+        },
+        "aggressive_share_cmos2": {
+          "ffs": 0,
+          "comb_gates": 1746,
+          "total_cells": 1746,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 303,
+          "ltp": 256,
+          "cell_breakdown": {
+            "$_NAND_": 817,
+            "$_NOR_": 626,
+            "$_NOT_": 303
+          }
+        },
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 255,
+          "total_cells": 255,
+          "luts": 255,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 51,
+          "cell_breakdown": {
+            "$lut": 255
+          }
+        },
+        "standard_lut6": {
+          "ffs": 0,
+          "comb_gates": 271,
+          "total_cells": 271,
+          "luts": 271,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 51,
+          "cell_breakdown": {
+            "$lut": 271
+          }
+        },
+        "aggressive_lut6": {
+          "ffs": 0,
+          "comb_gates": 273,
+          "total_cells": 273,
+          "luts": 273,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 51,
+          "cell_breakdown": {
+            "$lut": 273
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 2550,
+          "total_cells": 2550,
+          "luts": 0,
+          "and_gates": 1020,
+          "not_gates": 1530,
+          "ltp": 511,
+          "cell_breakdown": {
+            "$_AND_": 1020,
+            "$_NOT_": 1530
+          }
+        },
+        "standard_aig": {
+          "ffs": 0,
+          "comb_gates": 2380,
+          "total_cells": 2380,
+          "luts": 0,
+          "and_gates": 1231,
+          "not_gates": 1149,
+          "ltp": 384,
+          "cell_breakdown": {
+            "$_AND_": 1231,
+            "$_NOT_": 1149
+          }
+        },
+        "aggressive_aig": {
+          "ffs": 0,
+          "comb_gates": 2292,
+          "total_cells": 2292,
+          "luts": 0,
+          "and_gates": 1019,
+          "not_gates": 1273,
+          "ltp": 510,
+          "cell_breakdown": {
+            "$_AND_": 1019,
+            "$_NOT_": 1273
+          }
+        }
+      }
+    },
+    {
+      "name": "bar",
+      "category": "arithmetic",
+      "top": "top",
+      "inputs": 135,
+      "outputs": 128,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/bar.v",
+      "base_json": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/bar_base.json",
+      "rtlil_cells": 6672,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "top",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/bar_base.json"
+        ],
+        "standard_cmos2": {
+          "ffs": 0,
+          "comb_gates": 2959,
+          "total_cells": 2959,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 7,
+          "ltp": 13,
+          "cell_breakdown": {
+            "$_NAND_": 2052,
+            "$_NOR_": 900,
+            "$_NOT_": 7
+          }
+        },
+        "aggressive_share_cmos2": {
+          "ffs": 0,
+          "comb_gates": 2959,
+          "total_cells": 2959,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 7,
+          "ltp": 13,
+          "cell_breakdown": {
+            "$_NAND_": 2052,
+            "$_NOR_": 900,
+            "$_NOT_": 7
+          }
+        },
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 512,
+          "total_cells": 512,
+          "luts": 512,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 4,
+          "cell_breakdown": {
+            "$lut": 512
+          }
+        },
+        "standard_lut6": {
+          "ffs": 0,
+          "comb_gates": 512,
+          "total_cells": 512,
+          "luts": 512,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 4,
+          "cell_breakdown": {
+            "$lut": 512
+          }
+        },
+        "aggressive_lut6": {
+          "ffs": 0,
+          "comb_gates": 512,
+          "total_cells": 512,
+          "luts": 512,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 4,
+          "cell_breakdown": {
+            "$lut": 512
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 7056,
+          "total_cells": 7056,
+          "luts": 0,
+          "and_gates": 3336,
+          "not_gates": 3720,
+          "ltp": 21,
+          "cell_breakdown": {
+            "$_AND_": 3336,
+            "$_NOT_": 3720
+          }
+        },
+        "standard_aig": {
+          "ffs": 0,
+          "comb_gates": 4879,
+          "total_cells": 4879,
+          "luts": 0,
+          "and_gates": 2952,
+          "not_gates": 1927,
+          "ltp": 19,
+          "cell_breakdown": {
+            "$_AND_": 2952,
+            "$_NOT_": 1927
+          }
+        },
+        "aggressive_aig": {
+          "ffs": 0,
+          "comb_gates": 5391,
+          "total_cells": 5391,
+          "luts": 0,
+          "and_gates": 2952,
+          "not_gates": 2439,
+          "ltp": 22,
+          "cell_breakdown": {
+            "$_AND_": 2952,
+            "$_NOT_": 2439
+          }
+        }
+      }
+    },
+    {
+      "name": "max",
+      "category": "arithmetic",
+      "top": "top",
+      "inputs": 512,
+      "outputs": 130,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/max.v",
+      "base_json": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/max_base.json",
+      "rtlil_cells": 6110,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "top",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/max_base.json"
+        ],
+        "standard_cmos2": {
+          "ffs": 0,
+          "comb_gates": 4083,
+          "total_cells": 4083,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 675,
+          "ltp": 169,
+          "cell_breakdown": {
+            "$_NAND_": 2286,
+            "$_NOR_": 1122,
+            "$_NOT_": 675
+          }
+        },
+        "aggressive_share_cmos2": {
+          "ffs": 0,
+          "comb_gates": 4083,
+          "total_cells": 4083,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 675,
+          "ltp": 169,
+          "cell_breakdown": {
+            "$_NAND_": 2286,
+            "$_NOR_": 1122,
+            "$_NOT_": 675
+          }
+        },
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 842,
+          "total_cells": 842,
+          "luts": 842,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 56,
+          "cell_breakdown": {
+            "$lut": 842
+          }
+        },
+        "standard_lut6": {
+          "ffs": 0,
+          "comb_gates": 816,
+          "total_cells": 816,
+          "luts": 816,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 35,
+          "cell_breakdown": {
+            "$lut": 816
+          }
+        },
+        "aggressive_lut6": {
+          "ffs": 0,
+          "comb_gates": 799,
+          "total_cells": 799,
+          "luts": 799,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 35,
+          "cell_breakdown": {
+            "$lut": 799
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 6494,
+          "total_cells": 6494,
+          "luts": 0,
+          "and_gates": 2865,
+          "not_gates": 3629,
+          "ltp": 495,
+          "cell_breakdown": {
+            "$_AND_": 2865,
+            "$_NOT_": 3629
+          }
+        },
+        "standard_aig": {
+          "ffs": 0,
+          "comb_gates": 5570,
+          "total_cells": 5570,
+          "luts": 0,
+          "and_gates": 2827,
+          "not_gates": 2743,
+          "ltp": 333,
+          "cell_breakdown": {
+            "$_AND_": 2827,
+            "$_NOT_": 2743
+          }
+        },
+        "aggressive_aig": {
+          "ffs": 0,
+          "comb_gates": 5629,
+          "total_cells": 5629,
+          "luts": 0,
+          "and_gates": 2822,
+          "not_gates": 2807,
+          "ltp": 335,
+          "cell_breakdown": {
+            "$_AND_": 2822,
+            "$_NOT_": 2807
+          }
+        }
+      }
+    },
+    {
+      "name": "sin",
+      "category": "arithmetic",
+      "top": "top",
+      "inputs": 24,
+      "outputs": 25,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/sin.v",
+      "base_json": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/sin_base.json",
+      "rtlil_cells": 11437,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "top",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/sin_base.json"
+        ],
+        "standard_cmos2": {
+          "ffs": 0,
+          "comb_gates": 8639,
+          "total_cells": 8639,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 320,
+          "ltp": 159,
+          "cell_breakdown": {
+            "$_NAND_": 4108,
+            "$_NOR_": 4211,
+            "$_NOT_": 320
+          }
+        },
+        "aggressive_share_cmos2": {
+          "ffs": 0,
+          "comb_gates": 8639,
+          "total_cells": 8639,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 320,
+          "ltp": 159,
+          "cell_breakdown": {
+            "$_NAND_": 4108,
+            "$_NOR_": 4211,
+            "$_NOT_": 320
+          }
+        },
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 1464,
+          "total_cells": 1464,
+          "luts": 1464,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 42,
+          "cell_breakdown": {
+            "$lut": 1464
+          }
+        },
+        "standard_lut6": {
+          "ffs": 0,
+          "comb_gates": 1500,
+          "total_cells": 1500,
+          "luts": 1500,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 35,
+          "cell_breakdown": {
+            "$lut": 1500
+          }
+        },
+        "aggressive_lut6": {
+          "ffs": 0,
+          "comb_gates": 1482,
+          "total_cells": 1482,
+          "luts": 1482,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 35,
+          "cell_breakdown": {
+            "$lut": 1482
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 11503,
+          "total_cells": 11503,
+          "luts": 0,
+          "and_gates": 5416,
+          "not_gates": 6087,
+          "ltp": 352,
+          "cell_breakdown": {
+            "$_AND_": 5416,
+            "$_NOT_": 6087
+          }
+        },
+        "standard_aig": {
+          "ffs": 0,
+          "comb_gates": 8765,
+          "total_cells": 8765,
+          "luts": 0,
+          "and_gates": 5328,
+          "not_gates": 3437,
+          "ltp": 274,
+          "cell_breakdown": {
+            "$_AND_": 5328,
+            "$_NOT_": 3437
+          }
+        },
+        "aggressive_aig": {
+          "ffs": 0,
+          "comb_gates": 8289,
+          "total_cells": 8289,
+          "luts": 0,
+          "and_gates": 4968,
+          "not_gates": 3321,
+          "ltp": 280,
+          "cell_breakdown": {
+            "$_AND_": 4968,
+            "$_NOT_": 3321
+          }
+        }
+      }
+    },
+    {
+      "name": "square",
+      "category": "arithmetic",
+      "top": "top",
+      "inputs": 64,
+      "outputs": 128,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/square.v",
+      "base_json": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/square_base.json",
+      "rtlil_cells": 41850,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "top",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/square_base.json"
+        ],
+        "standard_cmos2": {
+          "ffs": 0,
+          "comb_gates": 30079,
+          "total_cells": 30079,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 2565,
+          "ltp": 249,
+          "cell_breakdown": {
+            "$_NAND_": 15408,
+            "$_NOR_": 12106,
+            "$_NOT_": 2565
+          }
+        },
+        "aggressive_share_cmos2": {
+          "ffs": 0,
+          "comb_gates": 30079,
+          "total_cells": 30079,
+          "luts": 0,
+          "and_gates": 0,
+          "not_gates": 2565,
+          "ltp": 249,
+          "cell_breakdown": {
+            "$_NAND_": 15408,
+            "$_NOR_": 12106,
+            "$_NOT_": 2565
+          }
+        },
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 3978,
+          "total_cells": 3978,
+          "luts": 3978,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 50,
+          "cell_breakdown": {
+            "$lut": 3978
+          }
+        },
+        "standard_lut6": {
+          "ffs": 0,
+          "comb_gates": 4043,
+          "total_cells": 4043,
+          "luts": 4043,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 50,
+          "cell_breakdown": {
+            "$lut": 4043
+          }
+        },
+        "aggressive_lut6": {
+          "ffs": 0,
+          "comb_gates": 4129,
+          "total_cells": 4129,
+          "luts": 4129,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 50,
+          "cell_breakdown": {
+            "$lut": 4129
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 41922,
+          "total_cells": 41922,
+          "luts": 0,
+          "and_gates": 18484,
+          "not_gates": 23438,
+          "ltp": 497,
+          "cell_breakdown": {
+            "$_AND_": 18484,
+            "$_NOT_": 23438
+          }
+        },
+        "standard_aig": {
+          "ffs": 0,
+          "comb_gates": 34656,
+          "total_cells": 34656,
+          "luts": 0,
+          "and_gates": 18007,
+          "not_gates": 16649,
+          "ltp": 374,
+          "cell_breakdown": {
+            "$_AND_": 18007,
+            "$_NOT_": 16649
+          }
+        },
+        "aggressive_aig": {
+          "ffs": 0,
+          "comb_gates": 32713,
+          "total_cells": 32713,
+          "luts": 0,
+          "and_gates": 16398,
+          "not_gates": 16315,
+          "ltp": 492,
+          "cell_breakdown": {
+            "$_AND_": 16398,
+            "$_NOT_": 16315
+          }
+        }
+      }
+    },
+    {
+      "name": "sqrt",
+      "category": "arithmetic",
+      "top": "top",
+      "inputs": 128,
+      "outputs": 64,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/sqrt.v",
+      "base_json": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/sqrt_base.json",
+      "rtlil_cells": 57104,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "top",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/sqrt.v"
+        ],
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 5724,
+          "total_cells": 5724,
+          "luts": 5724,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 1033,
+          "cell_breakdown": {
+            "$lut": 5724
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 57296,
+          "total_cells": 57296,
+          "luts": 0,
+          "and_gates": 24618,
+          "not_gates": 32678,
+          "ltp": null,
+          "cell_breakdown": {
+            "$_AND_": 24618,
+            "$_NOT_": 32678
+          }
+        }
+      }
+    },
+    {
+      "name": "multiplier",
+      "category": "arithmetic",
+      "top": "top",
+      "inputs": 128,
+      "outputs": 128,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/multiplier.v",
+      "base_json": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/multiplier_base.json",
+      "rtlil_cells": 59148,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "top",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/multiplier.v"
+        ],
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 5929,
+          "total_cells": 5929,
+          "luts": 5929,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 53,
+          "cell_breakdown": {
+            "$lut": 5929
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 59148,
+          "total_cells": 59148,
+          "luts": 0,
+          "and_gates": 27062,
+          "not_gates": 32086,
+          "ltp": 534,
+          "cell_breakdown": {
+            "$_AND_": 27062,
+            "$_NOT_": 32086
+          }
+        }
+      }
+    },
+    {
+      "name": "log2",
+      "category": "arithmetic",
+      "top": "top",
+      "inputs": 32,
+      "outputs": 32,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/log2.v",
+      "base_json": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/log2_base.json",
+      "rtlil_cells": 68817,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "top",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/log2.v"
+        ],
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 8010,
+          "total_cells": 8010,
+          "luts": 8010,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 77,
+          "cell_breakdown": {
+            "$lut": 8010
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 68844,
+          "total_cells": 68844,
+          "luts": 0,
+          "and_gates": 32060,
+          "not_gates": 36784,
+          "ltp": 791,
+          "cell_breakdown": {
+            "$_AND_": 32060,
+            "$_NOT_": 36784
+          }
+        }
+      }
+    },
+    {
+      "name": "div",
+      "category": "arithmetic",
+      "top": "top",
+      "inputs": 128,
+      "outputs": 128,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/div.v",
+      "base_json": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/div_base.json",
+      "rtlil_cells": 143119,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "top",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/div.v"
+        ],
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 22030,
+          "total_cells": 22030,
+          "luts": 22030,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": 864,
+          "cell_breakdown": {
+            "$lut": 22030
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 143398,
+          "total_cells": 143398,
+          "luts": 0,
+          "and_gates": 57247,
+          "not_gates": 86151,
+          "ltp": null,
+          "cell_breakdown": {
+            "$_AND_": 57247,
+            "$_NOT_": 86151
+          }
+        }
+      }
+    },
+    {
+      "name": "hyp",
+      "category": "arithmetic",
+      "top": "top",
+      "inputs": 256,
+      "outputs": 128,
+      "base_verilog": "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/hyp.v",
+      "base_json": "",
+      "rtlil_cells": 214335,
+      "single_clock_domain": true,
+      "unknown_cell_types": [],
+      "has_xz": false,
+      "bench": {
+        "top": "top",
+        "inputs": [
+          "/home/bthom/git/graphiti/Graphiti/Projects/RTLIL/Verilog/epfl/hyp.v"
+        ],
+        "direct_lut6": {
+          "ffs": 0,
+          "comb_gates": 44465,
+          "total_cells": 44465,
+          "luts": 44465,
+          "and_gates": 0,
+          "not_gates": 0,
+          "ltp": null,
+          "cell_breakdown": {
+            "$lut": 44465
+          }
+        },
+        "direct_aig": {
+          "ffs": 0,
+          "comb_gates": 484063,
+          "total_cells": 484063,
+          "luts": 0,
+          "and_gates": 214335,
+          "not_gates": 269728,
+          "ltp": null,
+          "cell_breakdown": {
+            "$_AND_": 214335,
+            "$_NOT_": 269728
+          }
+        }
+      }
+    }
+  ]
+}

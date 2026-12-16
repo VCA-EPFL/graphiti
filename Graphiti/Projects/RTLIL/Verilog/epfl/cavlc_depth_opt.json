@@ -1,0 +1,569 @@
+{"modules":
+ {"top":
+  {"ports":
+   {"trailingones[1]": {"direction": "input", "bits": [11]},
+    "trailingones[0]": {"direction": "input", "bits": [10]},
+    "totalcoeffs[4]": {"direction": "input", "bits": [6]},
+    "totalcoeffs[3]": {"direction": "input", "bits": [5]},
+    "totalcoeffs[2]": {"direction": "input", "bits": [4]},
+    "totalcoeffs[1]": {"direction": "input", "bits": [3]},
+    "totalcoeffs[0]": {"direction": "input", "bits": [2]},
+    "ctoken_len[4]": {"direction": "output", "bits": [22]},
+    "ctoken_len[3]": {"direction": "output", "bits": [21]},
+    "ctoken_len[2]": {"direction": "output", "bits": [20]},
+    "ctoken_len[1]": {"direction": "output", "bits": [19]},
+    "ctoken_len[0]": {"direction": "output", "bits": [18]},
+    "ctable[2]": {"direction": "input", "bits": [9]},
+    "ctable[1]": {"direction": "input", "bits": [8]},
+    "ctable[0]": {"direction": "input", "bits": [7]},
+    "coeff_token[5]": {"direction": "output", "bits": [17]},
+    "coeff_token[4]": {"direction": "output", "bits": [16]},
+    "coeff_token[3]": {"direction": "output", "bits": [15]},
+    "coeff_token[2]": {"direction": "output", "bits": [14]},
+    "coeff_token[1]": {"direction": "output", "bits": [13]},
+    "coeff_token[0]": {"direction": "output", "bits": [12]}},
+   "netnames":
+   {"trailingones[1]": {"hide_name": 0, "bits": [11], "attributes": {}},
+    "trailingones[0]": {"hide_name": 0, "bits": [10], "attributes": {}},
+    "totalcoeffs[4]": {"hide_name": 0, "bits": [6], "attributes": {}},
+    "totalcoeffs[3]": {"hide_name": 0, "bits": [5], "attributes": {}},
+    "totalcoeffs[2]": {"hide_name": 0, "bits": [4], "attributes": {}},
+    "totalcoeffs[1]": {"hide_name": 0, "bits": [3], "attributes": {}},
+    "totalcoeffs[0]": {"hide_name": 0, "bits": [2], "attributes": {}},
+    "ctoken_len[4]": {"hide_name": 0, "bits": [22], "attributes": {}},
+    "ctoken_len[3]": {"hide_name": 0, "bits": [21], "attributes": {}},
+    "ctoken_len[2]": {"hide_name": 0, "bits": [20], "attributes": {}},
+    "ctoken_len[1]": {"hide_name": 0, "bits": [19], "attributes": {}},
+    "ctoken_len[0]": {"hide_name": 0, "bits": [18], "attributes": {}},
+    "ctable[2]": {"hide_name": 0, "bits": [9], "attributes": {}},
+    "ctable[1]": {"hide_name": 0, "bits": [8], "attributes": {}},
+    "ctable[0]": {"hide_name": 0, "bits": [7], "attributes": {}},
+    "coeff_token[5]": {"hide_name": 0, "bits": [17], "attributes": {}},
+    "coeff_token[4]": {"hide_name": 0, "bits": [16], "attributes": {}},
+    "coeff_token[3]": {"hide_name": 0, "bits": [15], "attributes": {}},
+    "coeff_token[2]": {"hide_name": 0, "bits": [14], "attributes": {}},
+    "coeff_token[1]": {"hide_name": 0, "bits": [13], "attributes": {}},
+    "coeff_token[0]": {"hide_name": 0, "bits": [12], "attributes": {}}},
+   "cells":
+   {"$lut_d_53_coeff_token_2_":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000011000000001000000000010000100000100001000010"},
+     "hide_name": 1,
+     "connections": {"Y": [14], "A": [1634, 1654, 6, 9, 1615, 2]},
+     "attributes": {}},
+    "$lut_d_52_t2_B":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000010000110001100000010001000110000001100"},
+     "hide_name": 1,
+     "connections": {"Y": [1654], "A": [10, 1621, 1653, 7, 8, 9]},
+     "attributes": {}},
+    "$lut_d_51_t2b_0":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000001001111111111111111000000000000001001111111111111000"},
+     "hide_name": 1,
+     "connections": {"Y": [1653], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_50_coeff_token_1_":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "0000110011001010"},
+     "hide_name": 1,
+     "connections": {"Y": [13], "A": [1630, 1652, 6, 9]},
+     "attributes": {}},
+    "$lut_d_49_t1_B":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000010000111000000110000000000110000001000"},
+     "hide_name": 1,
+     "connections": {"Y": [1652], "A": [10, 1621, 1651, 7, 8, 9]},
+     "attributes": {}},
+    "$lut_d_48_t1b_0":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000001111111111110011100000000000111001111111111100100"},
+     "hide_name": 1,
+     "connections": {"Y": [1651], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_47_coeff_token_0_":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "0000110011001010"},
+     "hide_name": 1,
+     "connections": {"Y": [12], "A": [1626, 1650, 6, 9]},
+     "attributes": {}},
+    "$lut_d_46_t0_B":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000011100001000010001000100010001000000"},
+     "hide_name": 1,
+     "connections": {"Y": [1650], "A": [10, 1621, 1649, 7, 8, 9]},
+     "attributes": {}},
+    "$lut_d_45_t0b_0":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111111110110111111111111101111111111111001001111111111110100"},
+     "hide_name": 1,
+     "connections": {"Y": [1649], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_44_coeff_token_3_":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00000000001100000000000011001010"},
+     "hide_name": 1,
+     "connections": {"Y": [15], "A": [1646, 1648, 7, 9, 16]},
+     "attributes": {}},
+    "$lut_d_43_t3_13":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000011110000111100000000000000000000111110110000010"},
+     "hide_name": 1,
+     "connections": {"Y": [1648], "A": [2, 3, 4, 1647, 6, 8]},
+     "attributes": {}},
+    "$lut_d_42_t31_0":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111011000010001111011000101001111101100010100011110100000000"},
+     "hide_name": 1,
+     "connections": {"Y": [1647], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_41_t3_02":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000001110001111010100000010000000001011000011000000"},
+     "hide_name": 1,
+     "connections": {"Y": [1646], "A": [11, 1616, 1617, 1645, 6, 8]},
+     "attributes": {}},
+    "$lut_d_40_t30_0":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1000010111111001100000110010110000100001100000011000000011000000"},
+     "hide_name": 1,
+     "connections": {"Y": [1645], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_39_ctoken_len_0_":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000001101100000000000000000000000011100100"},
+     "hide_name": 1,
+     "connections": {"Y": [18], "A": [1622, 1643, 1644, 1615, 22, 21]},
+     "attributes": {}},
+    "$lut_d_38_l0_g1":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1101110011111111111111110110110011111111011101101111111101010001"},
+     "hide_name": 1,
+     "connections": {"Y": [1644], "A": [1640, 1641, 1642, 1612, 1613, 1614]},
+     "attributes": {}},
+    "$lut_d_37_l0_g0":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111110011111111111111110100111011111111000110101111111111001010"},
+     "hide_name": 1,
+     "connections": {"Y": [1643], "A": [1640, 1641, 1642, 1612, 1613, 1614]},
+     "attributes": {}},
+    "$lut_d_36_l0h_2":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1011101011110010111110001101111001111110110011100111110000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [1642], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_35_l0h_1":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1101110101000111110111111011101111100111001110011110001111100000"},
+     "hide_name": 1,
+     "connections": {"Y": [1641], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_34_l0h_0":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0010001111010101001101111000000110110001101101111001001101011000"},
+     "hide_name": 1,
+     "connections": {"Y": [1640], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_33_ctoken_len_1_":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000000010101111101010101010110010101010"},
+     "hide_name": 1,
+     "connections": {"Y": [19], "A": [1638, 1639, 1612, 1613, 1614, 22]},
+     "attributes": {}},
+    "$lut_d_32_l1_ct1":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000110111000111100000110011111111000011001110111000000110001111"},
+     "hide_name": 1,
+     "connections": {"Y": [1639], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_31_l1_e":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0011111100111111001111110000111100111111000001100011111100011010"},
+     "hide_name": 1,
+     "connections": {"Y": [1638], "A": [1635, 1636, 1637, 6, 8, 9]},
+     "attributes": {}},
+    "$lut_d_30_l1e_2":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000001000000000000000100100000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [1637], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_29_l1e_1":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0011110100110000001111110000110000111111101001000001111011001100"},
+     "hide_name": 1,
+     "connections": {"Y": [1636], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_28_l1e_0":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111101100110111111111001101111111111110011101011111111000110010"},
+     "hide_name": 1,
+     "connections": {"Y": [1635], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_27_t2_0123":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0011101111111100011000101000111100001010111101000010000111100101"},
+     "hide_name": 1,
+     "connections": {"Y": [1634], "A": [1622, 1631, 1632, 1633, 7, 8]},
+     "attributes": {}},
+    "$lut_d_26_t2a_2":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0101000001001111001010100000001111000101000000110000100000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [1633], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_25_t2a_1":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0100000010110010010110111111001001010000101101100101001011101100"},
+     "hide_name": 1,
+     "connections": {"Y": [1632], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_24_t2a_0":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0011011110000111011111110101011110000100111001110000011100010000"},
+     "hide_name": 1,
+     "connections": {"Y": [1631], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_23_t1_0123":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0010101010101001001000110011010100000010010111010010110101010000"},
+     "hide_name": 1,
+     "connections": {"Y": [1630], "A": [11, 1627, 1628, 1629, 7, 8]},
+     "attributes": {}},
+    "$lut_d_22_t1a_2":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000111000110000000000000010000000000000011000100000100000"},
+     "hide_name": 1,
+     "connections": {"Y": [1629], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_21_t1a_1":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111111010000001111111111100001011111111110010111011011011100"},
+     "hide_name": 1,
+     "connections": {"Y": [1628], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_20_t1a_0":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0011111111001000001111011110010011100000001011101111000111001010"},
+     "hide_name": 1,
+     "connections": {"Y": [1627], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_19_t0_0123":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101010101001100000110110010100101001001101010010001001011101"},
+     "hide_name": 1,
+     "connections": {"Y": [1626], "A": [10, 1623, 1624, 1625, 7, 8]},
+     "attributes": {}},
+    "$lut_d_18_t0a_2":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1000000101011000000000000000001101100000000000000000000100000000"},
+     "hide_name": 1,
+     "connections": {"Y": [1625], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_17_t0a_1":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0111111111101000110000100000100010011111111111000001100010101000"},
+     "hide_name": 1,
+     "connections": {"Y": [1624], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_16_t0a_0":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111111100000111111011111011111011111111110101110111001110110"},
+     "hide_name": 1,
+     "connections": {"Y": [1623], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_15_sh_l0_t2":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0001000000101010100110111110011001100101000101000000010101101101"},
+     "hide_name": 1,
+     "connections": {"Y": [1622], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_14_tc_z":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "0000000000000001"},
+     "hide_name": 1,
+     "connections": {"Y": [1621], "A": [2, 3, 4, 5]},
+     "attributes": {}},
+    "$lut_d_13_ctoken_len_2_":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters": {"WIDTH": "00000000000000000000000000000010", "LUT": "1001"},
+     "hide_name": 1,
+     "connections": {"Y": [20], "A": [21, 1620]},
+     "attributes": {}},
+    "$lut_d_12_diff23":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0010000100000000000000000000000000010001101000010001000111101001"},
+     "hide_name": 1,
+     "connections": {"Y": [1620], "A": [1616, 1617, 1619, 1612, 1613, 1614]},
+     "attributes": {}},
+    "$lut_d_11_ctoken_len_3_":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0100000000000000000000011000100000000001100011000000000001101100"},
+     "hide_name": 1,
+     "connections": {"Y": [21], "A": [1616, 1617, 1618, 1612, 1613, 1614]},
+     "attributes": {}},
+    "$lut_d_10_ctoken_len_4_":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000000000000000000000000000000110000000"},
+     "hide_name": 1,
+     "connections": {"Y": [22], "A": [1616, 1617, 1618, 1612, 1613, 1614]},
+     "attributes": {}},
+    "$lut_d_09_l3":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111010000000001111111110000010111111101100000111111111011000000"},
+     "hide_name": 1,
+     "connections": {"Y": [1619], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_08_l2":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1000000111000000110000000011000011000000001110001110000000001100"},
+     "hide_name": 1,
+     "connections": {"Y": [1618], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_07_l1":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111000000000111111111101000011111111110100001111111111110000"},
+     "hide_name": 1,
+     "connections": {"Y": [1617], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_06_l0":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111100111111110111111000010111011111110001011101111111100001110"},
+     "hide_name": 1,
+     "connections": {"Y": [1616], "A": [2, 3, 4, 5, 10, 11]},
+     "attributes": {}},
+    "$lut_d_05_coeff_token_5_":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000001010101010101010000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [17], "A": [1615, 2, 3, 4, 5, 6]},
+     "attributes": {}},
+    "$lut_d_04_coeff_token_4_":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000001010101000000000101010100000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [16], "A": [1615, 2, 3, 4, 5, 6]},
+     "attributes": {}},
+    "$lut_d_03_is_ct3":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000011", "LUT": "00001000"},
+     "hide_name": 1,
+     "connections": {"Y": [1615], "A": [7, 8, 9]},
+     "attributes": {}},
+    "$lut_d_02_h2":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters": {"WIDTH": "00000000000000000000000000000010", "LUT": "1110"},
+     "hide_name": 1,
+     "connections": {"Y": [1614], "A": [8, 9]},
+     "attributes": {}},
+    "$lut_d_01_h1":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters": {"WIDTH": "00000000000000000000000000000010", "LUT": "1110"},
+     "hide_name": 1,
+     "connections": {"Y": [1613], "A": [7, 9]},
+     "attributes": {}},
+    "$lut_d_00_h0":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "0000000100101010"},
+     "hide_name": 1,
+     "connections": {"Y": [1612], "A": [6, 7, 8, 9]},
+     "attributes": {}}},
+   "attributes": {}}},
+ "creator": "Graphiti RTLIL"}

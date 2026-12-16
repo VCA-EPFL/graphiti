@@ -1,0 +1,2359 @@
+{"modules":
+ {"i2c":
+  {"ports":
+   {"po141": {"direction": "output", "bits": [275]},
+    "po140": {"direction": "output", "bits": [274]},
+    "po139": {"direction": "output", "bits": [273]},
+    "po138": {"direction": "output", "bits": [272]},
+    "po137": {"direction": "output", "bits": [271]},
+    "po136": {"direction": "output", "bits": [270]},
+    "po135": {"direction": "output", "bits": [269]},
+    "po134": {"direction": "output", "bits": [268]},
+    "po133": {"direction": "output", "bits": [267]},
+    "po132": {"direction": "output", "bits": [266]},
+    "po131": {"direction": "output", "bits": [265]},
+    "po130": {"direction": "output", "bits": [264]},
+    "po129": {"direction": "output", "bits": [263]},
+    "po128": {"direction": "output", "bits": [262]},
+    "po127": {"direction": "output", "bits": [261]},
+    "po126": {"direction": "output", "bits": [260]},
+    "po125": {"direction": "output", "bits": [259]},
+    "po124": {"direction": "output", "bits": [258]},
+    "po123": {"direction": "output", "bits": [257]},
+    "po122": {"direction": "output", "bits": [256]},
+    "po121": {"direction": "output", "bits": [255]},
+    "po120": {"direction": "output", "bits": [254]},
+    "po119": {"direction": "output", "bits": [253]},
+    "po118": {"direction": "output", "bits": [252]},
+    "po117": {"direction": "output", "bits": [251]},
+    "po116": {"direction": "output", "bits": [250]},
+    "po115": {"direction": "output", "bits": [249]},
+    "po114": {"direction": "output", "bits": [248]},
+    "po113": {"direction": "output", "bits": [247]},
+    "po112": {"direction": "output", "bits": [246]},
+    "po111": {"direction": "output", "bits": [245]},
+    "po110": {"direction": "output", "bits": [244]},
+    "po109": {"direction": "output", "bits": [243]},
+    "po108": {"direction": "output", "bits": [242]},
+    "po107": {"direction": "output", "bits": [241]},
+    "po106": {"direction": "output", "bits": [240]},
+    "po105": {"direction": "output", "bits": [239]},
+    "po104": {"direction": "output", "bits": [238]},
+    "po103": {"direction": "output", "bits": [237]},
+    "po102": {"direction": "output", "bits": [236]},
+    "po101": {"direction": "output", "bits": [235]},
+    "po100": {"direction": "output", "bits": [234]},
+    "po099": {"direction": "output", "bits": [233]},
+    "po098": {"direction": "output", "bits": [232]},
+    "po097": {"direction": "output", "bits": [231]},
+    "po096": {"direction": "output", "bits": [230]},
+    "po095": {"direction": "output", "bits": [229]},
+    "po094": {"direction": "output", "bits": [228]},
+    "po093": {"direction": "output", "bits": [227]},
+    "po092": {"direction": "output", "bits": [226]},
+    "po091": {"direction": "output", "bits": [225]},
+    "po090": {"direction": "output", "bits": [224]},
+    "po089": {"direction": "output", "bits": [223]},
+    "po088": {"direction": "output", "bits": [222]},
+    "po087": {"direction": "output", "bits": [221]},
+    "po086": {"direction": "output", "bits": [220]},
+    "po085": {"direction": "output", "bits": [219]},
+    "po084": {"direction": "output", "bits": [218]},
+    "po083": {"direction": "output", "bits": [217]},
+    "po082": {"direction": "output", "bits": [216]},
+    "po081": {"direction": "output", "bits": [215]},
+    "po080": {"direction": "output", "bits": [214]},
+    "po079": {"direction": "output", "bits": [213]},
+    "po078": {"direction": "output", "bits": [212]},
+    "po077": {"direction": "output", "bits": [211]},
+    "po076": {"direction": "output", "bits": [210]},
+    "po075": {"direction": "output", "bits": [209]},
+    "po074": {"direction": "output", "bits": [208]},
+    "po073": {"direction": "output", "bits": [207]},
+    "po072": {"direction": "output", "bits": [206]},
+    "po071": {"direction": "output", "bits": [205]},
+    "po070": {"direction": "output", "bits": [204]},
+    "po069": {"direction": "output", "bits": [203]},
+    "po068": {"direction": "output", "bits": [202]},
+    "po067": {"direction": "output", "bits": [201]},
+    "po066": {"direction": "output", "bits": [200]},
+    "po065": {"direction": "output", "bits": [199]},
+    "po064": {"direction": "output", "bits": [198]},
+    "po063": {"direction": "output", "bits": [197]},
+    "po062": {"direction": "output", "bits": [196]},
+    "po061": {"direction": "output", "bits": [195]},
+    "po060": {"direction": "output", "bits": [194]},
+    "po059": {"direction": "output", "bits": [193]},
+    "po058": {"direction": "output", "bits": [192]},
+    "po057": {"direction": "output", "bits": [191]},
+    "po056": {"direction": "output", "bits": [190]},
+    "po055": {"direction": "output", "bits": [189]},
+    "po054": {"direction": "output", "bits": [188]},
+    "po053": {"direction": "output", "bits": [187]},
+    "po052": {"direction": "output", "bits": [186]},
+    "po051": {"direction": "output", "bits": [185]},
+    "po050": {"direction": "output", "bits": [184]},
+    "po049": {"direction": "output", "bits": [183]},
+    "po048": {"direction": "output", "bits": [182]},
+    "po047": {"direction": "output", "bits": [181]},
+    "po046": {"direction": "output", "bits": [180]},
+    "po045": {"direction": "output", "bits": [179]},
+    "po044": {"direction": "output", "bits": [178]},
+    "po043": {"direction": "output", "bits": [177]},
+    "po042": {"direction": "output", "bits": [176]},
+    "po041": {"direction": "output", "bits": [175]},
+    "po040": {"direction": "output", "bits": [174]},
+    "po039": {"direction": "output", "bits": [173]},
+    "po038": {"direction": "output", "bits": [172]},
+    "po037": {"direction": "output", "bits": [171]},
+    "po036": {"direction": "output", "bits": [170]},
+    "po035": {"direction": "output", "bits": [169]},
+    "po034": {"direction": "output", "bits": [168]},
+    "po033": {"direction": "output", "bits": [167]},
+    "po032": {"direction": "output", "bits": [166]},
+    "po031": {"direction": "output", "bits": [165]},
+    "po030": {"direction": "output", "bits": [164]},
+    "po029": {"direction": "output", "bits": [163]},
+    "po028": {"direction": "output", "bits": [162]},
+    "po027": {"direction": "output", "bits": [161]},
+    "po026": {"direction": "output", "bits": [160]},
+    "po025": {"direction": "output", "bits": [159]},
+    "po024": {"direction": "output", "bits": [158]},
+    "po023": {"direction": "output", "bits": [157]},
+    "po022": {"direction": "output", "bits": [156]},
+    "po021": {"direction": "output", "bits": [155]},
+    "po020": {"direction": "output", "bits": [154]},
+    "po019": {"direction": "output", "bits": [153]},
+    "po018": {"direction": "output", "bits": [152]},
+    "po017": {"direction": "output", "bits": [151]},
+    "po016": {"direction": "output", "bits": [150]},
+    "po015": {"direction": "output", "bits": [149]},
+    "po014": {"direction": "output", "bits": [130]},
+    "po013": {"direction": "output", "bits": [132]},
+    "po012": {"direction": "output", "bits": ["1"]},
+    "po011": {"direction": "output", "bits": [2]},
+    "po010": {"direction": "output", "bits": [3]},
+    "po009": {"direction": "output", "bits": [123]},
+    "po008": {"direction": "output", "bits": [128]},
+    "po007": {"direction": "output", "bits": [103]},
+    "po006": {"direction": "output", "bits": [109]},
+    "po005": {"direction": "output", "bits": [107]},
+    "po004": {"direction": "output", "bits": [104]},
+    "po003": {"direction": "output", "bits": [105]},
+    "po002": {"direction": "output", "bits": [106]},
+    "po001": {"direction": "output", "bits": [85]},
+    "po000": {"direction": "output", "bits": [110]},
+    "pi146": {"direction": "input", "bits": [148]},
+    "pi145": {"direction": "input", "bits": [147]},
+    "pi144": {"direction": "input", "bits": [146]},
+    "pi143": {"direction": "input", "bits": [145]},
+    "pi142": {"direction": "input", "bits": [144]},
+    "pi141": {"direction": "input", "bits": [143]},
+    "pi140": {"direction": "input", "bits": [142]},
+    "pi139": {"direction": "input", "bits": [141]},
+    "pi138": {"direction": "input", "bits": [140]},
+    "pi137": {"direction": "input", "bits": [139]},
+    "pi136": {"direction": "input", "bits": [138]},
+    "pi135": {"direction": "input", "bits": [137]},
+    "pi134": {"direction": "input", "bits": [136]},
+    "pi133": {"direction": "input", "bits": [135]},
+    "pi132": {"direction": "input", "bits": [134]},
+    "pi131": {"direction": "input", "bits": [133]},
+    "pi130": {"direction": "input", "bits": [132]},
+    "pi129": {"direction": "input", "bits": [131]},
+    "pi128": {"direction": "input", "bits": [130]},
+    "pi127": {"direction": "input", "bits": [129]},
+    "pi126": {"direction": "input", "bits": [128]},
+    "pi125": {"direction": "input", "bits": [127]},
+    "pi124": {"direction": "input", "bits": [126]},
+    "pi123": {"direction": "input", "bits": [125]},
+    "pi122": {"direction": "input", "bits": [124]},
+    "pi121": {"direction": "input", "bits": [123]},
+    "pi120": {"direction": "input", "bits": [122]},
+    "pi119": {"direction": "input", "bits": [121]},
+    "pi118": {"direction": "input", "bits": [120]},
+    "pi117": {"direction": "input", "bits": [119]},
+    "pi116": {"direction": "input", "bits": [118]},
+    "pi115": {"direction": "input", "bits": [117]},
+    "pi114": {"direction": "input", "bits": [116]},
+    "pi113": {"direction": "input", "bits": [115]},
+    "pi112": {"direction": "input", "bits": [114]},
+    "pi111": {"direction": "input", "bits": [113]},
+    "pi110": {"direction": "input", "bits": [112]},
+    "pi109": {"direction": "input", "bits": [111]},
+    "pi108": {"direction": "input", "bits": [110]},
+    "pi107": {"direction": "input", "bits": [109]},
+    "pi106": {"direction": "input", "bits": [108]},
+    "pi105": {"direction": "input", "bits": [107]},
+    "pi104": {"direction": "input", "bits": [106]},
+    "pi103": {"direction": "input", "bits": [105]},
+    "pi102": {"direction": "input", "bits": [104]},
+    "pi101": {"direction": "input", "bits": [103]},
+    "pi100": {"direction": "input", "bits": [102]},
+    "pi099": {"direction": "input", "bits": [101]},
+    "pi098": {"direction": "input", "bits": [100]},
+    "pi097": {"direction": "input", "bits": [99]},
+    "pi096": {"direction": "input", "bits": [98]},
+    "pi095": {"direction": "input", "bits": [97]},
+    "pi094": {"direction": "input", "bits": [96]},
+    "pi093": {"direction": "input", "bits": [95]},
+    "pi092": {"direction": "input", "bits": [94]},
+    "pi091": {"direction": "input", "bits": [93]},
+    "pi090": {"direction": "input", "bits": [92]},
+    "pi089": {"direction": "input", "bits": [91]},
+    "pi088": {"direction": "input", "bits": [90]},
+    "pi087": {"direction": "input", "bits": [89]},
+    "pi086": {"direction": "input", "bits": [88]},
+    "pi085": {"direction": "input", "bits": [87]},
+    "pi084": {"direction": "input", "bits": [86]},
+    "pi083": {"direction": "input", "bits": [85]},
+    "pi082": {"direction": "input", "bits": [84]},
+    "pi081": {"direction": "input", "bits": [83]},
+    "pi080": {"direction": "input", "bits": [82]},
+    "pi079": {"direction": "input", "bits": [81]},
+    "pi078": {"direction": "input", "bits": [80]},
+    "pi077": {"direction": "input", "bits": [79]},
+    "pi076": {"direction": "input", "bits": [78]},
+    "pi075": {"direction": "input", "bits": [77]},
+    "pi074": {"direction": "input", "bits": [76]},
+    "pi073": {"direction": "input", "bits": [75]},
+    "pi072": {"direction": "input", "bits": [74]},
+    "pi071": {"direction": "input", "bits": [73]},
+    "pi070": {"direction": "input", "bits": [72]},
+    "pi069": {"direction": "input", "bits": [71]},
+    "pi068": {"direction": "input", "bits": [70]},
+    "pi067": {"direction": "input", "bits": [69]},
+    "pi066": {"direction": "input", "bits": [68]},
+    "pi065": {"direction": "input", "bits": [67]},
+    "pi064": {"direction": "input", "bits": [66]},
+    "pi063": {"direction": "input", "bits": [65]},
+    "pi062": {"direction": "input", "bits": [64]},
+    "pi061": {"direction": "input", "bits": [63]},
+    "pi060": {"direction": "input", "bits": [62]},
+    "pi059": {"direction": "input", "bits": [61]},
+    "pi058": {"direction": "input", "bits": [60]},
+    "pi057": {"direction": "input", "bits": [59]},
+    "pi056": {"direction": "input", "bits": [58]},
+    "pi055": {"direction": "input", "bits": [57]},
+    "pi054": {"direction": "input", "bits": [56]},
+    "pi053": {"direction": "input", "bits": [55]},
+    "pi052": {"direction": "input", "bits": [54]},
+    "pi051": {"direction": "input", "bits": [53]},
+    "pi050": {"direction": "input", "bits": [52]},
+    "pi049": {"direction": "input", "bits": [51]},
+    "pi048": {"direction": "input", "bits": [50]},
+    "pi047": {"direction": "input", "bits": [49]},
+    "pi046": {"direction": "input", "bits": [48]},
+    "pi045": {"direction": "input", "bits": [47]},
+    "pi044": {"direction": "input", "bits": [46]},
+    "pi043": {"direction": "input", "bits": [45]},
+    "pi042": {"direction": "input", "bits": [44]},
+    "pi041": {"direction": "input", "bits": [43]},
+    "pi040": {"direction": "input", "bits": [42]},
+    "pi039": {"direction": "input", "bits": [41]},
+    "pi038": {"direction": "input", "bits": [40]},
+    "pi037": {"direction": "input", "bits": [39]},
+    "pi036": {"direction": "input", "bits": [38]},
+    "pi035": {"direction": "input", "bits": [37]},
+    "pi034": {"direction": "input", "bits": [36]},
+    "pi033": {"direction": "input", "bits": [35]},
+    "pi032": {"direction": "input", "bits": [34]},
+    "pi031": {"direction": "input", "bits": [33]},
+    "pi030": {"direction": "input", "bits": [32]},
+    "pi029": {"direction": "input", "bits": [31]},
+    "pi028": {"direction": "input", "bits": [30]},
+    "pi027": {"direction": "input", "bits": [29]},
+    "pi026": {"direction": "input", "bits": [28]},
+    "pi025": {"direction": "input", "bits": [27]},
+    "pi024": {"direction": "input", "bits": [26]},
+    "pi023": {"direction": "input", "bits": [25]},
+    "pi022": {"direction": "input", "bits": [24]},
+    "pi021": {"direction": "input", "bits": [23]},
+    "pi020": {"direction": "input", "bits": [22]},
+    "pi019": {"direction": "input", "bits": [21]},
+    "pi018": {"direction": "input", "bits": [20]},
+    "pi017": {"direction": "input", "bits": [19]},
+    "pi016": {"direction": "input", "bits": [18]},
+    "pi015": {"direction": "input", "bits": [17]},
+    "pi014": {"direction": "input", "bits": [16]},
+    "pi013": {"direction": "input", "bits": [15]},
+    "pi012": {"direction": "input", "bits": [14]},
+    "pi011": {"direction": "input", "bits": [13]},
+    "pi010": {"direction": "input", "bits": [12]},
+    "pi009": {"direction": "input", "bits": [11]},
+    "pi008": {"direction": "input", "bits": [10]},
+    "pi007": {"direction": "input", "bits": [9]},
+    "pi006": {"direction": "input", "bits": [8]},
+    "pi005": {"direction": "input", "bits": [7]},
+    "pi004": {"direction": "input", "bits": [6]},
+    "pi003": {"direction": "input", "bits": [5]},
+    "pi002": {"direction": "input", "bits": [4]},
+    "pi001": {"direction": "input", "bits": [3]},
+    "pi000": {"direction": "input", "bits": [2]}},
+   "netnames":
+   {"po141": {"hide_name": 0, "bits": [275], "attributes": {}},
+    "po140": {"hide_name": 0, "bits": [274], "attributes": {}},
+    "po139": {"hide_name": 0, "bits": [273], "attributes": {}},
+    "po138": {"hide_name": 0, "bits": [272], "attributes": {}},
+    "po137": {"hide_name": 0, "bits": [271], "attributes": {}},
+    "po136": {"hide_name": 0, "bits": [270], "attributes": {}},
+    "po135": {"hide_name": 0, "bits": [269], "attributes": {}},
+    "po134": {"hide_name": 0, "bits": [268], "attributes": {}},
+    "po133": {"hide_name": 0, "bits": [267], "attributes": {}},
+    "po132": {"hide_name": 0, "bits": [266], "attributes": {}},
+    "po131": {"hide_name": 0, "bits": [265], "attributes": {}},
+    "po130": {"hide_name": 0, "bits": [264], "attributes": {}},
+    "po129": {"hide_name": 0, "bits": [263], "attributes": {}},
+    "po128": {"hide_name": 0, "bits": [262], "attributes": {}},
+    "po127": {"hide_name": 0, "bits": [261], "attributes": {}},
+    "po126": {"hide_name": 0, "bits": [260], "attributes": {}},
+    "po125": {"hide_name": 0, "bits": [259], "attributes": {}},
+    "po124": {"hide_name": 0, "bits": [258], "attributes": {}},
+    "po123": {"hide_name": 0, "bits": [257], "attributes": {}},
+    "po122": {"hide_name": 0, "bits": [256], "attributes": {}},
+    "po121": {"hide_name": 0, "bits": [255], "attributes": {}},
+    "po120": {"hide_name": 0, "bits": [254], "attributes": {}},
+    "po119": {"hide_name": 0, "bits": [253], "attributes": {}},
+    "po118": {"hide_name": 0, "bits": [252], "attributes": {}},
+    "po117": {"hide_name": 0, "bits": [251], "attributes": {}},
+    "po116": {"hide_name": 0, "bits": [250], "attributes": {}},
+    "po115": {"hide_name": 0, "bits": [249], "attributes": {}},
+    "po114": {"hide_name": 0, "bits": [248], "attributes": {}},
+    "po113": {"hide_name": 0, "bits": [247], "attributes": {}},
+    "po112": {"hide_name": 0, "bits": [246], "attributes": {}},
+    "po111": {"hide_name": 0, "bits": [245], "attributes": {}},
+    "po110": {"hide_name": 0, "bits": [244], "attributes": {}},
+    "po109": {"hide_name": 0, "bits": [243], "attributes": {}},
+    "po108": {"hide_name": 0, "bits": [242], "attributes": {}},
+    "po107": {"hide_name": 0, "bits": [241], "attributes": {}},
+    "po106": {"hide_name": 0, "bits": [240], "attributes": {}},
+    "po105": {"hide_name": 0, "bits": [239], "attributes": {}},
+    "po104": {"hide_name": 0, "bits": [238], "attributes": {}},
+    "po103": {"hide_name": 0, "bits": [237], "attributes": {}},
+    "po102": {"hide_name": 0, "bits": [236], "attributes": {}},
+    "po101": {"hide_name": 0, "bits": [235], "attributes": {}},
+    "po100": {"hide_name": 0, "bits": [234], "attributes": {}},
+    "po099": {"hide_name": 0, "bits": [233], "attributes": {}},
+    "po098": {"hide_name": 0, "bits": [232], "attributes": {}},
+    "po097": {"hide_name": 0, "bits": [231], "attributes": {}},
+    "po096": {"hide_name": 0, "bits": [230], "attributes": {}},
+    "po095": {"hide_name": 0, "bits": [229], "attributes": {}},
+    "po094": {"hide_name": 0, "bits": [228], "attributes": {}},
+    "po093": {"hide_name": 0, "bits": [227], "attributes": {}},
+    "po092": {"hide_name": 0, "bits": [226], "attributes": {}},
+    "po091": {"hide_name": 0, "bits": [225], "attributes": {}},
+    "po090": {"hide_name": 0, "bits": [224], "attributes": {}},
+    "po089": {"hide_name": 0, "bits": [223], "attributes": {}},
+    "po088": {"hide_name": 0, "bits": [222], "attributes": {}},
+    "po087": {"hide_name": 0, "bits": [221], "attributes": {}},
+    "po086": {"hide_name": 0, "bits": [220], "attributes": {}},
+    "po085": {"hide_name": 0, "bits": [219], "attributes": {}},
+    "po084": {"hide_name": 0, "bits": [218], "attributes": {}},
+    "po083": {"hide_name": 0, "bits": [217], "attributes": {}},
+    "po082": {"hide_name": 0, "bits": [216], "attributes": {}},
+    "po081": {"hide_name": 0, "bits": [215], "attributes": {}},
+    "po080": {"hide_name": 0, "bits": [214], "attributes": {}},
+    "po079": {"hide_name": 0, "bits": [213], "attributes": {}},
+    "po078": {"hide_name": 0, "bits": [212], "attributes": {}},
+    "po077": {"hide_name": 0, "bits": [211], "attributes": {}},
+    "po076": {"hide_name": 0, "bits": [210], "attributes": {}},
+    "po075": {"hide_name": 0, "bits": [209], "attributes": {}},
+    "po074": {"hide_name": 0, "bits": [208], "attributes": {}},
+    "po073": {"hide_name": 0, "bits": [207], "attributes": {}},
+    "po072": {"hide_name": 0, "bits": [206], "attributes": {}},
+    "po071": {"hide_name": 0, "bits": [205], "attributes": {}},
+    "po070": {"hide_name": 0, "bits": [204], "attributes": {}},
+    "po069": {"hide_name": 0, "bits": [203], "attributes": {}},
+    "po068": {"hide_name": 0, "bits": [202], "attributes": {}},
+    "po067": {"hide_name": 0, "bits": [201], "attributes": {}},
+    "po066": {"hide_name": 0, "bits": [200], "attributes": {}},
+    "po065": {"hide_name": 0, "bits": [199], "attributes": {}},
+    "po064": {"hide_name": 0, "bits": [198], "attributes": {}},
+    "po063": {"hide_name": 0, "bits": [197], "attributes": {}},
+    "po062": {"hide_name": 0, "bits": [196], "attributes": {}},
+    "po061": {"hide_name": 0, "bits": [195], "attributes": {}},
+    "po060": {"hide_name": 0, "bits": [194], "attributes": {}},
+    "po059": {"hide_name": 0, "bits": [193], "attributes": {}},
+    "po058": {"hide_name": 0, "bits": [192], "attributes": {}},
+    "po057": {"hide_name": 0, "bits": [191], "attributes": {}},
+    "po056": {"hide_name": 0, "bits": [190], "attributes": {}},
+    "po055": {"hide_name": 0, "bits": [189], "attributes": {}},
+    "po054": {"hide_name": 0, "bits": [188], "attributes": {}},
+    "po053": {"hide_name": 0, "bits": [187], "attributes": {}},
+    "po052": {"hide_name": 0, "bits": [186], "attributes": {}},
+    "po051": {"hide_name": 0, "bits": [185], "attributes": {}},
+    "po050": {"hide_name": 0, "bits": [184], "attributes": {}},
+    "po049": {"hide_name": 0, "bits": [183], "attributes": {}},
+    "po048": {"hide_name": 0, "bits": [182], "attributes": {}},
+    "po047": {"hide_name": 0, "bits": [181], "attributes": {}},
+    "po046": {"hide_name": 0, "bits": [180], "attributes": {}},
+    "po045": {"hide_name": 0, "bits": [179], "attributes": {}},
+    "po044": {"hide_name": 0, "bits": [178], "attributes": {}},
+    "po043": {"hide_name": 0, "bits": [177], "attributes": {}},
+    "po042": {"hide_name": 0, "bits": [176], "attributes": {}},
+    "po041": {"hide_name": 0, "bits": [175], "attributes": {}},
+    "po040": {"hide_name": 0, "bits": [174], "attributes": {}},
+    "po039": {"hide_name": 0, "bits": [173], "attributes": {}},
+    "po038": {"hide_name": 0, "bits": [172], "attributes": {}},
+    "po037": {"hide_name": 0, "bits": [171], "attributes": {}},
+    "po036": {"hide_name": 0, "bits": [170], "attributes": {}},
+    "po035": {"hide_name": 0, "bits": [169], "attributes": {}},
+    "po034": {"hide_name": 0, "bits": [168], "attributes": {}},
+    "po033": {"hide_name": 0, "bits": [167], "attributes": {}},
+    "po032": {"hide_name": 0, "bits": [166], "attributes": {}},
+    "po031": {"hide_name": 0, "bits": [165], "attributes": {}},
+    "po030": {"hide_name": 0, "bits": [164], "attributes": {}},
+    "po029": {"hide_name": 0, "bits": [163], "attributes": {}},
+    "po028": {"hide_name": 0, "bits": [162], "attributes": {}},
+    "po027": {"hide_name": 0, "bits": [161], "attributes": {}},
+    "po026": {"hide_name": 0, "bits": [160], "attributes": {}},
+    "po025": {"hide_name": 0, "bits": [159], "attributes": {}},
+    "po024": {"hide_name": 0, "bits": [158], "attributes": {}},
+    "po023": {"hide_name": 0, "bits": [157], "attributes": {}},
+    "po022": {"hide_name": 0, "bits": [156], "attributes": {}},
+    "po021": {"hide_name": 0, "bits": [155], "attributes": {}},
+    "po020": {"hide_name": 0, "bits": [154], "attributes": {}},
+    "po019": {"hide_name": 0, "bits": [153], "attributes": {}},
+    "po018": {"hide_name": 0, "bits": [152], "attributes": {}},
+    "po017": {"hide_name": 0, "bits": [151], "attributes": {}},
+    "po016": {"hide_name": 0, "bits": [150], "attributes": {}},
+    "po015": {"hide_name": 0, "bits": [149], "attributes": {}},
+    "po014": {"hide_name": 0, "bits": [130], "attributes": {}},
+    "po013": {"hide_name": 0, "bits": [132], "attributes": {}},
+    "po012": {"hide_name": 0, "bits": ["1"], "attributes": {}},
+    "po011": {"hide_name": 0, "bits": [2], "attributes": {}},
+    "po010": {"hide_name": 0, "bits": [3], "attributes": {}},
+    "po009": {"hide_name": 0, "bits": [123], "attributes": {}},
+    "po008": {"hide_name": 0, "bits": [128], "attributes": {}},
+    "po007": {"hide_name": 0, "bits": [103], "attributes": {}},
+    "po006": {"hide_name": 0, "bits": [109], "attributes": {}},
+    "po005": {"hide_name": 0, "bits": [107], "attributes": {}},
+    "po004": {"hide_name": 0, "bits": [104], "attributes": {}},
+    "po003": {"hide_name": 0, "bits": [105], "attributes": {}},
+    "po002": {"hide_name": 0, "bits": [106], "attributes": {}},
+    "po001": {"hide_name": 0, "bits": [85], "attributes": {}},
+    "po000": {"hide_name": 0, "bits": [110], "attributes": {}},
+    "pi146": {"hide_name": 0, "bits": [148], "attributes": {}},
+    "pi145": {"hide_name": 0, "bits": [147], "attributes": {}},
+    "pi144": {"hide_name": 0, "bits": [146], "attributes": {}},
+    "pi143": {"hide_name": 0, "bits": [145], "attributes": {}},
+    "pi142": {"hide_name": 0, "bits": [144], "attributes": {}},
+    "pi141": {"hide_name": 0, "bits": [143], "attributes": {}},
+    "pi140": {"hide_name": 0, "bits": [142], "attributes": {}},
+    "pi139": {"hide_name": 0, "bits": [141], "attributes": {}},
+    "pi138": {"hide_name": 0, "bits": [140], "attributes": {}},
+    "pi137": {"hide_name": 0, "bits": [139], "attributes": {}},
+    "pi136": {"hide_name": 0, "bits": [138], "attributes": {}},
+    "pi135": {"hide_name": 0, "bits": [137], "attributes": {}},
+    "pi134": {"hide_name": 0, "bits": [136], "attributes": {}},
+    "pi133": {"hide_name": 0, "bits": [135], "attributes": {}},
+    "pi132": {"hide_name": 0, "bits": [134], "attributes": {}},
+    "pi131": {"hide_name": 0, "bits": [133], "attributes": {}},
+    "pi130": {"hide_name": 0, "bits": [132], "attributes": {}},
+    "pi129": {"hide_name": 0, "bits": [131], "attributes": {}},
+    "pi128": {"hide_name": 0, "bits": [130], "attributes": {}},
+    "pi127": {"hide_name": 0, "bits": [129], "attributes": {}},
+    "pi126": {"hide_name": 0, "bits": [128], "attributes": {}},
+    "pi125": {"hide_name": 0, "bits": [127], "attributes": {}},
+    "pi124": {"hide_name": 0, "bits": [126], "attributes": {}},
+    "pi123": {"hide_name": 0, "bits": [125], "attributes": {}},
+    "pi122": {"hide_name": 0, "bits": [124], "attributes": {}},
+    "pi121": {"hide_name": 0, "bits": [123], "attributes": {}},
+    "pi120": {"hide_name": 0, "bits": [122], "attributes": {}},
+    "pi119": {"hide_name": 0, "bits": [121], "attributes": {}},
+    "pi118": {"hide_name": 0, "bits": [120], "attributes": {}},
+    "pi117": {"hide_name": 0, "bits": [119], "attributes": {}},
+    "pi116": {"hide_name": 0, "bits": [118], "attributes": {}},
+    "pi115": {"hide_name": 0, "bits": [117], "attributes": {}},
+    "pi114": {"hide_name": 0, "bits": [116], "attributes": {}},
+    "pi113": {"hide_name": 0, "bits": [115], "attributes": {}},
+    "pi112": {"hide_name": 0, "bits": [114], "attributes": {}},
+    "pi111": {"hide_name": 0, "bits": [113], "attributes": {}},
+    "pi110": {"hide_name": 0, "bits": [112], "attributes": {}},
+    "pi109": {"hide_name": 0, "bits": [111], "attributes": {}},
+    "pi108": {"hide_name": 0, "bits": [110], "attributes": {}},
+    "pi107": {"hide_name": 0, "bits": [109], "attributes": {}},
+    "pi106": {"hide_name": 0, "bits": [108], "attributes": {}},
+    "pi105": {"hide_name": 0, "bits": [107], "attributes": {}},
+    "pi104": {"hide_name": 0, "bits": [106], "attributes": {}},
+    "pi103": {"hide_name": 0, "bits": [105], "attributes": {}},
+    "pi102": {"hide_name": 0, "bits": [104], "attributes": {}},
+    "pi101": {"hide_name": 0, "bits": [103], "attributes": {}},
+    "pi100": {"hide_name": 0, "bits": [102], "attributes": {}},
+    "pi099": {"hide_name": 0, "bits": [101], "attributes": {}},
+    "pi098": {"hide_name": 0, "bits": [100], "attributes": {}},
+    "pi097": {"hide_name": 0, "bits": [99], "attributes": {}},
+    "pi096": {"hide_name": 0, "bits": [98], "attributes": {}},
+    "pi095": {"hide_name": 0, "bits": [97], "attributes": {}},
+    "pi094": {"hide_name": 0, "bits": [96], "attributes": {}},
+    "pi093": {"hide_name": 0, "bits": [95], "attributes": {}},
+    "pi092": {"hide_name": 0, "bits": [94], "attributes": {}},
+    "pi091": {"hide_name": 0, "bits": [93], "attributes": {}},
+    "pi090": {"hide_name": 0, "bits": [92], "attributes": {}},
+    "pi089": {"hide_name": 0, "bits": [91], "attributes": {}},
+    "pi088": {"hide_name": 0, "bits": [90], "attributes": {}},
+    "pi087": {"hide_name": 0, "bits": [89], "attributes": {}},
+    "pi086": {"hide_name": 0, "bits": [88], "attributes": {}},
+    "pi085": {"hide_name": 0, "bits": [87], "attributes": {}},
+    "pi084": {"hide_name": 0, "bits": [86], "attributes": {}},
+    "pi083": {"hide_name": 0, "bits": [85], "attributes": {}},
+    "pi082": {"hide_name": 0, "bits": [84], "attributes": {}},
+    "pi081": {"hide_name": 0, "bits": [83], "attributes": {}},
+    "pi080": {"hide_name": 0, "bits": [82], "attributes": {}},
+    "pi079": {"hide_name": 0, "bits": [81], "attributes": {}},
+    "pi078": {"hide_name": 0, "bits": [80], "attributes": {}},
+    "pi077": {"hide_name": 0, "bits": [79], "attributes": {}},
+    "pi076": {"hide_name": 0, "bits": [78], "attributes": {}},
+    "pi075": {"hide_name": 0, "bits": [77], "attributes": {}},
+    "pi074": {"hide_name": 0, "bits": [76], "attributes": {}},
+    "pi073": {"hide_name": 0, "bits": [75], "attributes": {}},
+    "pi072": {"hide_name": 0, "bits": [74], "attributes": {}},
+    "pi071": {"hide_name": 0, "bits": [73], "attributes": {}},
+    "pi070": {"hide_name": 0, "bits": [72], "attributes": {}},
+    "pi069": {"hide_name": 0, "bits": [71], "attributes": {}},
+    "pi068": {"hide_name": 0, "bits": [70], "attributes": {}},
+    "pi067": {"hide_name": 0, "bits": [69], "attributes": {}},
+    "pi066": {"hide_name": 0, "bits": [68], "attributes": {}},
+    "pi065": {"hide_name": 0, "bits": [67], "attributes": {}},
+    "pi064": {"hide_name": 0, "bits": [66], "attributes": {}},
+    "pi063": {"hide_name": 0, "bits": [65], "attributes": {}},
+    "pi062": {"hide_name": 0, "bits": [64], "attributes": {}},
+    "pi061": {"hide_name": 0, "bits": [63], "attributes": {}},
+    "pi060": {"hide_name": 0, "bits": [62], "attributes": {}},
+    "pi059": {"hide_name": 0, "bits": [61], "attributes": {}},
+    "pi058": {"hide_name": 0, "bits": [60], "attributes": {}},
+    "pi057": {"hide_name": 0, "bits": [59], "attributes": {}},
+    "pi056": {"hide_name": 0, "bits": [58], "attributes": {}},
+    "pi055": {"hide_name": 0, "bits": [57], "attributes": {}},
+    "pi054": {"hide_name": 0, "bits": [56], "attributes": {}},
+    "pi053": {"hide_name": 0, "bits": [55], "attributes": {}},
+    "pi052": {"hide_name": 0, "bits": [54], "attributes": {}},
+    "pi051": {"hide_name": 0, "bits": [53], "attributes": {}},
+    "pi050": {"hide_name": 0, "bits": [52], "attributes": {}},
+    "pi049": {"hide_name": 0, "bits": [51], "attributes": {}},
+    "pi048": {"hide_name": 0, "bits": [50], "attributes": {}},
+    "pi047": {"hide_name": 0, "bits": [49], "attributes": {}},
+    "pi046": {"hide_name": 0, "bits": [48], "attributes": {}},
+    "pi045": {"hide_name": 0, "bits": [47], "attributes": {}},
+    "pi044": {"hide_name": 0, "bits": [46], "attributes": {}},
+    "pi043": {"hide_name": 0, "bits": [45], "attributes": {}},
+    "pi042": {"hide_name": 0, "bits": [44], "attributes": {}},
+    "pi041": {"hide_name": 0, "bits": [43], "attributes": {}},
+    "pi040": {"hide_name": 0, "bits": [42], "attributes": {}},
+    "pi039": {"hide_name": 0, "bits": [41], "attributes": {}},
+    "pi038": {"hide_name": 0, "bits": [40], "attributes": {}},
+    "pi037": {"hide_name": 0, "bits": [39], "attributes": {}},
+    "pi036": {"hide_name": 0, "bits": [38], "attributes": {}},
+    "pi035": {"hide_name": 0, "bits": [37], "attributes": {}},
+    "pi034": {"hide_name": 0, "bits": [36], "attributes": {}},
+    "pi033": {"hide_name": 0, "bits": [35], "attributes": {}},
+    "pi032": {"hide_name": 0, "bits": [34], "attributes": {}},
+    "pi031": {"hide_name": 0, "bits": [33], "attributes": {}},
+    "pi030": {"hide_name": 0, "bits": [32], "attributes": {}},
+    "pi029": {"hide_name": 0, "bits": [31], "attributes": {}},
+    "pi028": {"hide_name": 0, "bits": [30], "attributes": {}},
+    "pi027": {"hide_name": 0, "bits": [29], "attributes": {}},
+    "pi026": {"hide_name": 0, "bits": [28], "attributes": {}},
+    "pi025": {"hide_name": 0, "bits": [27], "attributes": {}},
+    "pi024": {"hide_name": 0, "bits": [26], "attributes": {}},
+    "pi023": {"hide_name": 0, "bits": [25], "attributes": {}},
+    "pi022": {"hide_name": 0, "bits": [24], "attributes": {}},
+    "pi021": {"hide_name": 0, "bits": [23], "attributes": {}},
+    "pi020": {"hide_name": 0, "bits": [22], "attributes": {}},
+    "pi019": {"hide_name": 0, "bits": [21], "attributes": {}},
+    "pi018": {"hide_name": 0, "bits": [20], "attributes": {}},
+    "pi017": {"hide_name": 0, "bits": [19], "attributes": {}},
+    "pi016": {"hide_name": 0, "bits": [18], "attributes": {}},
+    "pi015": {"hide_name": 0, "bits": [17], "attributes": {}},
+    "pi014": {"hide_name": 0, "bits": [16], "attributes": {}},
+    "pi013": {"hide_name": 0, "bits": [15], "attributes": {}},
+    "pi012": {"hide_name": 0, "bits": [14], "attributes": {}},
+    "pi011": {"hide_name": 0, "bits": [13], "attributes": {}},
+    "pi010": {"hide_name": 0, "bits": [12], "attributes": {}},
+    "pi009": {"hide_name": 0, "bits": [11], "attributes": {}},
+    "pi008": {"hide_name": 0, "bits": [10], "attributes": {}},
+    "pi007": {"hide_name": 0, "bits": [9], "attributes": {}},
+    "pi006": {"hide_name": 0, "bits": [8], "attributes": {}},
+    "pi005": {"hide_name": 0, "bits": [7], "attributes": {}},
+    "pi004": {"hide_name": 0, "bits": [6], "attributes": {}},
+    "pi003": {"hide_name": 0, "bits": [5], "attributes": {}},
+    "pi002": {"hide_name": 0, "bits": [4], "attributes": {}},
+    "pi001": {"hide_name": 0, "bits": [3], "attributes": {}},
+    "pi000": {"hide_name": 0, "bits": [2], "attributes": {}}},
+   "cells":
+   {"$i2c_lut_190":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101010001000101010101000100010001000100010001010100010001000"},
+     "hide_name": 1,
+     "connections": {"Y": [176], "A": [276, 339, 334, 335, 118, 342]},
+     "attributes": {}},
+    "$i2c_lut_189":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1000101010101000100010101010100010001000100010001000100010101000"},
+     "hide_name": 1,
+     "connections": {"Y": [175], "A": [276, 338, 332, 336, 118, 341]},
+     "attributes": {}},
+    "$i2c_lut_188":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "10101010101010101010101010000000"},
+     "hide_name": 1,
+     "connections": {"Y": [177], "A": [276, 30, 337, 339, 342]},
+     "attributes": {}},
+    "$i2c_lut_187":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "10101010101010101010101010000000"},
+     "hide_name": 1,
+     "connections": {"Y": [174], "A": [276, 27, 337, 338, 341]},
+     "attributes": {}},
+    "$i2c_lut_186":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "1010101010000000"},
+     "hide_name": 1,
+     "connections": {"Y": [178], "A": [276, 31, 337, 340]},
+     "attributes": {}},
+    "$i2c_lut_185":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1000100010001000100010001000100010001000100010001000100010101000"},
+     "hide_name": 1,
+     "connections": {"Y": [202], "A": [276, 340, 333, 334, 336, 118]},
+     "attributes": {}},
+    "$i2c_lut_184":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010100010101000101000000010100010001000100000001000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [205], "A": [276, 332, 333, 118, 96, 39]},
+     "attributes": {}},
+    "$i2c_lut_183":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010100010101000001010001010100010000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [206], "A": [276, 332, 333, 118, 62, 59]},
+     "attributes": {}},
+    "$i2c_lut_182":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000010101000000000000000000010001000000000001000100000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [207], "A": [276, 332, 335, 336, 301, 118]},
+     "attributes": {}},
+    "$i2c_lut_181":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101010000000100000001000000010000000100000001000000010000000"},
+     "hide_name": 1,
+     "connections": {"Y": [208], "A": [276, 61, 337, 331, 302, 98]},
+     "attributes": {}},
+    "$i2c_lut_180":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000100000000000000000000000000000101000001000000010000000100000"},
+     "hide_name": 1,
+     "connections": {"Y": [234], "A": [276, 334, 335, 302, 98, 118]},
+     "attributes": {}},
+    "$i2c_lut_179":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "10101010100000001000000010000000"},
+     "hide_name": 1,
+     "connections": {"Y": [255], "A": [276, 87, 118, 331, 302]},
+     "attributes": {}},
+    "$i2c_lut_178":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000010001000000000001010000010100000100010001010000010100000"},
+     "hide_name": 1,
+     "connections": {"Y": [342], "A": [118, 332, 335, 336, 301, 102]},
+     "attributes": {}},
+    "$i2c_lut_177":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010000010100000101000001000100000000000101000000000000010001000"},
+     "hide_name": 1,
+     "connections": {"Y": [341], "A": [118, 332, 335, 336, 301, 102]},
+     "attributes": {}},
+    "$i2c_lut_176":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111100010001000100010001000100010001000100010001000100010001000"},
+     "hide_name": 1,
+     "connections": {"Y": [340], "A": [331, 303, 332, 336, 99, 118]},
+     "attributes": {}},
+    "$i2c_lut_175":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00000000000000000000000000001000"},
+     "hide_name": 1,
+     "connections": {"Y": [339], "A": [331, 97, 98, 102, 112]},
+     "attributes": {}},
+    "$i2c_lut_174":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "0000000000100000"},
+     "hide_name": 1,
+     "connections": {"Y": [338], "A": [331, 98, 102, 112]},
+     "attributes": {}},
+    "$i2c_lut_173":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00000000101010100101010011111110"},
+     "hide_name": 1,
+     "connections": {"Y": [337], "A": [331, 332, 333, 302, 118]},
+     "attributes": {}},
+    "$i2c_lut_172":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00000000000000010000000100000000"},
+     "hide_name": 1,
+     "connections": {"Y": [336], "A": [28, 29, 55, 60, 87]},
+     "attributes": {}},
+    "$i2c_lut_171":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00000000000000010000000000000100"},
+     "hide_name": 1,
+     "connections": {"Y": [335], "A": [28, 29, 55, 60, 87]},
+     "attributes": {}},
+    "$i2c_lut_170":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00000000000000000000000000000101"},
+     "hide_name": 1,
+     "connections": {"Y": [334], "A": [28, 29, 55, 60, 87]},
+     "attributes": {}},
+    "$i2c_lut_169":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00000000000000010000000100010101"},
+     "hide_name": 1,
+     "connections": {"Y": [333], "A": [28, 29, 55, 60, 87]},
+     "attributes": {}},
+    "$i2c_lut_168":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00000000000000000000000100000010"},
+     "hide_name": 1,
+     "connections": {"Y": [332], "A": [28, 29, 55, 60, 87]},
+     "attributes": {}},
+    "$i2c_lut_167":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00000000000000000000000000000001"},
+     "hide_name": 1,
+     "connections": {"Y": [331], "A": [28, 29, 55, 60, 87]},
+     "attributes": {}},
+    "$i2c_lut_166":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0101000011011000010100001101100000010100100111000101000011011000"},
+     "hide_name": 1,
+     "connections": {"Y": [151], "A": [203, 300, 4, 67, 330, 22]},
+     "attributes": {}},
+    "$i2c_lut_165":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00010100100111000101000011011000"},
+     "hide_name": 1,
+     "connections": {"Y": [169], "A": [203, 300, 22, 73, 330]},
+     "attributes": {}},
+    "$i2c_lut_164":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0101000011011000010100001101100000010100100111000101000011011000"},
+     "hide_name": 1,
+     "connections": {"Y": [164], "A": [203, 300, 17, 72, 329, 51]},
+     "attributes": {}},
+    "$i2c_lut_163":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00010100100111000101000011011000"},
+     "hide_name": 1,
+     "connections": {"Y": [198], "A": [203, 300, 51, 71, 329]},
+     "attributes": {}},
+    "$i2c_lut_162":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0001010010011100010100001101100001010000110110000101000011011000"},
+     "hide_name": 1,
+     "connections": {"Y": [173], "A": [203, 300, 26, 65, 296, 297]},
+     "attributes": {}},
+    "$i2c_lut_161":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0101000011011000010100001101100000010100100111000101000011011000"},
+     "hide_name": 1,
+     "connections": {"Y": [194], "A": [203, 300, 47, 70, 328, 50]},
+     "attributes": {}},
+    "$i2c_lut_160":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00010100100111000101000011011000"},
+     "hide_name": 1,
+     "connections": {"Y": [197], "A": [203, 300, 50, 64, 328]},
+     "attributes": {}},
+    "$i2c_lut_159":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0101000011011000010100001101100000010100100111000101000011011000"},
+     "hide_name": 1,
+     "connections": {"Y": [196], "A": [203, 300, 49, 66, 327, 45]},
+     "attributes": {}},
+    "$i2c_lut_158":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00010100100111000101000011011000"},
+     "hide_name": 1,
+     "connections": {"Y": [192], "A": [203, 300, 45, 79, 327]},
+     "attributes": {}},
+    "$i2c_lut_157":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0101000011011000010100001101100000010100100111000101000011011000"},
+     "hide_name": 1,
+     "connections": {"Y": [190], "A": [203, 300, 43, 78, 296, 48]},
+     "attributes": {}},
+    "$i2c_lut_156":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00010100100111000101000011011000"},
+     "hide_name": 1,
+     "connections": {"Y": [195], "A": [203, 300, 48, 77, 296]},
+     "attributes": {}},
+    "$i2c_lut_155":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0101000011011000010100001101100000010100100111000101000011011000"},
+     "hide_name": 1,
+     "connections": {"Y": [199], "A": [203, 300, 52, 68, 326, 40]},
+     "attributes": {}},
+    "$i2c_lut_154":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00010100100111000101000011011000"},
+     "hide_name": 1,
+     "connections": {"Y": [187], "A": [203, 300, 40, 76, 326]},
+     "attributes": {}},
+    "$i2c_lut_153":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0101000011011000010100001101100001010000110110000001010010011100"},
+     "hide_name": 1,
+     "connections": {"Y": [189], "A": [203, 300, 42, 75, 46, 44]},
+     "attributes": {}},
+    "$i2c_lut_152":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "01010000110110000001010010011100"},
+     "hide_name": 1,
+     "connections": {"Y": [191], "A": [203, 300, 44, 74, 46]},
+     "attributes": {}},
+    "$i2c_lut_151":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "0001010010011100"},
+     "hide_name": 1,
+     "connections": {"Y": [193], "A": [203, 300, 46, 69]},
+     "attributes": {}},
+    "$i2c_lut_150":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00000000000000000000000000001000"},
+     "hide_name": 1,
+     "connections": {"Y": [330], "A": [296, 297, 26, 51, 17]},
+     "attributes": {}},
+    "$i2c_lut_149":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000011", "LUT": "00001000"},
+     "hide_name": 1,
+     "connections": {"Y": [329], "A": [296, 297, 26]},
+     "attributes": {}},
+    "$i2c_lut_148":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00000000000000000000000000000010"},
+     "hide_name": 1,
+     "connections": {"Y": [328], "A": [296, 48, 43, 45, 49]},
+     "attributes": {}},
+    "$i2c_lut_147":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000011", "LUT": "00000010"},
+     "hide_name": 1,
+     "connections": {"Y": [327], "A": [296, 48, 43]},
+     "attributes": {}},
+    "$i2c_lut_146":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000011", "LUT": "00000001"},
+     "hide_name": 1,
+     "connections": {"Y": [326], "A": [46, 44, 42]},
+     "attributes": {}},
+    "$i2c_lut_145":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0101010111111101111111011111110111111101111111011111110111111101"},
+     "hide_name": 1,
+     "connections": {"Y": [150], "A": [276, 3, 323, 322, 324, 325]},
+     "attributes": {}},
+    "$i2c_lut_144":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000000000000000000000000000000000000010"},
+     "hide_name": 1,
+     "connections": {"Y": [325], "A": [56, 6, 16, 12, 13, 24]},
+     "attributes": {}},
+    "$i2c_lut_143":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000000000000000000000000000000000000001"},
+     "hide_name": 1,
+     "connections": {"Y": [324], "A": [20, 18, 21, 19, 23, 10]},
+     "attributes": {}},
+    "$i2c_lut_142":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000011111111111111100000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [323], "A": [304, 305, 306, 307, 19, 56]},
+     "attributes": {}},
+    "$i2c_lut_141":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000000100000000000000010000000100010110"},
+     "hide_name": 1,
+     "connections": {"Y": [322], "A": [7, 8, 14, 9, 15, 11]},
+     "attributes": {}},
+    "$i2c_lut_140":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0101110101011101010111010101110101011101010111011101110111111101"},
+     "hide_name": 1,
+     "connections": {"Y": [149], "A": [276, 2, 56, 313, 320, 321]},
+     "attributes": {}},
+    "$i2c_lut_139":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000100000000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [321], "A": [304, 305, 19, 21, 6, 319]},
+     "attributes": {}},
+    "$i2c_lut_138":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00000001000000010000000101010100"},
+     "hide_name": 1,
+     "connections": {"Y": [320], "A": [58, 7, 24, 11, 13]},
+     "attributes": {}},
+    "$i2c_lut_137":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000000100000000000000010000000100010110"},
+     "hide_name": 1,
+     "connections": {"Y": [319], "A": [9, 10, 23, 15, 16, 12]},
+     "attributes": {}},
+    "$i2c_lut_136":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "01000100010001000100010101000100"},
+     "hide_name": 1,
+     "connections": {"Y": [152], "A": [131, 318, 115, 2, 125]},
+     "attributes": {}},
+    "$i2c_lut_135":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000000000000000000000000111111111111111"},
+     "hide_name": 1,
+     "connections": {"Y": [318], "A": [304, 305, 306, 307, 63, 120]},
+     "attributes": {}},
+    "$i2c_lut_134":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0001000000010000000100000001000001010100000100000001000000010000"},
+     "hide_name": 1,
+     "connections": {"Y": [267], "A": [131, 56, 120, 316, 31, 61]},
+     "attributes": {}},
+    "$i2c_lut_133":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1000100010001000100010001000100010001000100010001000100010000000"},
+     "hide_name": 1,
+     "connections": {"Y": [265], "A": [276, 56, 6, 14, 9, 11]},
+     "attributes": {}},
+    "$i2c_lut_132":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010000010100000111011001010000010100000101000001010000010100000"},
+     "hide_name": 1,
+     "connections": {"Y": [166], "A": [308, 313, 19, 316, 31, 61]},
+     "attributes": {}},
+    "$i2c_lut_131":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010000010100000101000001010000011101100101000001010000010100000"},
+     "hide_name": 1,
+     "connections": {"Y": [162], "A": [308, 313, 15, 316, 31, 61]},
+     "attributes": {}},
+    "$i2c_lut_130":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010000011101100101000001010000010100000101000001010000010100000"},
+     "hide_name": 1,
+     "connections": {"Y": [154], "A": [308, 313, 7, 27, 30, 317]},
+     "attributes": {}},
+    "$i2c_lut_129":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010000010100000111011001010000010100000101000001010000010100000"},
+     "hide_name": 1,
+     "connections": {"Y": [155], "A": [308, 313, 8, 27, 30, 317]},
+     "attributes": {}},
+    "$i2c_lut_128":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101010101010101010101010101000000000110000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [156], "A": [308, 312, 314, 23, 10, 9]},
+     "attributes": {}},
+    "$i2c_lut_127":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101010101010000000000000000010101010101010101100000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [157], "A": [308, 312, 314, 23, 10, 9]},
+     "attributes": {}},
+    "$i2c_lut_126":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101010101010000011000000000010101010101010100000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [170], "A": [308, 312, 19, 21, 23, 315]},
+     "attributes": {}},
+    "$i2c_lut_125":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101000000000101010101100000010101010000000001010101000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [168], "A": [308, 312, 19, 21, 23, 315]},
+     "attributes": {}},
+    "$i2c_lut_124":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101010101010101010101010101000000000000011000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [153], "A": [308, 311, 15, 16, 12, 6]},
+     "attributes": {}},
+    "$i2c_lut_123":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101010101010000000000000000010101010101010100000110000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [159], "A": [308, 311, 15, 16, 12, 6]},
+     "attributes": {}},
+    "$i2c_lut_122":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101000000000101010100000000010101010000000001010101011000000"},
+     "hide_name": 1,
+     "connections": {"Y": [163], "A": [308, 311, 15, 16, 12, 6]},
+     "attributes": {}},
+    "$i2c_lut_121":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101010101010101010101010101000000000000011000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [158], "A": [308, 310, 7, 24, 13, 11]},
+     "attributes": {}},
+    "$i2c_lut_120":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101010101010000000000000000010101010101010100000110000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [160], "A": [308, 310, 7, 24, 13, 11]},
+     "attributes": {}},
+    "$i2c_lut_119":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101000000000101010100000000010101010000000001010101011000000"},
+     "hide_name": 1,
+     "connections": {"Y": [171], "A": [308, 310, 7, 24, 13, 11]},
+     "attributes": {}},
+    "$i2c_lut_118":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101010101010101010101010101000000000000011000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [161], "A": [308, 309, 8, 18, 20, 14]},
+     "attributes": {}},
+    "$i2c_lut_117":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101010101010000000000000000010101010101010100000110000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [167], "A": [308, 309, 8, 18, 20, 14]},
+     "attributes": {}},
+    "$i2c_lut_116":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101000000000101010100000000010101010000000001010101011000000"},
+     "hide_name": 1,
+     "connections": {"Y": [165], "A": [308, 309, 8, 18, 20, 14]},
+     "attributes": {}},
+    "$i2c_lut_115":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters": {"WIDTH": "00000000000000000000000000000010", "LUT": "0001"},
+     "hide_name": 1,
+     "connections": {"Y": [317], "A": [31, 61]},
+     "attributes": {}},
+    "$i2c_lut_114":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters": {"WIDTH": "00000000000000000000000000000010", "LUT": "0001"},
+     "hide_name": 1,
+     "connections": {"Y": [316], "A": [27, 30]},
+     "attributes": {}},
+    "$i2c_lut_113":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters": {"WIDTH": "00000000000000000000000000000010", "LUT": "0001"},
+     "hide_name": 1,
+     "connections": {"Y": [315], "A": [10, 9]},
+     "attributes": {}},
+    "$i2c_lut_112":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters": {"WIDTH": "00000000000000000000000000000010", "LUT": "0001"},
+     "hide_name": 1,
+     "connections": {"Y": [314], "A": [19, 21]},
+     "attributes": {}},
+    "$i2c_lut_111":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1000000000000000000000000000000000000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [313], "A": [276, 56, 304, 305, 306, 307]},
+     "attributes": {}},
+    "$i2c_lut_110":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "10000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [312], "A": [276, 56, 304, 305, 306]},
+     "attributes": {}},
+    "$i2c_lut_109":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "10000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [311], "A": [276, 56, 304, 305, 307]},
+     "attributes": {}},
+    "$i2c_lut_108":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "10000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [310], "A": [276, 56, 304, 306, 307]},
+     "attributes": {}},
+    "$i2c_lut_107":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "10000000000000000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [309], "A": [276, 56, 305, 306, 307]},
+     "attributes": {}},
+    "$i2c_lut_106":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000011", "LUT": "00000001"},
+     "hide_name": 1,
+     "connections": {"Y": [308], "A": [131, 5, 56]},
+     "attributes": {}},
+    "$i2c_lut_105":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00000000000000000000000000000001"},
+     "hide_name": 1,
+     "connections": {"Y": [307], "A": [19, 21, 23, 10, 9]},
+     "attributes": {}},
+    "$i2c_lut_104":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "0000000000000001"},
+     "hide_name": 1,
+     "connections": {"Y": [306], "A": [15, 16, 12, 6]},
+     "attributes": {}},
+    "$i2c_lut_103":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "0000000000000001"},
+     "hide_name": 1,
+     "connections": {"Y": [305], "A": [7, 24, 13, 11]},
+     "attributes": {}},
+    "$i2c_lut_102":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "0000000000000001"},
+     "hide_name": 1,
+     "connections": {"Y": [304], "A": [8, 18, 20, 14]},
+     "attributes": {}},
+    "$i2c_lut_101":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00000000100000000000100010000000"},
+     "hide_name": 1,
+     "connections": {"Y": [258], "A": [276, 118, 28, 29, 301]},
+     "attributes": {}},
+    "$i2c_lut_100":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00000000000000000000000000010000"},
+     "hide_name": 1,
+     "connections": {"Y": [303], "A": [97, 98, 99, 102, 112]},
+     "attributes": {}},
+    "$i2c_lut_099":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "0101010101010100"},
+     "hide_name": 1,
+     "connections": {"Y": [302], "A": [112, 97, 99, 102]},
+     "attributes": {}},
+    "$i2c_lut_098":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000011", "LUT": "00000001"},
+     "hide_name": 1,
+     "connections": {"Y": [301], "A": [41, 53, 54]},
+     "attributes": {}},
+    "$i2c_lut_097":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000001111111000000000000000000000000111111110000000011111111"},
+     "hide_name": 1,
+     "connections": {"Y": [300], "A": [296, 297, 298, 131, 84, 299]},
+     "attributes": {}},
+    "$i2c_lut_096":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111100000000111111110000000011111111100000001111111111111111"},
+     "hide_name": 1,
+     "connections": {"Y": [203], "A": [296, 297, 298, 131, 84, 299]},
+     "attributes": {}},
+    "$i2c_lut_095":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters": {"WIDTH": "00000000000000000000000000000010", "LUT": "1000"},
+     "hide_name": 1,
+     "connections": {"Y": [299], "A": [124, 129]},
+     "attributes": {}},
+    "$i2c_lut_094":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00000000000000000000000000000001"},
+     "hide_name": 1,
+     "connections": {"Y": [298], "A": [26, 51, 17, 22, 4]},
+     "attributes": {}},
+    "$i2c_lut_093":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000000000000000000000000000000000000001"},
+     "hide_name": 1,
+     "connections": {"Y": [297], "A": [48, 43, 45, 49, 50, 47]},
+     "attributes": {}},
+    "$i2c_lut_092":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00000000000000000000000000000001"},
+     "hide_name": 1,
+     "connections": {"Y": [296], "A": [46, 44, 42, 40, 52]},
+     "attributes": {}},
+    "$i2c_lut_091":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000011", "LUT": "11100100"},
+     "hide_name": 1,
+     "connections": {"Y": [257], "A": [140, 294, 295]},
+     "attributes": {}},
+    "$i2c_lut_090":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "01110110010101000011001000010000"},
+     "hide_name": 1,
+     "connections": {"Y": [295], "A": [138, 139, 122, 90, 113]},
+     "attributes": {}},
+    "$i2c_lut_089":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1100110111101111100010011010101101000101011001110000000100100011"},
+     "hide_name": 1,
+     "connections": {"Y": [294], "A": [138, 139, 69, 66, 88, 32]},
+     "attributes": {}},
+    "$i2c_lut_088":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000011", "LUT": "11100100"},
+     "hide_name": 1,
+     "connections": {"Y": [256], "A": [140, 292, 293]},
+     "attributes": {}},
+    "$i2c_lut_087":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "01110110010101000011001000010000"},
+     "hide_name": 1,
+     "connections": {"Y": [293], "A": [138, 139, 25, 100, 99]},
+     "attributes": {}},
+    "$i2c_lut_086":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1100110111101111100010011010101101000101011001110000000100100011"},
+     "hide_name": 1,
+     "connections": {"Y": [292], "A": [138, 139, 78, 73, 83, 38]},
+     "attributes": {}},
+    "$i2c_lut_085":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000011", "LUT": "11100100"},
+     "hide_name": 1,
+     "connections": {"Y": [254], "A": [140, 290, 291]},
+     "attributes": {}},
+    "$i2c_lut_084":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "01110110010101000011001000010000"},
+     "hide_name": 1,
+     "connections": {"Y": [291], "A": [138, 139, 127, 94, 102]},
+     "attributes": {}},
+    "$i2c_lut_083":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1100110111101111100010011010101101000101011001110000000100100011"},
+     "hide_name": 1,
+     "connections": {"Y": [290], "A": [138, 139, 77, 72, 82, 37]},
+     "attributes": {}},
+    "$i2c_lut_082":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0111010100100000010101010000000001111101001010000101110100001000"},
+     "hide_name": 1,
+     "connections": {"Y": [253], "A": [140, 139, 138, 288, 101, 114]},
+     "attributes": {}},
+    "$i2c_lut_081":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1100110111101111100010011010101101000101011001110000000100100011"},
+     "hide_name": 1,
+     "connections": {"Y": [288], "A": [138, 139, 75, 70, 86, 34]},
+     "attributes": {}},
+    "$i2c_lut_080":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0111110100101000010111010000100001110101001000000101010100000000"},
+     "hide_name": 1,
+     "connections": {"Y": [252], "A": [140, 139, 138, 286, 92, 96]},
+     "attributes": {}},
+    "$i2c_lut_079":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1100110111101111100010011010101101000101011001110000000100100011"},
+     "hide_name": 1,
+     "connections": {"Y": [286], "A": [138, 139, 76, 65, 80, 35]},
+     "attributes": {}},
+    "$i2c_lut_078":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0111110100101000010111010000100001110101001000000101010100000000"},
+     "hide_name": 1,
+     "connections": {"Y": [251], "A": [140, 139, 138, 284, 93, 97]},
+     "attributes": {}},
+    "$i2c_lut_077":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1100110111101111100010011010101101000101011001110000000100100011"},
+     "hide_name": 1,
+     "connections": {"Y": [284], "A": [138, 139, 68, 71, 81, 36]},
+     "attributes": {}},
+    "$i2c_lut_076":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000011", "LUT": "11100100"},
+     "hide_name": 1,
+     "connections": {"Y": [250], "A": [140, 282, 283]},
+     "attributes": {}},
+    "$i2c_lut_075":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "01110110010101000011001000010000"},
+     "hide_name": 1,
+     "connections": {"Y": [283], "A": [138, 139, 126, 95, 98]},
+     "attributes": {}},
+    "$i2c_lut_074":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1100110111101111100010011010101101000101011001110000000100100011"},
+     "hide_name": 1,
+     "connections": {"Y": [282], "A": [138, 139, 79, 67, 84, 39]},
+     "attributes": {}},
+    "$i2c_lut_073":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000011", "LUT": "11100100"},
+     "hide_name": 1,
+     "connections": {"Y": [232], "A": [140, 280, 281]},
+     "attributes": {}},
+    "$i2c_lut_072":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00110010000100000111011001010100"},
+     "hide_name": 1,
+     "connections": {"Y": [281], "A": [138, 139, 121, 91, 117]},
+     "attributes": {}},
+    "$i2c_lut_071":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1100110111101111100010011010101101000101011001110000000100100011"},
+     "hide_name": 1,
+     "connections": {"Y": [280], "A": [138, 139, 74, 64, 89, 33]},
+     "attributes": {}},
+    "$i2c_lut_070":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101011111010100010001000100000100010011100100000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [249], "A": [278, 279, 276, 112, 102, 146]},
+     "attributes": {}},
+    "$i2c_lut_069":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101011111010100010001000100000100010011100100000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [246], "A": [278, 279, 276, 112, 99, 147]},
+     "attributes": {}},
+    "$i2c_lut_068":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101011111010100010001000100000100010011100100000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [245], "A": [278, 279, 276, 112, 98, 148]},
+     "attributes": {}},
+    "$i2c_lut_067":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1010101011111010100010001000100000100010011100100000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [244], "A": [278, 279, 276, 112, 97, 145]},
+     "attributes": {}},
+    "$i2c_lut_066":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "1000000010100010"},
+     "hide_name": 1,
+     "connections": {"Y": [264], "A": [278, 279, 142, 117]},
+     "attributes": {}},
+    "$i2c_lut_065":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "1000000010100010"},
+     "hide_name": 1,
+     "connections": {"Y": [261], "A": [278, 279, 143, 114]},
+     "attributes": {}},
+    "$i2c_lut_064":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "1010001010000000"},
+     "hide_name": 1,
+     "connections": {"Y": [260], "A": [278, 279, 141, 113]},
+     "attributes": {}},
+    "$i2c_lut_063":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "01010101000101010100000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [243], "A": [131, 278, 279, 144, 96]},
+     "attributes": {}},
+    "$i2c_lut_062":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "0000001000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [279], "A": [140, 139, 138, 84]},
+     "attributes": {}},
+    "$i2c_lut_061":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "0100000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [278], "A": [131, 133, 134, 135]},
+     "attributes": {}},
+    "$i2c_lut_060":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000011111111000000001000000000000000011111110000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [248], "A": [277, 139, 138, 131, 101, 143]},
+     "attributes": {}},
+    "$i2c_lut_059":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000011111111000000001000000000000000011111110000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [247], "A": [277, 139, 138, 131, 100, 147]},
+     "attributes": {}},
+    "$i2c_lut_058":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000011111111000000001000000000000000011111110000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [242], "A": [277, 139, 138, 131, 95, 148]},
+     "attributes": {}},
+    "$i2c_lut_057":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000011111111000000001000000000000000011111110000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [241], "A": [277, 139, 138, 131, 94, 146]},
+     "attributes": {}},
+    "$i2c_lut_056":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000011111111000000001000000000000000011111110000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [240], "A": [277, 139, 138, 131, 93, 145]},
+     "attributes": {}},
+    "$i2c_lut_055":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000011111111000000001000000000000000011111110000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [239], "A": [277, 139, 138, 131, 92, 144]},
+     "attributes": {}},
+    "$i2c_lut_054":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000011111111000000001000000000000000011111110000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [238], "A": [277, 139, 138, 131, 91, 142]},
+     "attributes": {}},
+    "$i2c_lut_053":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000011111111000000001000000000000000011111110000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [237], "A": [277, 139, 138, 131, 90, 141]},
+     "attributes": {}},
+    "$i2c_lut_052":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000011111111000000000000100000000000111101110000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [236], "A": [277, 139, 138, 131, 89, 142]},
+     "attributes": {}},
+    "$i2c_lut_051":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000011111111000000000000100000000000111101110000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [235], "A": [277, 139, 138, 131, 88, 141]},
+     "attributes": {}},
+    "$i2c_lut_050":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000011111111000000000000100000000000111101110000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [233], "A": [277, 139, 138, 131, 86, 143]},
+     "attributes": {}},
+    "$i2c_lut_049":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000011111111000000000000100000000000111101110000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [231], "A": [277, 139, 138, 131, 84, 148]},
+     "attributes": {}},
+    "$i2c_lut_048":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000011111111000000000000100000000000111101110000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [230], "A": [277, 139, 138, 131, 83, 147]},
+     "attributes": {}},
+    "$i2c_lut_047":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000011111111000000000000100000000000111101110000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [229], "A": [277, 139, 138, 131, 82, 146]},
+     "attributes": {}},
+    "$i2c_lut_046":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000011111111000000000000100000000000111101110000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [228], "A": [277, 139, 138, 131, 81, 145]},
+     "attributes": {}},
+    "$i2c_lut_045":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000011111111000000000000100000000000111101110000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [227], "A": [277, 139, 138, 131, 80, 144]},
+     "attributes": {}},
+    "$i2c_lut_044":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111100000010111111111111111111111111000000001111111111111101"},
+     "hide_name": 1,
+     "connections": {"Y": [226], "A": [277, 139, 138, 131, 79, 148]},
+     "attributes": {}},
+    "$i2c_lut_043":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111100000010111111111111111111111111000000001111111111111101"},
+     "hide_name": 1,
+     "connections": {"Y": [225], "A": [277, 139, 138, 131, 78, 147]},
+     "attributes": {}},
+    "$i2c_lut_042":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111100000010111111111111111111111111000000001111111111111101"},
+     "hide_name": 1,
+     "connections": {"Y": [224], "A": [277, 139, 138, 131, 77, 146]},
+     "attributes": {}},
+    "$i2c_lut_041":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111100000010111111111111111111111111000000001111111111111101"},
+     "hide_name": 1,
+     "connections": {"Y": [223], "A": [277, 139, 138, 131, 76, 144]},
+     "attributes": {}},
+    "$i2c_lut_040":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111100000010111111111111111111111111000000001111111111111101"},
+     "hide_name": 1,
+     "connections": {"Y": [222], "A": [277, 139, 138, 131, 75, 143]},
+     "attributes": {}},
+    "$i2c_lut_039":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111100000010111111111111111111111111000000001111111111111101"},
+     "hide_name": 1,
+     "connections": {"Y": [221], "A": [277, 139, 138, 131, 74, 142]},
+     "attributes": {}},
+    "$i2c_lut_038":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111100100000111111111111111111111111000000001111111111011111"},
+     "hide_name": 1,
+     "connections": {"Y": [220], "A": [277, 139, 138, 131, 73, 147]},
+     "attributes": {}},
+    "$i2c_lut_037":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111100100000111111111111111111111111000000001111111111011111"},
+     "hide_name": 1,
+     "connections": {"Y": [219], "A": [277, 139, 138, 131, 72, 146]},
+     "attributes": {}},
+    "$i2c_lut_036":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111100100000111111111111111111111111000000001111111111011111"},
+     "hide_name": 1,
+     "connections": {"Y": [218], "A": [277, 139, 138, 131, 71, 145]},
+     "attributes": {}},
+    "$i2c_lut_035":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111100100000111111111111111111111111000000001111111111011111"},
+     "hide_name": 1,
+     "connections": {"Y": [217], "A": [277, 139, 138, 131, 70, 143]},
+     "attributes": {}},
+    "$i2c_lut_034":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111100000010111111111111111111111111000000001111111111111101"},
+     "hide_name": 1,
+     "connections": {"Y": [216], "A": [277, 139, 138, 131, 69, 141]},
+     "attributes": {}},
+    "$i2c_lut_033":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111100000010111111111111111111111111000000001111111111111101"},
+     "hide_name": 1,
+     "connections": {"Y": [215], "A": [277, 139, 138, 131, 68, 145]},
+     "attributes": {}},
+    "$i2c_lut_032":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111100100000111111111111111111111111000000001111111111011111"},
+     "hide_name": 1,
+     "connections": {"Y": [214], "A": [277, 139, 138, 131, 67, 148]},
+     "attributes": {}},
+    "$i2c_lut_031":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111100100000111111111111111111111111000000001111111111011111"},
+     "hide_name": 1,
+     "connections": {"Y": [213], "A": [277, 139, 138, 131, 66, 141]},
+     "attributes": {}},
+    "$i2c_lut_030":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111100100000111111111111111111111111000000001111111111011111"},
+     "hide_name": 1,
+     "connections": {"Y": [212], "A": [277, 139, 138, 131, 65, 144]},
+     "attributes": {}},
+    "$i2c_lut_029":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "1111111100100000111111111111111111111111000000001111111111011111"},
+     "hide_name": 1,
+     "connections": {"Y": [211], "A": [277, 139, 138, 131, 64, 142]},
+     "attributes": {}},
+    "$i2c_lut_028":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "0000000010000000"},
+     "hide_name": 1,
+     "connections": {"Y": [277], "A": [133, 134, 135, 140]},
+     "attributes": {}},
+    "$i2c_lut_027":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000011", "LUT": "01000000"},
+     "hide_name": 1,
+     "connections": {"Y": [275], "A": [128, 134, 135]},
+     "attributes": {}},
+    "$i2c_lut_026":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "0000000010111010"},
+     "hide_name": 1,
+     "connections": {"Y": [274], "A": [5, 98, 127, 131]},
+     "attributes": {}},
+    "$i2c_lut_025":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters": {"WIDTH": "00000000000000000000000000000010", "LUT": "0010"},
+     "hide_name": 1,
+     "connections": {"Y": [273], "A": [59, 131]},
+     "attributes": {}},
+    "$i2c_lut_024":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters": {"WIDTH": "00000000000000000000000000000010", "LUT": "1110"},
+     "hide_name": 1,
+     "connections": {"Y": [272], "A": [131, 137]},
+     "attributes": {}},
+    "$i2c_lut_023":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters": {"WIDTH": "00000000000000000000000000000010", "LUT": "1110"},
+     "hide_name": 1,
+     "connections": {"Y": [271], "A": [131, 136]},
+     "attributes": {}},
+    "$i2c_lut_022":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000011", "LUT": "00001000"},
+     "hide_name": 1,
+     "connections": {"Y": [270], "A": [83, 122, 131]},
+     "attributes": {}},
+    "$i2c_lut_021":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00000000000000000000111100001110"},
+     "hide_name": 1,
+     "connections": {"Y": [269], "A": [5, 112, 113, 122, 131]},
+     "attributes": {}},
+    "$i2c_lut_020":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000011", "LUT": "00001110"},
+     "hide_name": 1,
+     "connections": {"Y": [268], "A": [97, 102, 131]},
+     "attributes": {}},
+    "$i2c_lut_019":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters": {"WIDTH": "00000000000000000000000000000010", "LUT": "1101"},
+     "hide_name": 1,
+     "connections": {"Y": [266], "A": [124, 131]},
+     "attributes": {}},
+    "$i2c_lut_018":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters": {"WIDTH": "00000000000000000000000000000010", "LUT": "1110"},
+     "hide_name": 1,
+     "connections": {"Y": [263], "A": [125, 131]},
+     "attributes": {}},
+    "$i2c_lut_017":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000000001010100000000000101010001010101"},
+     "hide_name": 1,
+     "connections": {"Y": [262], "A": [5, 13, 24, 56, 115, 131]},
+     "attributes": {}},
+    "$i2c_lut_016":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000000000000100000101000000000000000000"},
+     "hide_name": 1,
+     "connections": {"Y": [259], "A": [5, 55, 60, 99, 118, 131]},
+     "attributes": {}},
+    "$i2c_lut_015":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "0000000000010000"},
+     "hide_name": 1,
+     "connections": {"Y": [210], "A": [116, 124, 125, 131]},
+     "attributes": {}},
+    "$i2c_lut_014":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "1010101110101000"},
+     "hide_name": 1,
+     "connections": {"Y": [209], "A": [62, 119, 124, 125]},
+     "attributes": {}},
+    "$i2c_lut_013":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "0000000000000010"},
+     "hide_name": 1,
+     "connections": {"Y": [204], "A": [116, 124, 125, 131]},
+     "attributes": {}},
+    "$i2c_lut_012":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000101",
+      "LUT": "00000000000000001111100111111100"},
+     "hide_name": 1,
+     "connections": {"Y": [201], "A": [53, 54, 108, 111, 131]},
+     "attributes": {}},
+    "$i2c_lut_011":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "0000000011011110"},
+     "hide_name": 1,
+     "connections": {"Y": [200], "A": [53, 108, 111, 131]},
+     "attributes": {}},
+    "$i2c_lut_010":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000000011111111101010011111111110101010"},
+     "hide_name": 1,
+     "connections": {"Y": [188], "A": [41, 53, 54, 108, 111, 131]},
+     "attributes": {}},
+    "$i2c_lut_009":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000000011110000101010101111000011001100"},
+     "hide_name": 1,
+     "connections": {"Y": [186], "A": [38, 39, 95, 108, 111, 131]},
+     "attributes": {}},
+    "$i2c_lut_008":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000000011110000101010101111000011001100"},
+     "hide_name": 1,
+     "connections": {"Y": [185], "A": [37, 38, 100, 108, 111, 131]},
+     "attributes": {}},
+    "$i2c_lut_007":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000000011110000101010101111000011001100"},
+     "hide_name": 1,
+     "connections": {"Y": [184], "A": [36, 37, 94, 108, 111, 131]},
+     "attributes": {}},
+    "$i2c_lut_006":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000000011110000101010101111000011001100"},
+     "hide_name": 1,
+     "connections": {"Y": [183], "A": [35, 36, 93, 108, 111, 131]},
+     "attributes": {}},
+    "$i2c_lut_005":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000000011110000101010101111000011001100"},
+     "hide_name": 1,
+     "connections": {"Y": [182], "A": [34, 35, 92, 108, 111, 131]},
+     "attributes": {}},
+    "$i2c_lut_004":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000000011110000101010101111000011001100"},
+     "hide_name": 1,
+     "connections": {"Y": [181], "A": [33, 34, 101, 108, 111, 131]},
+     "attributes": {}},
+    "$i2c_lut_003":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000000011110000101010101111000011001100"},
+     "hide_name": 1,
+     "connections": {"Y": [180], "A": [32, 33, 91, 108, 111, 131]},
+     "attributes": {}},
+    "$i2c_lut_002":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000110",
+      "LUT":
+      "0000000000000000000000000000000011110000110011001111000010101010"},
+     "hide_name": 1,
+     "connections": {"Y": [179], "A": [32, 62, 90, 108, 111, 131]},
+     "attributes": {}},
+    "$i2c_lut_001":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters":
+     {"WIDTH": "00000000000000000000000000000100", "LUT": "0000000010110000"},
+     "hide_name": 1,
+     "connections": {"Y": [172], "A": [25, 57, 63, 131]},
+     "attributes": {}},
+    "$i2c_lut_000":
+    {"type": "$lut",
+     "port_directions": {"Y": "output", "A": "input"},
+     "parameters": {"WIDTH": "00000000000000000000000000000010", "LUT": "0001"},
+     "hide_name": 1,
+     "connections": {"Y": [276], "A": [131, 5]},
+     "attributes": {}}},
+   "attributes": {}}},
+ "creator": "Graphiti RTLIL"}

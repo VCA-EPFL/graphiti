@@ -1,0 +1,1258 @@
+{
+  "creator": "Yosys 0.71 (git sha1 b4c586fd3, Release, Clang /workspace/YoWASP/yosys/wasi-sdk-33.0-x86_64-linux/share/cmake/../..//bin/clang++ 22.1.0)",
+  "modules": {
+    "serv_ctrl": {
+      "attributes": {
+        "dynports": "00000000000000000000000000000001",
+        "hdlname": "serv_ctrl",
+        "src": "serv/serv_ctrl.v:8.1-115.10"
+      },
+      "parameter_default_values": {
+        "B": "00000000000000000000000000000000",
+        "RESET_PC": "00000000000000000000000000000000",
+        "RESET_STRATEGY": "MINI",
+        "W": "00000000000000000000000000000001",
+        "WITH_CSR": "00000000000000000000000000000000"
+      },
+      "ports": {
+        "clk": {
+          "direction": "input",
+          "bits": [
+            2
+          ]
+        },
+        "i_rst": {
+          "direction": "input",
+          "bits": [
+            3
+          ]
+        },
+        "i_pc_en": {
+          "direction": "input",
+          "bits": [
+            4
+          ]
+        },
+        "i_cnt12to31": {
+          "direction": "input",
+          "bits": [
+            5
+          ]
+        },
+        "i_cnt0": {
+          "direction": "input",
+          "bits": [
+            6
+          ]
+        },
+        "i_cnt1": {
+          "direction": "input",
+          "bits": [
+            7
+          ]
+        },
+        "i_cnt2": {
+          "direction": "input",
+          "bits": [
+            8
+          ]
+        },
+        "i_jump": {
+          "direction": "input",
+          "bits": [
+            9
+          ]
+        },
+        "i_jal_or_jalr": {
+          "direction": "input",
+          "bits": [
+            10
+          ]
+        },
+        "i_utype": {
+          "direction": "input",
+          "bits": [
+            11
+          ]
+        },
+        "i_pc_rel": {
+          "direction": "input",
+          "bits": [
+            12
+          ]
+        },
+        "i_trap": {
+          "direction": "input",
+          "bits": [
+            13
+          ]
+        },
+        "i_iscomp": {
+          "direction": "input",
+          "bits": [
+            14
+          ]
+        },
+        "i_imm": {
+          "direction": "input",
+          "bits": [
+            15
+          ]
+        },
+        "i_buf": {
+          "direction": "input",
+          "bits": [
+            16
+          ]
+        },
+        "i_csr_pc": {
+          "direction": "input",
+          "bits": [
+            17
+          ]
+        },
+        "o_rd": {
+          "direction": "output",
+          "bits": [
+            18
+          ]
+        },
+        "o_bad_pc": {
+          "direction": "output",
+          "bits": [
+            19
+          ]
+        },
+        "o_ibus_adr": {
+          "direction": "output",
+          "bits": [
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50,
+            51
+          ]
+        }
+      },
+      "cells": {
+        "$auto$ff.cc:337:slice$1021": {
+          "hide_name": 1,
+          "type": "$sdffce",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "EN_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000001",
+            "SRST_VALUE": "00000000000000000000000000000000",
+            "WIDTH": "00000000000000000000000000100000"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:103.4-114.7"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "EN": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [
+              2
+            ],
+            "D": [
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48,
+              49,
+              50,
+              51,
+              52
+            ],
+            "EN": [
+              53
+            ],
+            "Q": [
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48,
+              49,
+              50,
+              51
+            ],
+            "SRST": [
+              3
+            ]
+          }
+        },
+        "$procdff$992": {
+          "hide_name": 1,
+          "type": "$dff",
+          "parameters": {
+            "CLK_POLARITY": "1",
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:103.4-114.7"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output"
+          },
+          "connections": {
+            "CLK": [
+              2
+            ],
+            "D": [
+              54
+            ],
+            "Q": [
+              55
+            ]
+          }
+        },
+        "$procdff$993": {
+          "hide_name": 1,
+          "type": "$dff",
+          "parameters": {
+            "CLK_POLARITY": "1",
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:103.4-114.7"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output"
+          },
+          "connections": {
+            "CLK": [
+              2
+            ],
+            "D": [
+              56
+            ],
+            "Q": [
+              57
+            ]
+          }
+        },
+        "$serv/serv_ctrl.v:104$and$588": {
+          "hide_name": 1,
+          "type": "$and",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:104.25-104.47"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              4
+            ],
+            "B": [
+              58
+            ],
+            "Y": [
+              54
+            ]
+          }
+        },
+        "$serv/serv_ctrl.v:105$and$589": {
+          "hide_name": 1,
+          "type": "$and",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:105.30-105.57"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              4
+            ],
+            "B": [
+              59
+            ],
+            "Y": [
+              56
+            ]
+          }
+        },
+        "$serv/serv_ctrl.v:111$or$590": {
+          "hide_name": 1,
+          "type": "$or",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:111.7-111.22"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              4
+            ],
+            "B": [
+              3
+            ],
+            "Y": [
+              53
+            ]
+          }
+        },
+        "$serv/serv_ctrl.v:62$ternary$592": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:62.19-62.45"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              8
+            ],
+            "B": [
+              7
+            ],
+            "S": [
+              14
+            ],
+            "Y": [
+              60
+            ]
+          }
+        },
+        "$serv/serv_ctrl.v:70$add$575": {
+          "hide_name": 1,
+          "type": "$add",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000010"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:70.38-70.47"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              20
+            ],
+            "B": [
+              60
+            ],
+            "Y": [
+              61,
+              62
+            ]
+          }
+        },
+        "$serv/serv_ctrl.v:70$add$576": {
+          "hide_name": 1,
+          "type": "$add",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000010",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000010"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:70.38-70.64"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              61,
+              62
+            ],
+            "B": [
+              55
+            ],
+            "Y": [
+              63,
+              58
+            ]
+          }
+        },
+        "$serv/serv_ctrl.v:80$ternary$593": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:80.19-80.62"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              63
+            ],
+            "B": [
+              19
+            ],
+            "S": [
+              9
+            ],
+            "Y": [
+              52
+            ]
+          }
+        },
+        "$serv/serv_ctrl.v:83$and$577": {
+          "hide_name": 1,
+          "type": "$and",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:83.20-83.57"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              11
+            ],
+            "B": [
+              19
+            ],
+            "Y": [
+              64
+            ]
+          }
+        },
+        "$serv/serv_ctrl.v:83$and$578": {
+          "hide_name": 1,
+          "type": "$and",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:83.62-83.92"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              63
+            ],
+            "B": [
+              10
+            ],
+            "Y": [
+              65
+            ]
+          }
+        },
+        "$serv/serv_ctrl.v:83$or$579": {
+          "hide_name": 1,
+          "type": "$or",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:83.19-83.93"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              64
+            ],
+            "B": [
+              65
+            ],
+            "Y": [
+              18
+            ]
+          }
+        },
+        "$serv/serv_ctrl.v:85$and$580": {
+          "hide_name": 1,
+          "type": "$and",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:85.22-85.40"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              12
+            ],
+            "B": [
+              20
+            ],
+            "Y": [
+              66
+            ]
+          }
+        },
+        "$serv/serv_ctrl.v:86$and$581": {
+          "hide_name": 1,
+          "type": "$and",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:86.33-86.57"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              15
+            ],
+            "B": [
+              5
+            ],
+            "Y": [
+              67
+            ]
+          }
+        },
+        "$serv/serv_ctrl.v:86$ternary$582": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:86.22-86.66"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              16
+            ],
+            "B": [
+              67
+            ],
+            "S": [
+              11
+            ],
+            "Y": [
+              68
+            ]
+          }
+        },
+        "$serv/serv_ctrl.v:87$add$583": {
+          "hide_name": 1,
+          "type": "$add",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000010"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:87.48-87.65"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              66
+            ],
+            "B": [
+              68
+            ],
+            "Y": [
+              69,
+              70
+            ]
+          }
+        },
+        "$serv/serv_ctrl.v:87$add$584": {
+          "hide_name": 1,
+          "type": "$add",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000010",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000010"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:87.48-87.87"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              69,
+              70
+            ],
+            "B": [
+              57
+            ],
+            "Y": [
+              71,
+              59
+            ]
+          }
+        },
+        "$serv/serv_ctrl.v:97$and$586": {
+          "hide_name": 1,
+          "type": "$and",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:97.39-97.66"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              71
+            ],
+            "B": [
+              72
+            ],
+            "Y": [
+              19
+            ]
+          }
+        },
+        "$serv/serv_ctrl.v:97$logic_not$585": {
+          "hide_name": 1,
+          "type": "$logic_not",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_ctrl.v:97.59-97.66"
+          },
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              6
+            ],
+            "Y": [
+              72
+            ]
+          }
+        }
+      },
+      "netnames": {
+        "$0\\pc_plus_4_cy_r[0:0]": {
+          "hide_name": 1,
+          "bits": [
+            54
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:103.4-114.7"
+          }
+        },
+        "$0\\pc_plus_offset_cy_r[0:0]": {
+          "hide_name": 1,
+          "bits": [
+            56
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:103.4-114.7"
+          }
+        },
+        "$procmux$954_CMP": {
+          "hide_name": 1,
+          "bits": [
+            53
+          ],
+          "attributes": {}
+        },
+        "$serv/serv_ctrl.v:70$add$575_Y": {
+          "hide_name": 1,
+          "bits": [
+            61,
+            62
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:70.38-70.47"
+          }
+        },
+        "$serv/serv_ctrl.v:83$and$577_Y": {
+          "hide_name": 1,
+          "bits": [
+            64
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:83.20-83.57"
+          }
+        },
+        "$serv/serv_ctrl.v:83$and$578_Y": {
+          "hide_name": 1,
+          "bits": [
+            65
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:83.62-83.92"
+          }
+        },
+        "$serv/serv_ctrl.v:86$and$581_Y": {
+          "hide_name": 1,
+          "bits": [
+            67
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:86.33-86.57"
+          }
+        },
+        "$serv/serv_ctrl.v:87$add$583_Y": {
+          "hide_name": 1,
+          "bits": [
+            69,
+            70
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:87.48-87.65"
+          }
+        },
+        "$serv/serv_ctrl.v:97$logic_not$585_Y": {
+          "hide_name": 1,
+          "bits": [
+            72
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:97.59-97.66"
+          }
+        },
+        "clk": {
+          "hide_name": 0,
+          "bits": [
+            2
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:16.21-16.24"
+          }
+        },
+        "i_buf": {
+          "hide_name": 0,
+          "bits": [
+            16
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_ctrl.v:33.21-33.26"
+          }
+        },
+        "i_cnt0": {
+          "hide_name": 0,
+          "bits": [
+            6
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:21.21-21.27"
+          }
+        },
+        "i_cnt1": {
+          "hide_name": 0,
+          "bits": [
+            7
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:22.22-22.28"
+          }
+        },
+        "i_cnt12to31": {
+          "hide_name": 0,
+          "bits": [
+            5
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:20.21-20.32"
+          }
+        },
+        "i_cnt2": {
+          "hide_name": 0,
+          "bits": [
+            8
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:23.21-23.27"
+          }
+        },
+        "i_csr_pc": {
+          "hide_name": 0,
+          "bits": [
+            17
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_ctrl.v:34.21-34.29"
+          }
+        },
+        "i_imm": {
+          "hide_name": 0,
+          "bits": [
+            15
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_ctrl.v:32.21-32.26"
+          }
+        },
+        "i_iscomp": {
+          "hide_name": 0,
+          "bits": [
+            14
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:30.22-30.30"
+          }
+        },
+        "i_jal_or_jalr": {
+          "hide_name": 0,
+          "bits": [
+            10
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:26.21-26.34"
+          }
+        },
+        "i_jump": {
+          "hide_name": 0,
+          "bits": [
+            9
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:25.21-25.27"
+          }
+        },
+        "i_pc_en": {
+          "hide_name": 0,
+          "bits": [
+            4
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:19.21-19.28"
+          }
+        },
+        "i_pc_rel": {
+          "hide_name": 0,
+          "bits": [
+            12
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:28.21-28.29"
+          }
+        },
+        "i_rst": {
+          "hide_name": 0,
+          "bits": [
+            3
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:17.21-17.26"
+          }
+        },
+        "i_trap": {
+          "hide_name": 0,
+          "bits": [
+            13
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:29.21-29.27"
+          }
+        },
+        "i_utype": {
+          "hide_name": 0,
+          "bits": [
+            11
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:27.21-27.28"
+          }
+        },
+        "new_pc": {
+          "hide_name": 0,
+          "bits": [
+            52
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_ctrl.v:53.15-53.21"
+          }
+        },
+        "o_bad_pc": {
+          "hide_name": 0,
+          "bits": [
+            19
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_ctrl.v:36.22-36.30"
+          }
+        },
+        "o_ibus_adr": {
+          "hide_name": 0,
+          "bits": [
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50,
+            51
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:38.22-38.32"
+          }
+        },
+        "o_rd": {
+          "hide_name": 0,
+          "bits": [
+            18
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_ctrl.v:35.22-35.26"
+          }
+        },
+        "offset_a": {
+          "hide_name": 0,
+          "bits": [
+            66
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_ctrl.v:55.15-55.23"
+          }
+        },
+        "offset_b": {
+          "hide_name": 0,
+          "bits": [
+            68
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_ctrl.v:56.15-56.23"
+          }
+        },
+        "pc": {
+          "hide_name": 0,
+          "bits": [
+            20
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_ctrl.v:51.15-51.17"
+          }
+        },
+        "pc_plus_4": {
+          "hide_name": 0,
+          "bits": [
+            63
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_ctrl.v:40.15-40.24"
+          }
+        },
+        "pc_plus_4_cy": {
+          "hide_name": 0,
+          "bits": [
+            58
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:41.15-41.27"
+          }
+        },
+        "pc_plus_4_cy_r": {
+          "hide_name": 0,
+          "bits": [
+            55
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:42.15-42.29"
+          }
+        },
+        "pc_plus_4_cy_r_w": {
+          "hide_name": 0,
+          "bits": [
+            55
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_ctrl.v:43.15-43.31"
+          }
+        },
+        "pc_plus_offset": {
+          "hide_name": 0,
+          "bits": [
+            71
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_ctrl.v:44.15-44.29"
+          }
+        },
+        "pc_plus_offset_aligned": {
+          "hide_name": 0,
+          "bits": [
+            19
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_ctrl.v:48.15-48.37"
+          }
+        },
+        "pc_plus_offset_cy": {
+          "hide_name": 0,
+          "bits": [
+            59
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:45.15-45.32"
+          }
+        },
+        "pc_plus_offset_cy_r": {
+          "hide_name": 0,
+          "bits": [
+            57
+          ],
+          "attributes": {
+            "src": "serv/serv_ctrl.v:46.14-46.33"
+          }
+        },
+        "pc_plus_offset_cy_r_w": {
+          "hide_name": 0,
+          "bits": [
+            57
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_ctrl.v:47.15-47.36"
+          }
+        },
+        "plus_4": {
+          "hide_name": 0,
+          "bits": [
+            60
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_ctrl.v:49.15-49.21"
+          }
+        }
+      }
+    }
+  }
+}

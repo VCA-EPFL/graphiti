@@ -1,0 +1,1757 @@
+{
+  "creator": "Graphiti Verified Zero-ABC Custom Optimizer",
+  "modules": {
+    "top": {
+      "attributes": {
+        "top": "00000000000000000000000000000001"
+      },
+      "ports": {
+        "dest_x[0]": {
+          "direction": "input",
+          "bits": [
+            2
+          ]
+        },
+        "dest_x[10]": {
+          "direction": "input",
+          "bits": [
+            12
+          ]
+        },
+        "dest_x[11]": {
+          "direction": "input",
+          "bits": [
+            13
+          ]
+        },
+        "dest_x[12]": {
+          "direction": "input",
+          "bits": [
+            14
+          ]
+        },
+        "dest_x[13]": {
+          "direction": "input",
+          "bits": [
+            15
+          ]
+        },
+        "dest_x[14]": {
+          "direction": "input",
+          "bits": [
+            16
+          ]
+        },
+        "dest_x[15]": {
+          "direction": "input",
+          "bits": [
+            17
+          ]
+        },
+        "dest_x[16]": {
+          "direction": "input",
+          "bits": [
+            18
+          ]
+        },
+        "dest_x[17]": {
+          "direction": "input",
+          "bits": [
+            19
+          ]
+        },
+        "dest_x[18]": {
+          "direction": "input",
+          "bits": [
+            20
+          ]
+        },
+        "dest_x[19]": {
+          "direction": "input",
+          "bits": [
+            21
+          ]
+        },
+        "dest_x[1]": {
+          "direction": "input",
+          "bits": [
+            3
+          ]
+        },
+        "dest_x[20]": {
+          "direction": "input",
+          "bits": [
+            22
+          ]
+        },
+        "dest_x[21]": {
+          "direction": "input",
+          "bits": [
+            23
+          ]
+        },
+        "dest_x[22]": {
+          "direction": "input",
+          "bits": [
+            24
+          ]
+        },
+        "dest_x[23]": {
+          "direction": "input",
+          "bits": [
+            25
+          ]
+        },
+        "dest_x[24]": {
+          "direction": "input",
+          "bits": [
+            26
+          ]
+        },
+        "dest_x[25]": {
+          "direction": "input",
+          "bits": [
+            27
+          ]
+        },
+        "dest_x[26]": {
+          "direction": "input",
+          "bits": [
+            28
+          ]
+        },
+        "dest_x[27]": {
+          "direction": "input",
+          "bits": [
+            29
+          ]
+        },
+        "dest_x[28]": {
+          "direction": "input",
+          "bits": [
+            30
+          ]
+        },
+        "dest_x[29]": {
+          "direction": "input",
+          "bits": [
+            31
+          ]
+        },
+        "dest_x[2]": {
+          "direction": "input",
+          "bits": [
+            4
+          ]
+        },
+        "dest_x[3]": {
+          "direction": "input",
+          "bits": [
+            5
+          ]
+        },
+        "dest_x[4]": {
+          "direction": "input",
+          "bits": [
+            6
+          ]
+        },
+        "dest_x[5]": {
+          "direction": "input",
+          "bits": [
+            7
+          ]
+        },
+        "dest_x[6]": {
+          "direction": "input",
+          "bits": [
+            8
+          ]
+        },
+        "dest_x[7]": {
+          "direction": "input",
+          "bits": [
+            9
+          ]
+        },
+        "dest_x[8]": {
+          "direction": "input",
+          "bits": [
+            10
+          ]
+        },
+        "dest_x[9]": {
+          "direction": "input",
+          "bits": [
+            11
+          ]
+        },
+        "dest_y[0]": {
+          "direction": "input",
+          "bits": [
+            32
+          ]
+        },
+        "dest_y[10]": {
+          "direction": "input",
+          "bits": [
+            42
+          ]
+        },
+        "dest_y[11]": {
+          "direction": "input",
+          "bits": [
+            43
+          ]
+        },
+        "dest_y[12]": {
+          "direction": "input",
+          "bits": [
+            44
+          ]
+        },
+        "dest_y[13]": {
+          "direction": "input",
+          "bits": [
+            45
+          ]
+        },
+        "dest_y[14]": {
+          "direction": "input",
+          "bits": [
+            46
+          ]
+        },
+        "dest_y[15]": {
+          "direction": "input",
+          "bits": [
+            47
+          ]
+        },
+        "dest_y[16]": {
+          "direction": "input",
+          "bits": [
+            48
+          ]
+        },
+        "dest_y[17]": {
+          "direction": "input",
+          "bits": [
+            49
+          ]
+        },
+        "dest_y[18]": {
+          "direction": "input",
+          "bits": [
+            50
+          ]
+        },
+        "dest_y[19]": {
+          "direction": "input",
+          "bits": [
+            51
+          ]
+        },
+        "dest_y[1]": {
+          "direction": "input",
+          "bits": [
+            33
+          ]
+        },
+        "dest_y[20]": {
+          "direction": "input",
+          "bits": [
+            52
+          ]
+        },
+        "dest_y[21]": {
+          "direction": "input",
+          "bits": [
+            53
+          ]
+        },
+        "dest_y[22]": {
+          "direction": "input",
+          "bits": [
+            54
+          ]
+        },
+        "dest_y[23]": {
+          "direction": "input",
+          "bits": [
+            55
+          ]
+        },
+        "dest_y[24]": {
+          "direction": "input",
+          "bits": [
+            56
+          ]
+        },
+        "dest_y[25]": {
+          "direction": "input",
+          "bits": [
+            57
+          ]
+        },
+        "dest_y[26]": {
+          "direction": "input",
+          "bits": [
+            58
+          ]
+        },
+        "dest_y[27]": {
+          "direction": "input",
+          "bits": [
+            59
+          ]
+        },
+        "dest_y[28]": {
+          "direction": "input",
+          "bits": [
+            60
+          ]
+        },
+        "dest_y[29]": {
+          "direction": "input",
+          "bits": [
+            61
+          ]
+        },
+        "dest_y[2]": {
+          "direction": "input",
+          "bits": [
+            34
+          ]
+        },
+        "dest_y[3]": {
+          "direction": "input",
+          "bits": [
+            35
+          ]
+        },
+        "dest_y[4]": {
+          "direction": "input",
+          "bits": [
+            36
+          ]
+        },
+        "dest_y[5]": {
+          "direction": "input",
+          "bits": [
+            37
+          ]
+        },
+        "dest_y[6]": {
+          "direction": "input",
+          "bits": [
+            38
+          ]
+        },
+        "dest_y[7]": {
+          "direction": "input",
+          "bits": [
+            39
+          ]
+        },
+        "dest_y[8]": {
+          "direction": "input",
+          "bits": [
+            40
+          ]
+        },
+        "dest_y[9]": {
+          "direction": "input",
+          "bits": [
+            41
+          ]
+        },
+        "outport[0]": {
+          "direction": "output",
+          "bits": [
+            106
+          ]
+        },
+        "outport[10]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[11]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[12]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[13]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[14]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[15]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[16]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[17]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[18]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[19]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[1]": {
+          "direction": "output",
+          "bits": [
+            116
+          ]
+        },
+        "outport[20]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[21]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[22]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[23]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[24]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[25]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[26]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[27]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[28]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[29]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[2]": {
+          "direction": "output",
+          "bits": [
+            117
+          ]
+        },
+        "outport[3]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[4]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[5]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[6]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[7]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[8]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "outport[9]": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        }
+      },
+      "cells": {
+        "$lut_000_x_g1": {
+          "hide_name": 1,
+          "type": "$lut",
+          "parameters": {
+            "LUT": "1111111111111111111110000000000000000000000000000000000000000000",
+            "WIDTH": "00000000000000000000000000000110"
+          },
+          "attributes": {},
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              16,
+              17,
+              18,
+              19,
+              20,
+              21
+            ],
+            "Y": [
+              100
+            ]
+          }
+        },
+        "$lut_001_x_g2": {
+          "hide_name": 1,
+          "type": "$lut",
+          "parameters": {
+            "LUT": "1111111111111000000000000000000000000000000000000000000000000000",
+            "WIDTH": "00000000000000000000000000000110"
+          },
+          "attributes": {},
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              100,
+              22,
+              23,
+              24,
+              25,
+              26
+            ],
+            "Y": [
+              101
+            ]
+          }
+        },
+        "$lut_002_x_ge18": {
+          "hide_name": 1,
+          "type": "$lut",
+          "parameters": {
+            "LUT": "1111100000000000000000000000000000000000000000000000000000000000",
+            "WIDTH": "00000000000000000000000000000110"
+          },
+          "attributes": {},
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              101,
+              27,
+              28,
+              29,
+              30,
+              31
+            ],
+            "Y": [
+              102
+            ]
+          }
+        },
+        "$lut_003_x_z6": {
+          "hide_name": 1,
+          "type": "$lut",
+          "parameters": {
+            "LUT": "0000000000000000000000000000000000000000000000000000000000000001",
+            "WIDTH": "00000000000000000000000000000110"
+          },
+          "attributes": {},
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              15,
+              18,
+              20,
+              23,
+              24,
+              28
+            ],
+            "Y": [
+              103
+            ]
+          }
+        },
+        "$lut_004_x_lo1": {
+          "hide_name": 1,
+          "type": "$lut",
+          "parameters": {
+            "LUT": "0100000000000000000000000000000000000000000000000000000000000010",
+            "WIDTH": "00000000000000000000000000000110"
+          },
+          "attributes": {},
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              11,
+              6,
+              7,
+              8,
+              9,
+              10
+            ],
+            "Y": [
+              104
+            ]
+          }
+        },
+        "$lut_005_x_lo2": {
+          "hide_name": 1,
+          "type": "$lut",
+          "parameters": {
+            "LUT": "0010000000000000000000000000000000000000000000000000000010001000",
+            "WIDTH": "00000000000000000000000000000110"
+          },
+          "attributes": {},
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              104,
+              11,
+              2,
+              3,
+              4,
+              5
+            ],
+            "Y": [
+              105
+            ]
+          }
+        },
+        "$lut_006_out0": {
+          "hide_name": 1,
+          "type": "$lut",
+          "parameters": {
+            "LUT": "1111111111111111111101111111111111111111111111111111111111111111",
+            "WIDTH": "00000000000000000000000000000110"
+          },
+          "attributes": {},
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              102,
+              103,
+              14,
+              13,
+              12,
+              105
+            ],
+            "Y": [
+              106
+            ]
+          }
+        },
+        "$lut_007_x_ge": {
+          "hide_name": 1,
+          "type": "$lut",
+          "parameters": {
+            "LUT": "1010101010100010101010101010001010101010101000101010001010100010",
+            "WIDTH": "00000000000000000000000000000110"
+          },
+          "attributes": {},
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              102,
+              103,
+              14,
+              13,
+              12,
+              11
+            ],
+            "Y": [
+              107
+            ]
+          }
+        },
+        "$lut_008_y_g1": {
+          "hide_name": 1,
+          "type": "$lut",
+          "parameters": {
+            "LUT": "1111111111111111111110000000000000000000000000000000000000000000",
+            "WIDTH": "00000000000000000000000000000110"
+          },
+          "attributes": {},
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              46,
+              47,
+              48,
+              49,
+              50,
+              51
+            ],
+            "Y": [
+              108
+            ]
+          }
+        },
+        "$lut_009_y_g2": {
+          "hide_name": 1,
+          "type": "$lut",
+          "parameters": {
+            "LUT": "1111111111111000000000000000000000000000000000000000000000000000",
+            "WIDTH": "00000000000000000000000000000110"
+          },
+          "attributes": {},
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              108,
+              52,
+              53,
+              54,
+              55,
+              56
+            ],
+            "Y": [
+              109
+            ]
+          }
+        },
+        "$lut_010_y_ge18": {
+          "hide_name": 1,
+          "type": "$lut",
+          "parameters": {
+            "LUT": "1111100000000000000000000000000000000000000000000000000000000000",
+            "WIDTH": "00000000000000000000000000000110"
+          },
+          "attributes": {},
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              109,
+              57,
+              58,
+              59,
+              60,
+              61
+            ],
+            "Y": [
+              110
+            ]
+          }
+        },
+        "$lut_011_y_z6": {
+          "hide_name": 1,
+          "type": "$lut",
+          "parameters": {
+            "LUT": "0000000000000000000000000000000000000000000000000000000000000001",
+            "WIDTH": "00000000000000000000000000000110"
+          },
+          "attributes": {},
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              45,
+              48,
+              50,
+              53,
+              54,
+              58
+            ],
+            "Y": [
+              111
+            ]
+          }
+        },
+        "$lut_012_y_lo1": {
+          "hide_name": 1,
+          "type": "$lut",
+          "parameters": {
+            "LUT": "0100000000000000000000000000000000000000000000000000000000000010",
+            "WIDTH": "00000000000000000000000000000110"
+          },
+          "attributes": {},
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              41,
+              36,
+              37,
+              38,
+              39,
+              40
+            ],
+            "Y": [
+              112
+            ]
+          }
+        },
+        "$lut_013_y_lo2": {
+          "hide_name": 1,
+          "type": "$lut",
+          "parameters": {
+            "LUT": "00100000000000000000000000001000",
+            "WIDTH": "00000000000000000000000000000101"
+          },
+          "attributes": {},
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              112,
+              41,
+              33,
+              34,
+              35
+            ],
+            "Y": [
+              113
+            ]
+          }
+        },
+        "$lut_014_y_mid": {
+          "hide_name": 1,
+          "type": "$lut",
+          "parameters": {
+            "LUT": "0000000000000000000010000000000000000000000000000000000000000000",
+            "WIDTH": "00000000000000000000000000000110"
+          },
+          "attributes": {},
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              110,
+              111,
+              44,
+              43,
+              42,
+              113
+            ],
+            "Y": [
+              114
+            ]
+          }
+        },
+        "$lut_015_y_ge": {
+          "hide_name": 1,
+          "type": "$lut",
+          "parameters": {
+            "LUT": "1010101010100010101010101010001010101010101000101010001010100010",
+            "WIDTH": "00000000000000000000000000000110"
+          },
+          "attributes": {},
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              110,
+              111,
+              44,
+              43,
+              42,
+              41
+            ],
+            "Y": [
+              115
+            ]
+          }
+        },
+        "$lut_016_out1": {
+          "hide_name": 1,
+          "type": "$lut",
+          "parameters": {
+            "LUT": "0010001000100010011100100111011100100111001000100111011101110111",
+            "WIDTH": "00000000000000000000000000000110"
+          },
+          "attributes": {},
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              106,
+              107,
+              2,
+              114,
+              115,
+              32
+            ],
+            "Y": [
+              116
+            ]
+          }
+        },
+        "$lut_017_out2": {
+          "hide_name": 1,
+          "type": "$lut",
+          "parameters": {
+            "LUT": "01000101000000000000010100000000",
+            "WIDTH": "00000000000000000000000000000101"
+          },
+          "attributes": {},
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              106,
+              2,
+              114,
+              115,
+              32
+            ],
+            "Y": [
+              117
+            ]
+          }
+        }
+      },
+      "netnames": {
+        "dest_x[0]": {
+          "hide_name": 0,
+          "bits": [
+            2
+          ],
+          "attributes": {}
+        },
+        "dest_x[10]": {
+          "hide_name": 0,
+          "bits": [
+            12
+          ],
+          "attributes": {}
+        },
+        "dest_x[11]": {
+          "hide_name": 0,
+          "bits": [
+            13
+          ],
+          "attributes": {}
+        },
+        "dest_x[12]": {
+          "hide_name": 0,
+          "bits": [
+            14
+          ],
+          "attributes": {}
+        },
+        "dest_x[13]": {
+          "hide_name": 0,
+          "bits": [
+            15
+          ],
+          "attributes": {}
+        },
+        "dest_x[14]": {
+          "hide_name": 0,
+          "bits": [
+            16
+          ],
+          "attributes": {}
+        },
+        "dest_x[15]": {
+          "hide_name": 0,
+          "bits": [
+            17
+          ],
+          "attributes": {}
+        },
+        "dest_x[16]": {
+          "hide_name": 0,
+          "bits": [
+            18
+          ],
+          "attributes": {}
+        },
+        "dest_x[17]": {
+          "hide_name": 0,
+          "bits": [
+            19
+          ],
+          "attributes": {}
+        },
+        "dest_x[18]": {
+          "hide_name": 0,
+          "bits": [
+            20
+          ],
+          "attributes": {}
+        },
+        "dest_x[19]": {
+          "hide_name": 0,
+          "bits": [
+            21
+          ],
+          "attributes": {}
+        },
+        "dest_x[1]": {
+          "hide_name": 0,
+          "bits": [
+            3
+          ],
+          "attributes": {}
+        },
+        "dest_x[20]": {
+          "hide_name": 0,
+          "bits": [
+            22
+          ],
+          "attributes": {}
+        },
+        "dest_x[21]": {
+          "hide_name": 0,
+          "bits": [
+            23
+          ],
+          "attributes": {}
+        },
+        "dest_x[22]": {
+          "hide_name": 0,
+          "bits": [
+            24
+          ],
+          "attributes": {}
+        },
+        "dest_x[23]": {
+          "hide_name": 0,
+          "bits": [
+            25
+          ],
+          "attributes": {}
+        },
+        "dest_x[24]": {
+          "hide_name": 0,
+          "bits": [
+            26
+          ],
+          "attributes": {}
+        },
+        "dest_x[25]": {
+          "hide_name": 0,
+          "bits": [
+            27
+          ],
+          "attributes": {}
+        },
+        "dest_x[26]": {
+          "hide_name": 0,
+          "bits": [
+            28
+          ],
+          "attributes": {}
+        },
+        "dest_x[27]": {
+          "hide_name": 0,
+          "bits": [
+            29
+          ],
+          "attributes": {}
+        },
+        "dest_x[28]": {
+          "hide_name": 0,
+          "bits": [
+            30
+          ],
+          "attributes": {}
+        },
+        "dest_x[29]": {
+          "hide_name": 0,
+          "bits": [
+            31
+          ],
+          "attributes": {}
+        },
+        "dest_x[2]": {
+          "hide_name": 0,
+          "bits": [
+            4
+          ],
+          "attributes": {}
+        },
+        "dest_x[3]": {
+          "hide_name": 0,
+          "bits": [
+            5
+          ],
+          "attributes": {}
+        },
+        "dest_x[4]": {
+          "hide_name": 0,
+          "bits": [
+            6
+          ],
+          "attributes": {}
+        },
+        "dest_x[5]": {
+          "hide_name": 0,
+          "bits": [
+            7
+          ],
+          "attributes": {}
+        },
+        "dest_x[6]": {
+          "hide_name": 0,
+          "bits": [
+            8
+          ],
+          "attributes": {}
+        },
+        "dest_x[7]": {
+          "hide_name": 0,
+          "bits": [
+            9
+          ],
+          "attributes": {}
+        },
+        "dest_x[8]": {
+          "hide_name": 0,
+          "bits": [
+            10
+          ],
+          "attributes": {}
+        },
+        "dest_x[9]": {
+          "hide_name": 0,
+          "bits": [
+            11
+          ],
+          "attributes": {}
+        },
+        "dest_y[0]": {
+          "hide_name": 0,
+          "bits": [
+            32
+          ],
+          "attributes": {}
+        },
+        "dest_y[10]": {
+          "hide_name": 0,
+          "bits": [
+            42
+          ],
+          "attributes": {}
+        },
+        "dest_y[11]": {
+          "hide_name": 0,
+          "bits": [
+            43
+          ],
+          "attributes": {}
+        },
+        "dest_y[12]": {
+          "hide_name": 0,
+          "bits": [
+            44
+          ],
+          "attributes": {}
+        },
+        "dest_y[13]": {
+          "hide_name": 0,
+          "bits": [
+            45
+          ],
+          "attributes": {}
+        },
+        "dest_y[14]": {
+          "hide_name": 0,
+          "bits": [
+            46
+          ],
+          "attributes": {}
+        },
+        "dest_y[15]": {
+          "hide_name": 0,
+          "bits": [
+            47
+          ],
+          "attributes": {}
+        },
+        "dest_y[16]": {
+          "hide_name": 0,
+          "bits": [
+            48
+          ],
+          "attributes": {}
+        },
+        "dest_y[17]": {
+          "hide_name": 0,
+          "bits": [
+            49
+          ],
+          "attributes": {}
+        },
+        "dest_y[18]": {
+          "hide_name": 0,
+          "bits": [
+            50
+          ],
+          "attributes": {}
+        },
+        "dest_y[19]": {
+          "hide_name": 0,
+          "bits": [
+            51
+          ],
+          "attributes": {}
+        },
+        "dest_y[1]": {
+          "hide_name": 0,
+          "bits": [
+            33
+          ],
+          "attributes": {}
+        },
+        "dest_y[20]": {
+          "hide_name": 0,
+          "bits": [
+            52
+          ],
+          "attributes": {}
+        },
+        "dest_y[21]": {
+          "hide_name": 0,
+          "bits": [
+            53
+          ],
+          "attributes": {}
+        },
+        "dest_y[22]": {
+          "hide_name": 0,
+          "bits": [
+            54
+          ],
+          "attributes": {}
+        },
+        "dest_y[23]": {
+          "hide_name": 0,
+          "bits": [
+            55
+          ],
+          "attributes": {}
+        },
+        "dest_y[24]": {
+          "hide_name": 0,
+          "bits": [
+            56
+          ],
+          "attributes": {}
+        },
+        "dest_y[25]": {
+          "hide_name": 0,
+          "bits": [
+            57
+          ],
+          "attributes": {}
+        },
+        "dest_y[26]": {
+          "hide_name": 0,
+          "bits": [
+            58
+          ],
+          "attributes": {}
+        },
+        "dest_y[27]": {
+          "hide_name": 0,
+          "bits": [
+            59
+          ],
+          "attributes": {}
+        },
+        "dest_y[28]": {
+          "hide_name": 0,
+          "bits": [
+            60
+          ],
+          "attributes": {}
+        },
+        "dest_y[29]": {
+          "hide_name": 0,
+          "bits": [
+            61
+          ],
+          "attributes": {}
+        },
+        "dest_y[2]": {
+          "hide_name": 0,
+          "bits": [
+            34
+          ],
+          "attributes": {}
+        },
+        "dest_y[3]": {
+          "hide_name": 0,
+          "bits": [
+            35
+          ],
+          "attributes": {}
+        },
+        "dest_y[4]": {
+          "hide_name": 0,
+          "bits": [
+            36
+          ],
+          "attributes": {}
+        },
+        "dest_y[5]": {
+          "hide_name": 0,
+          "bits": [
+            37
+          ],
+          "attributes": {}
+        },
+        "dest_y[6]": {
+          "hide_name": 0,
+          "bits": [
+            38
+          ],
+          "attributes": {}
+        },
+        "dest_y[7]": {
+          "hide_name": 0,
+          "bits": [
+            39
+          ],
+          "attributes": {}
+        },
+        "dest_y[8]": {
+          "hide_name": 0,
+          "bits": [
+            40
+          ],
+          "attributes": {}
+        },
+        "dest_y[9]": {
+          "hide_name": 0,
+          "bits": [
+            41
+          ],
+          "attributes": {}
+        },
+        "outport[0]": {
+          "hide_name": 0,
+          "bits": [
+            106
+          ],
+          "attributes": {}
+        },
+        "outport[10]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[11]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[12]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[13]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[14]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[15]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[16]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[17]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[18]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[19]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[1]": {
+          "hide_name": 0,
+          "bits": [
+            116
+          ],
+          "attributes": {}
+        },
+        "outport[20]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[21]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[22]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[23]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[24]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[25]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[26]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[27]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[28]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[29]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[2]": {
+          "hide_name": 0,
+          "bits": [
+            117
+          ],
+          "attributes": {}
+        },
+        "outport[3]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[4]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[5]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[6]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[7]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[8]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "outport[9]": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {}
+        },
+        "w_000_x_g1": {
+          "hide_name": 0,
+          "bits": [
+            100
+          ],
+          "attributes": {}
+        },
+        "w_001_x_g2": {
+          "hide_name": 0,
+          "bits": [
+            101
+          ],
+          "attributes": {}
+        },
+        "w_002_x_ge18": {
+          "hide_name": 0,
+          "bits": [
+            102
+          ],
+          "attributes": {}
+        },
+        "w_003_x_z6": {
+          "hide_name": 0,
+          "bits": [
+            103
+          ],
+          "attributes": {}
+        },
+        "w_004_x_lo1": {
+          "hide_name": 0,
+          "bits": [
+            104
+          ],
+          "attributes": {}
+        },
+        "w_005_x_lo2": {
+          "hide_name": 0,
+          "bits": [
+            105
+          ],
+          "attributes": {}
+        },
+        "w_007_x_ge": {
+          "hide_name": 0,
+          "bits": [
+            107
+          ],
+          "attributes": {}
+        },
+        "w_008_y_g1": {
+          "hide_name": 0,
+          "bits": [
+            108
+          ],
+          "attributes": {}
+        },
+        "w_009_y_g2": {
+          "hide_name": 0,
+          "bits": [
+            109
+          ],
+          "attributes": {}
+        },
+        "w_010_y_ge18": {
+          "hide_name": 0,
+          "bits": [
+            110
+          ],
+          "attributes": {}
+        },
+        "w_011_y_z6": {
+          "hide_name": 0,
+          "bits": [
+            111
+          ],
+          "attributes": {}
+        },
+        "w_012_y_lo1": {
+          "hide_name": 0,
+          "bits": [
+            112
+          ],
+          "attributes": {}
+        },
+        "w_013_y_lo2": {
+          "hide_name": 0,
+          "bits": [
+            113
+          ],
+          "attributes": {}
+        },
+        "w_014_y_mid": {
+          "hide_name": 0,
+          "bits": [
+            114
+          ],
+          "attributes": {}
+        },
+        "w_015_y_ge": {
+          "hide_name": 0,
+          "bits": [
+            115
+          ],
+          "attributes": {}
+        }
+      }
+    }
+  }
+}

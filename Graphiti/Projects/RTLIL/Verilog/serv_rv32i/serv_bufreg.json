@@ -1,0 +1,1203 @@
+{
+  "creator": "Yosys 0.71 (git sha1 b4c586fd3, Release, Clang /workspace/YoWASP/yosys/wasi-sdk-33.0-x86_64-linux/share/cmake/../..//bin/clang++ 22.1.0)",
+  "modules": {
+    "serv_bufreg": {
+      "attributes": {
+        "dynports": "00000000000000000000000000000001",
+        "hdlname": "serv_bufreg",
+        "src": "serv/serv_bufreg.v:7.1-101.10"
+      },
+      "parameter_default_values": {
+        "B": "00000000000000000000000000000000",
+        "MDU": "0",
+        "W": "00000000000000000000000000000001"
+      },
+      "ports": {
+        "i_clk": {
+          "direction": "input",
+          "bits": [
+            2
+          ]
+        },
+        "i_cnt0": {
+          "direction": "input",
+          "bits": [
+            3
+          ]
+        },
+        "i_cnt1": {
+          "direction": "input",
+          "bits": [
+            4
+          ]
+        },
+        "i_cnt_done": {
+          "direction": "input",
+          "bits": [
+            5
+          ]
+        },
+        "i_en": {
+          "direction": "input",
+          "bits": [
+            6
+          ]
+        },
+        "i_init": {
+          "direction": "input",
+          "bits": [
+            7
+          ]
+        },
+        "i_mdu_op": {
+          "direction": "input",
+          "bits": [
+            8
+          ]
+        },
+        "o_lsb": {
+          "direction": "output",
+          "bits": [
+            9,
+            10
+          ]
+        },
+        "i_rs1_en": {
+          "direction": "input",
+          "bits": [
+            11
+          ]
+        },
+        "i_imm_en": {
+          "direction": "input",
+          "bits": [
+            12
+          ]
+        },
+        "i_clr_lsb": {
+          "direction": "input",
+          "bits": [
+            13
+          ]
+        },
+        "i_shift_op": {
+          "direction": "input",
+          "bits": [
+            14
+          ]
+        },
+        "i_right_shift_op": {
+          "direction": "input",
+          "bits": [
+            15
+          ]
+        },
+        "i_shamt": {
+          "direction": "input",
+          "bits": [
+            16,
+            17,
+            18
+          ]
+        },
+        "i_sh_signed": {
+          "direction": "input",
+          "bits": [
+            19
+          ]
+        },
+        "i_rs1": {
+          "direction": "input",
+          "bits": [
+            20
+          ]
+        },
+        "i_imm": {
+          "direction": "input",
+          "bits": [
+            21
+          ]
+        },
+        "o_q": {
+          "direction": "output",
+          "bits": [
+            22
+          ]
+        },
+        "o_dbus_adr": {
+          "direction": "output",
+          "bits": [
+            "0",
+            "0",
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50,
+            51,
+            52
+          ]
+        },
+        "o_ext_rs1": {
+          "direction": "output",
+          "bits": [
+            9,
+            10,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50,
+            51,
+            52
+          ]
+        }
+      },
+      "cells": {
+        "$auto$ff.cc:337:slice$1016": {
+          "hide_name": 1,
+          "type": "$dffe",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "EN_POLARITY": "00000000000000000000000000000001",
+            "WIDTH": "00000000000000000000000000011110"
+          },
+          "attributes": {
+            "src": "serv/serv_bufreg.v:62.3-68.6"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "EN": "input",
+            "Q": "output"
+          },
+          "connections": {
+            "CLK": [
+              2
+            ],
+            "D": [
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48,
+              49,
+              50,
+              51,
+              52,
+              53
+            ],
+            "EN": [
+              6
+            ],
+            "Q": [
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48,
+              49,
+              50,
+              51,
+              52
+            ]
+          }
+        },
+        "$auto$ff.cc:337:slice$1017": {
+          "hide_name": 1,
+          "type": "$dffe",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "EN_POLARITY": "00000000000000000000000000000001",
+            "WIDTH": "00000000000000000000000000000010"
+          },
+          "attributes": {
+            "src": "serv/serv_bufreg.v:62.3-68.6"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "EN": "input",
+            "Q": "output"
+          },
+          "connections": {
+            "CLK": [
+              2
+            ],
+            "D": [
+              10,
+              54
+            ],
+            "EN": [
+              55
+            ],
+            "Q": [
+              9,
+              10
+            ]
+          }
+        },
+        "$procdff$988": {
+          "hide_name": 1,
+          "type": "$dff",
+          "parameters": {
+            "CLK_POLARITY": "1",
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_bufreg.v:54.4-58.7"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output"
+          },
+          "connections": {
+            "CLK": [
+              2
+            ],
+            "D": [
+              56
+            ],
+            "Q": [
+              57
+            ]
+          }
+        },
+        "$serv/serv_bufreg.v:44$and$648": {
+          "hide_name": 1,
+          "type": "$and",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_bufreg.v:44.24-44.42"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              3
+            ],
+            "B": [
+              13
+            ],
+            "Y": [
+              58
+            ]
+          }
+        },
+        "$serv/serv_bufreg.v:52$add$653": {
+          "hide_name": 1,
+          "type": "$add",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000010",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000010",
+            "Y_WIDTH": "00000000000000000000000000000010"
+          },
+          "attributes": {
+            "src": "serv/serv_bufreg.v:52.19-52.93"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              59,
+              "0"
+            ],
+            "B": [
+              60,
+              "0"
+            ],
+            "Y": [
+              61,
+              62
+            ]
+          }
+        },
+        "$serv/serv_bufreg.v:52$add$654": {
+          "hide_name": 1,
+          "type": "$add",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000010",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000010"
+          },
+          "attributes": {
+            "src": "serv/serv_bufreg.v:52.19-52.99"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              61,
+              62
+            ],
+            "B": [
+              57
+            ],
+            "Y": [
+              63,
+              64
+            ]
+          }
+        },
+        "$serv/serv_bufreg.v:52$and$649": {
+          "hide_name": 1,
+          "type": "$and",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_bufreg.v:52.26-52.47"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              20
+            ],
+            "B": [
+              11
+            ],
+            "Y": [
+              59
+            ]
+          }
+        },
+        "$serv/serv_bufreg.v:52$and$650": {
+          "hide_name": 1,
+          "type": "$and",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_bufreg.v:52.59-52.80"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              21
+            ],
+            "B": [
+              12
+            ],
+            "Y": [
+              65
+            ]
+          }
+        },
+        "$serv/serv_bufreg.v:52$and$652": {
+          "hide_name": 1,
+          "type": "$and",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_bufreg.v:52.59-52.91"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              65
+            ],
+            "B": [
+              66
+            ],
+            "Y": [
+              60
+            ]
+          }
+        },
+        "$serv/serv_bufreg.v:52$not$651": {
+          "hide_name": 1,
+          "type": "$not",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_bufreg.v:52.83-52.91"
+          },
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              58
+            ],
+            "Y": [
+              66
+            ]
+          }
+        },
+        "$serv/serv_bufreg.v:57$and$656": {
+          "hide_name": 1,
+          "type": "$and",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_bufreg.v:57.17-57.25"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              64
+            ],
+            "B": [
+              6
+            ],
+            "Y": [
+              56
+            ]
+          }
+        },
+        "$serv/serv_bufreg.v:64$and$658": {
+          "hide_name": 1,
+          "type": "$and",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_bufreg.v:64.39-64.61"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              52
+            ],
+            "B": [
+              19
+            ],
+            "Y": [
+              67
+            ]
+          }
+        },
+        "$serv/serv_bufreg.v:64$ternary$659": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_bufreg.v:64.23-64.63"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              67
+            ],
+            "B": [
+              63
+            ],
+            "S": [
+              7
+            ],
+            "Y": [
+              53
+            ]
+          }
+        },
+        "$serv/serv_bufreg.v:66$or$660": {
+          "hide_name": 1,
+          "type": "$or",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_bufreg.v:66.20-66.35"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              3
+            ],
+            "B": [
+              4
+            ],
+            "Y": [
+              68
+            ]
+          }
+        },
+        "$serv/serv_bufreg.v:66$ternary$661": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_bufreg.v:66.10-66.43"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              6
+            ],
+            "B": [
+              68
+            ],
+            "S": [
+              7
+            ],
+            "Y": [
+              55
+            ]
+          }
+        },
+        "$serv/serv_bufreg.v:67$ternary$662": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_bufreg.v:67.22-67.42"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              23
+            ],
+            "B": [
+              63
+            ],
+            "S": [
+              7
+            ],
+            "Y": [
+              54
+            ]
+          }
+        },
+        "$serv/serv_bufreg.v:70$and$665": {
+          "hide_name": 1,
+          "type": "$and",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_bufreg.v:70.16-70.35"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              9
+            ],
+            "B": [
+              6
+            ],
+            "Y": [
+              22
+            ]
+          }
+        }
+      },
+      "netnames": {
+        "$0\\c_r[0:0]": {
+          "hide_name": 1,
+          "bits": [
+            56
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:54.4-58.7"
+          }
+        },
+        "$procmux$948_CMP": {
+          "hide_name": 1,
+          "bits": [
+            55
+          ],
+          "attributes": {}
+        },
+        "$serv/serv_bufreg.v:52$add$653_Y": {
+          "hide_name": 1,
+          "bits": [
+            61,
+            62
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:52.19-52.93"
+          }
+        },
+        "$serv/serv_bufreg.v:52$and$649_Y": {
+          "hide_name": 1,
+          "bits": [
+            59
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:52.26-52.47"
+          }
+        },
+        "$serv/serv_bufreg.v:52$and$650_Y": {
+          "hide_name": 1,
+          "bits": [
+            65
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:52.59-52.80"
+          }
+        },
+        "$serv/serv_bufreg.v:52$and$652_Y": {
+          "hide_name": 1,
+          "bits": [
+            60
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:52.59-52.91"
+          }
+        },
+        "$serv/serv_bufreg.v:52$not$651_Y": {
+          "hide_name": 1,
+          "bits": [
+            66
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:52.83-52.91"
+          }
+        },
+        "$serv/serv_bufreg.v:64$and$658_Y": {
+          "hide_name": 1,
+          "bits": [
+            67
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:64.39-64.61"
+          }
+        },
+        "$serv/serv_bufreg.v:64$ternary$659_Y": {
+          "hide_name": 1,
+          "bits": [
+            53
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:64.23-64.63"
+          }
+        },
+        "$serv/serv_bufreg.v:66$or$660_Y": {
+          "hide_name": 1,
+          "bits": [
+            68
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:66.20-66.35"
+          }
+        },
+        "$serv/serv_bufreg.v:67$ternary$662_Y": {
+          "hide_name": 1,
+          "bits": [
+            54
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:67.22-67.42"
+          }
+        },
+        "c": {
+          "hide_name": 0,
+          "bits": [
+            64
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:38.16-38.17"
+          }
+        },
+        "c_r": {
+          "hide_name": 0,
+          "bits": [
+            57
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_bufreg.v:40.20-40.23"
+          }
+        },
+        "clr_lsb": {
+          "hide_name": 0,
+          "bits": [
+            58
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_bufreg.v:42.21-42.28"
+          }
+        },
+        "data": {
+          "hide_name": 0,
+          "bits": [
+            9,
+            10,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50,
+            51,
+            52
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:41.21-41.25"
+          }
+        },
+        "i_clk": {
+          "hide_name": 0,
+          "bits": [
+            2
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:12.22-12.27"
+          }
+        },
+        "i_clr_lsb": {
+          "hide_name": 0,
+          "bits": [
+            13
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:24.22-24.31"
+          }
+        },
+        "i_cnt0": {
+          "hide_name": 0,
+          "bits": [
+            3
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:14.22-14.28"
+          }
+        },
+        "i_cnt1": {
+          "hide_name": 0,
+          "bits": [
+            4
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:15.22-15.28"
+          }
+        },
+        "i_cnt_done": {
+          "hide_name": 0,
+          "bits": [
+            5
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:16.22-16.32"
+          }
+        },
+        "i_en": {
+          "hide_name": 0,
+          "bits": [
+            6
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:17.22-17.26"
+          }
+        },
+        "i_imm": {
+          "hide_name": 0,
+          "bits": [
+            21
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_bufreg.v:31.21-31.26"
+          }
+        },
+        "i_imm_en": {
+          "hide_name": 0,
+          "bits": [
+            12
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:23.22-23.30"
+          }
+        },
+        "i_init": {
+          "hide_name": 0,
+          "bits": [
+            7
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:18.22-18.28"
+          }
+        },
+        "i_mdu_op": {
+          "hide_name": 0,
+          "bits": [
+            8
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:19.25-19.33"
+          }
+        },
+        "i_right_shift_op": {
+          "hide_name": 0,
+          "bits": [
+            15
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:26.22-26.38"
+          }
+        },
+        "i_rs1": {
+          "hide_name": 0,
+          "bits": [
+            20
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_bufreg.v:30.21-30.26"
+          }
+        },
+        "i_rs1_en": {
+          "hide_name": 0,
+          "bits": [
+            11
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:22.22-22.30"
+          }
+        },
+        "i_sh_signed": {
+          "hide_name": 0,
+          "bits": [
+            19
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:28.22-28.33"
+          }
+        },
+        "i_shamt": {
+          "hide_name": 0,
+          "bits": [
+            16,
+            17,
+            18
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:27.23-27.30"
+          }
+        },
+        "i_shift_op": {
+          "hide_name": 0,
+          "bits": [
+            14
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:25.22-25.32"
+          }
+        },
+        "o_dbus_adr": {
+          "hide_name": 0,
+          "bits": [
+            "0",
+            "0",
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50,
+            51,
+            52
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:34.23-34.33"
+          }
+        },
+        "o_ext_rs1": {
+          "hide_name": 0,
+          "bits": [
+            9,
+            10,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50,
+            51,
+            52
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:36.23-36.32"
+          }
+        },
+        "o_lsb": {
+          "hide_name": 0,
+          "bits": [
+            9,
+            10
+          ],
+          "attributes": {
+            "src": "serv/serv_bufreg.v:20.25-20.30"
+          }
+        },
+        "o_q": {
+          "hide_name": 0,
+          "bits": [
+            22
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_bufreg.v:32.22-32.25"
+          }
+        },
+        "q": {
+          "hide_name": 0,
+          "bits": [
+            63
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_bufreg.v:39.21-39.22"
+          }
+        }
+      }
+    }
+  }
+}

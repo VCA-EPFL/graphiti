@@ -1,0 +1,960 @@
+{
+  "creator": "Yosys 0.71 (git sha1 b4c586fd3, Release, Clang /workspace/YoWASP/yosys/wasi-sdk-33.0-x86_64-linux/share/cmake/../..//bin/clang++ 22.1.0)",
+  "modules": {
+    "serv_mem_if": {
+      "attributes": {
+        "dynports": "00000000000000000000000000000001",
+        "hdlname": "serv_mem_if",
+        "src": "serv/serv_mem_if.v:8.1-59.10"
+      },
+      "parameter_default_values": {
+        "B": "00000000000000000000000000000000",
+        "W": "00000000000000000000000000000001",
+        "WITH_CSR": "0"
+      },
+      "ports": {
+        "i_clk": {
+          "direction": "input",
+          "bits": [
+            2
+          ]
+        },
+        "i_bytecnt": {
+          "direction": "input",
+          "bits": [
+            3,
+            4
+          ]
+        },
+        "i_lsb": {
+          "direction": "input",
+          "bits": [
+            5,
+            6
+          ]
+        },
+        "o_misalign": {
+          "direction": "output",
+          "bits": [
+            "0"
+          ]
+        },
+        "i_signed": {
+          "direction": "input",
+          "bits": [
+            7
+          ]
+        },
+        "i_word": {
+          "direction": "input",
+          "bits": [
+            8
+          ]
+        },
+        "i_half": {
+          "direction": "input",
+          "bits": [
+            9
+          ]
+        },
+        "i_mdu_op": {
+          "direction": "input",
+          "bits": [
+            10
+          ]
+        },
+        "i_bufreg2_q": {
+          "direction": "input",
+          "bits": [
+            11
+          ]
+        },
+        "o_rd": {
+          "direction": "output",
+          "bits": [
+            12
+          ]
+        },
+        "o_wb_sel": {
+          "direction": "output",
+          "bits": [
+            13,
+            14,
+            15,
+            16
+          ]
+        }
+      },
+      "cells": {
+        "$auto$ff.cc:337:slice$1023": {
+          "hide_name": 1,
+          "type": "$dffe",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "EN_POLARITY": "00000000000000000000000000000001",
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:47.4-50.7"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "EN": "input",
+            "Q": "output"
+          },
+          "connections": {
+            "CLK": [
+              2
+            ],
+            "D": [
+              11
+            ],
+            "EN": [
+              17
+            ],
+            "Q": [
+              18
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:35$or$514": {
+          "hide_name": 1,
+          "type": "$or",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:35.2-36.8"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              10
+            ],
+            "B": [
+              8
+            ],
+            "Y": [
+              19
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:35$or$516": {
+          "hide_name": 1,
+          "type": "$or",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:35.2-37.22"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              19
+            ],
+            "B": [
+              20
+            ],
+            "Y": [
+              21
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:35$or$519": {
+          "hide_name": 1,
+          "type": "$or",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:35.2-38.26"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              21
+            ],
+            "B": [
+              22
+            ],
+            "Y": [
+              17
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:37$eq$515": {
+          "hide_name": 1,
+          "type": "$logic_not",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000010",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:37.3-37.21"
+          },
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              3,
+              4
+            ],
+            "Y": [
+              20
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:38$and$518": {
+          "hide_name": 1,
+          "type": "$and",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:38.3-38.25"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              9
+            ],
+            "B": [
+              23
+            ],
+            "Y": [
+              22
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:38$logic_not$517": {
+          "hide_name": 1,
+          "type": "$logic_not",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:38.12-38.25"
+          },
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              4
+            ],
+            "Y": [
+              23
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:40$and$520": {
+          "hide_name": 1,
+          "type": "$and",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:40.47-40.65"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              7
+            ],
+            "B": [
+              18
+            ],
+            "Y": [
+              24
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:40$ternary$521": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:40.18-40.67"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              24
+            ],
+            "B": [
+              11
+            ],
+            "S": [
+              17
+            ],
+            "Y": [
+              12
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:42$and$524": {
+          "hide_name": 1,
+          "type": "$and",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:42.54-42.71"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              9
+            ],
+            "B": [
+              6
+            ],
+            "Y": [
+              25
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:42$eq$522": {
+          "hide_name": 1,
+          "type": "$eq",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000010",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000010",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:42.26-42.40"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              5,
+              6
+            ],
+            "B": [
+              "1",
+              "1"
+            ],
+            "Y": [
+              26
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:42$or$523": {
+          "hide_name": 1,
+          "type": "$or",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:42.25-42.50"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              26
+            ],
+            "B": [
+              8
+            ],
+            "Y": [
+              27
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:42$or$525": {
+          "hide_name": 1,
+          "type": "$or",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:42.25-42.72"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              27
+            ],
+            "B": [
+              25
+            ],
+            "Y": [
+              16
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:43$eq$526": {
+          "hide_name": 1,
+          "type": "$eq",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000010",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000010",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:43.26-43.40"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              5,
+              6
+            ],
+            "B": [
+              "0",
+              "1"
+            ],
+            "Y": [
+              28
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:43$or$527": {
+          "hide_name": 1,
+          "type": "$or",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:43.25-43.50"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              28
+            ],
+            "B": [
+              8
+            ],
+            "Y": [
+              15
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:44$and$531": {
+          "hide_name": 1,
+          "type": "$and",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:44.54-44.72"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              9
+            ],
+            "B": [
+              29
+            ],
+            "Y": [
+              30
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:44$eq$528": {
+          "hide_name": 1,
+          "type": "$eq",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000010",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000010",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:44.26-44.40"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              5,
+              6
+            ],
+            "B": [
+              "1",
+              "0"
+            ],
+            "Y": [
+              31
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:44$logic_not$530": {
+          "hide_name": 1,
+          "type": "$logic_not",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:44.63-44.72"
+          },
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              6
+            ],
+            "Y": [
+              29
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:44$or$529": {
+          "hide_name": 1,
+          "type": "$or",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:44.25-44.50"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              31
+            ],
+            "B": [
+              8
+            ],
+            "Y": [
+              32
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:44$or$532": {
+          "hide_name": 1,
+          "type": "$or",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:44.25-44.73"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              32
+            ],
+            "B": [
+              30
+            ],
+            "Y": [
+              14
+            ]
+          }
+        },
+        "$serv/serv_mem_if.v:45$eq$533": {
+          "hide_name": 1,
+          "type": "$logic_not",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000010",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "serv/serv_mem_if.v:45.26-45.40"
+          },
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [
+              5,
+              6
+            ],
+            "Y": [
+              13
+            ]
+          }
+        }
+      },
+      "netnames": {
+        "$serv/serv_mem_if.v:35$or$514_Y": {
+          "hide_name": 1,
+          "bits": [
+            19
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:35.2-36.8"
+          }
+        },
+        "$serv/serv_mem_if.v:35$or$516_Y": {
+          "hide_name": 1,
+          "bits": [
+            21
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:35.2-37.22"
+          }
+        },
+        "$serv/serv_mem_if.v:37$eq$515_Y": {
+          "hide_name": 1,
+          "bits": [
+            20
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:37.3-37.21"
+          }
+        },
+        "$serv/serv_mem_if.v:38$and$518_Y": {
+          "hide_name": 1,
+          "bits": [
+            22
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:38.3-38.25"
+          }
+        },
+        "$serv/serv_mem_if.v:38$logic_not$517_Y": {
+          "hide_name": 1,
+          "bits": [
+            23
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:38.12-38.25"
+          }
+        },
+        "$serv/serv_mem_if.v:40$and$520_Y": {
+          "hide_name": 1,
+          "bits": [
+            24
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:40.47-40.65"
+          }
+        },
+        "$serv/serv_mem_if.v:42$and$524_Y": {
+          "hide_name": 1,
+          "bits": [
+            25
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:42.54-42.71"
+          }
+        },
+        "$serv/serv_mem_if.v:42$eq$522_Y": {
+          "hide_name": 1,
+          "bits": [
+            26
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:42.26-42.40"
+          }
+        },
+        "$serv/serv_mem_if.v:42$or$523_Y": {
+          "hide_name": 1,
+          "bits": [
+            27
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:42.25-42.50"
+          }
+        },
+        "$serv/serv_mem_if.v:43$eq$526_Y": {
+          "hide_name": 1,
+          "bits": [
+            28
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:43.26-43.40"
+          }
+        },
+        "$serv/serv_mem_if.v:44$and$531_Y": {
+          "hide_name": 1,
+          "bits": [
+            30
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:44.54-44.72"
+          }
+        },
+        "$serv/serv_mem_if.v:44$eq$528_Y": {
+          "hide_name": 1,
+          "bits": [
+            31
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:44.26-44.40"
+          }
+        },
+        "$serv/serv_mem_if.v:44$logic_not$530_Y": {
+          "hide_name": 1,
+          "bits": [
+            29
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:44.63-44.72"
+          }
+        },
+        "$serv/serv_mem_if.v:44$or$529_Y": {
+          "hide_name": 1,
+          "bits": [
+            32
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:44.25-44.50"
+          }
+        },
+        "dat_valid": {
+          "hide_name": 0,
+          "bits": [
+            17
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:34.9-34.18"
+          }
+        },
+        "i_bufreg2_q": {
+          "hide_name": 0,
+          "bits": [
+            11
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_mem_if.v:27.21-27.32"
+          }
+        },
+        "i_bytecnt": {
+          "hide_name": 0,
+          "bits": [
+            3,
+            4
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:17.22-17.31"
+          }
+        },
+        "i_clk": {
+          "hide_name": 0,
+          "bits": [
+            2
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:15.21-15.26"
+          }
+        },
+        "i_half": {
+          "hide_name": 0,
+          "bits": [
+            9
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:23.21-23.27"
+          }
+        },
+        "i_lsb": {
+          "hide_name": 0,
+          "bits": [
+            5,
+            6
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:18.22-18.27"
+          }
+        },
+        "i_mdu_op": {
+          "hide_name": 0,
+          "bits": [
+            10
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:25.21-25.29"
+          }
+        },
+        "i_signed": {
+          "hide_name": 0,
+          "bits": [
+            7
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:21.21-21.29"
+          }
+        },
+        "i_word": {
+          "hide_name": 0,
+          "bits": [
+            8
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:22.21-22.27"
+          }
+        },
+        "o_misalign": {
+          "hide_name": 0,
+          "bits": [
+            "0"
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:19.22-19.32"
+          }
+        },
+        "o_rd": {
+          "hide_name": 0,
+          "bits": [
+            12
+          ],
+          "attributes": {
+            "single_bit_vector": "00000000000000000000000000000001",
+            "src": "serv/serv_mem_if.v:28.22-28.26"
+          }
+        },
+        "o_wb_sel": {
+          "hide_name": 0,
+          "bits": [
+            13,
+            14,
+            15,
+            16
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:30.22-30.30"
+          }
+        },
+        "signbit": {
+          "hide_name": 0,
+          "bits": [
+            18
+          ],
+          "attributes": {
+            "src": "serv/serv_mem_if.v:32.8-32.15"
+          }
+        }
+      }
+    }
+  }
+}

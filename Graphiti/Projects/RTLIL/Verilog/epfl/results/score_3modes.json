@@ -1,0 +1,834 @@
+{
+  "summary": {
+    "total_benchmarks": 20,
+    "size_beat_or_tie_abc": 20,
+    "size_strict_new_wr": 11,
+    "size_tie_or_beat_wr": 14,
+    "depth_beat_or_tie_abc": 20,
+    "depth_strict_new_wr": 12,
+    "depth_tie_or_beat_wr": 15,
+    "depth_tie_or_beat_wr_levels": 17
+  },
+  "benchmarks": [
+    {
+      "name": "ctrl",
+      "category": "random_control",
+      "base_lut6": {
+        "luts": 28,
+        "levels": 2
+      },
+      "balanced": {
+        "luts": 25,
+        "levels": 2
+      },
+      "size": {
+        "total_cells": 25,
+        "live_luts": 25,
+        "max_k": 6,
+        "levels": 2,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 25,
+        "live_luts": 25,
+        "max_k": 6,
+        "levels": 2,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          25,
+          2
+        ],
+        "depth": [
+          25,
+          2
+        ]
+      },
+      "lean_sd": {
+        "file": "EpflCtrlSizeDepthOpt.lean",
+        "theorem": "epfl_ctrl_{size,depth}_syncEquiv",
+        "kind": "direct \u2243_sync"
+      }
+    },
+    {
+      "name": "int2float",
+      "category": "random_control",
+      "base_lut6": {
+        "luts": 49,
+        "levels": 3
+      },
+      "balanced": {
+        "luts": 28,
+        "levels": 2
+      },
+      "size": {
+        "total_cells": 16,
+        "live_luts": 16,
+        "max_k": 6,
+        "levels": 4,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 22,
+        "live_luts": 22,
+        "max_k": 6,
+        "levels": 2,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          17,
+          4
+        ],
+        "depth": [
+          23,
+          2
+        ]
+      },
+      "lean_sd": {
+        "file": "EpflInt2floatSizeDepthOpt.lean",
+        "theorem": "epfl_int2float_{size,depth}_syncEquiv",
+        "kind": "direct \u2243_sync"
+      }
+    },
+    {
+      "name": "router",
+      "category": "random_control",
+      "base_lut6": {
+        "luts": 64,
+        "levels": 11
+      },
+      "balanced": {
+        "luts": 24,
+        "levels": 3
+      },
+      "size": {
+        "total_cells": 19,
+        "live_luts": 19,
+        "max_k": 6,
+        "levels": 7,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 24,
+        "live_luts": 24,
+        "max_k": 6,
+        "levels": 3,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          18,
+          8
+        ],
+        "depth": [
+          25,
+          3
+        ]
+      },
+      "lean_sd": {
+        "file": "EpflRouterSizeDepthOpt.lean",
+        "theorem": "epfl_router_{size,depth}_syncEquiv",
+        "kind": "direct \u2243_sync"
+      }
+    },
+    {
+      "name": "dec",
+      "category": "random_control",
+      "base_lut6": {
+        "luts": 287,
+        "levels": 2
+      },
+      "balanced": {
+        "luts": 264,
+        "levels": 2
+      },
+      "size": {
+        "total_cells": 258,
+        "live_luts": 258,
+        "max_k": 6,
+        "levels": 2,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 258,
+        "live_luts": 258,
+        "max_k": 6,
+        "levels": 2,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          264,
+          2
+        ],
+        "depth": [
+          264,
+          2
+        ]
+      },
+      "lean_sd": {
+        "file": "EpflDecSizeDepthOpt.lean",
+        "theorem": "epfl_dec_{size,depth}_syncEquiv",
+        "kind": "direct \u2243_sync"
+      }
+    },
+    {
+      "name": "cavlc",
+      "category": "random_control",
+      "base_lut6": {
+        "luts": 122,
+        "levels": 4
+      },
+      "balanced": {
+        "luts": 65,
+        "levels": 3
+      },
+      "size": {
+        "total_cells": 49,
+        "live_luts": 49,
+        "max_k": 6,
+        "levels": 5,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 54,
+        "live_luts": 54,
+        "max_k": 6,
+        "levels": 3,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          46,
+          6
+        ],
+        "depth": [
+          54,
+          3
+        ]
+      },
+      "lean_sd": {
+        "file": "EpflCavlcSizeDepthOpt.lean",
+        "theorem": "epfl_cavlc_{size,depth}_syncEquiv",
+        "kind": "direct \u2243_sync"
+      }
+    },
+    {
+      "name": "priority",
+      "category": "random_control",
+      "base_lut6": {
+        "luts": 220,
+        "levels": 31
+      },
+      "balanced": {
+        "luts": 124,
+        "levels": 5
+      },
+      "size": {
+        "total_cells": 86,
+        "live_luts": 86,
+        "max_k": 6,
+        "levels": 10,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 112,
+        "live_luts": 112,
+        "max_k": 6,
+        "levels": 4,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          86,
+          40
+        ],
+        "depth": [
+          119,
+          4
+        ]
+      },
+      "lean_sd": {
+        "file": "EpflPrioritySizeDepthOpt.lean",
+        "theorem": "epfl_priority_{size,depth}_syncEquiv",
+        "kind": "direct \u2243_sync"
+      }
+    },
+    {
+      "name": "i2c",
+      "category": "random_control",
+      "base_lut6": {
+        "luts": 350,
+        "levels": 4
+      },
+      "balanced": {
+        "luts": 267,
+        "levels": 3
+      },
+      "size": {
+        "total_cells": 184,
+        "live_luts": 184,
+        "max_k": 6,
+        "levels": 18,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 191,
+        "live_luts": 191,
+        "max_k": 6,
+        "levels": 3,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          173,
+          8
+        ],
+        "depth": [
+          192,
+          3
+        ]
+      },
+      "lean_sd": {
+        "file": "EpflI2cSizeDepthOpt.lean",
+        "theorem": "epfl_i2c_{size,depth}_syncEquiv",
+        "kind": "direct \u2243_sync"
+      }
+    },
+    {
+      "name": "arbiter",
+      "category": "random_control",
+      "base_lut6": {
+        "luts": 2722,
+        "levels": 18
+      },
+      "balanced": {
+        "luts": 490,
+        "levels": 6
+      },
+      "size": {
+        "total_cells": 256,
+        "live_luts": 256,
+        "max_k": 6,
+        "levels": 103,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 488,
+        "live_luts": 488,
+        "max_k": 6,
+        "levels": 5,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          259,
+          93
+        ],
+        "depth": [
+          369,
+          5
+        ]
+      },
+      "lean_sd": {
+        "file": "EpflArbiterSizeDepthOpt.lean",
+        "theorem": "epfl_arbiter_{size,depth}_syncEquiv",
+        "kind": "direct \u2243_sync"
+      }
+    },
+    {
+      "name": "voter",
+      "category": "random_control",
+      "base_lut6": {
+        "luts": 2826,
+        "levels": 17
+      },
+      "balanced": {
+        "luts": 1011,
+        "levels": 10
+      },
+      "size": {
+        "total_cells": 980,
+        "live_luts": 980,
+        "max_k": 6,
+        "levels": 19,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 994,
+        "live_luts": 994,
+        "max_k": 6,
+        "levels": 9,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          1145,
+          33
+        ],
+        "depth": [
+          1325,
+          11
+        ]
+      },
+      "lean_sd": {
+        "file": "EpflVoterSizeDepthOpt.lean",
+        "theorem": "epfl_voter_{size,depth}_syncEquiv",
+        "kind": "direct \u2243_sync"
+      }
+    },
+    {
+      "name": "mem_ctrl",
+      "category": "random_control",
+      "base_lut6": {
+        "luts": 11869,
+        "levels": 25
+      },
+      "balanced": {
+        "luts": 12193,
+        "levels": 22
+      },
+      "size": {
+        "total_cells": 1636,
+        "live_luts": 1636,
+        "max_k": 6,
+        "levels": 26,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 2152,
+        "live_luts": 2152,
+        "max_k": 6,
+        "levels": 6,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          1669,
+          27
+        ],
+        "depth": [
+          1716,
+          5
+        ]
+      },
+      "lean_sd": {
+        "file": "RtlilAbstractor.lean + EpflMemCtrlOpt.lean",
+        "theorem": "checkLratEquiv_syncEquiv",
+        "kind": "direct \u2243_sync (Lean-proven LratChecker + Zero-ABC)"
+      }
+    },
+    {
+      "name": "adder",
+      "category": "arithmetic",
+      "base_lut6": {
+        "luts": 255,
+        "levels": 51
+      },
+      "balanced": {
+        "luts": 591,
+        "levels": 5
+      },
+      "size": {
+        "total_cells": 129,
+        "live_luts": 129,
+        "max_k": 6,
+        "levels": 126,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 348,
+        "live_luts": 348,
+        "max_k": 6,
+        "levels": 5,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          129,
+          126
+        ],
+        "depth": [
+          339,
+          5
+        ]
+      },
+      "lean_sd": {
+        "file": "EpflAdderSizeDepthOpt.lean",
+        "theorem": "epfl_adder_{size,depth}_syncEquiv",
+        "kind": "direct \u2243_sync"
+      }
+    },
+    {
+      "name": "bar",
+      "category": "arithmetic",
+      "base_lut6": {
+        "luts": 512,
+        "levels": 4
+      },
+      "balanced": {
+        "luts": 512,
+        "levels": 4
+      },
+      "size": {
+        "total_cells": 512,
+        "live_luts": 512,
+        "max_k": 6,
+        "levels": 4,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 512,
+        "live_luts": 512,
+        "max_k": 6,
+        "levels": 4,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          512,
+          4
+        ],
+        "depth": [
+          512,
+          4
+        ]
+      },
+      "lean_sd": {
+        "file": "EpflBarSizeDepthOpt.lean",
+        "theorem": "epfl_bar_{size,depth}_syncEquiv",
+        "kind": "direct \u2243_sync"
+      }
+    },
+    {
+      "name": "max",
+      "category": "arithmetic",
+      "base_lut6": {
+        "luts": 842,
+        "levels": 56
+      },
+      "balanced": {
+        "luts": 1092,
+        "levels": 6
+      },
+      "size": {
+        "total_cells": 511,
+        "live_luts": 511,
+        "max_k": 6,
+        "levels": 68,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 967,
+        "live_luts": 967,
+        "max_k": 6,
+        "levels": 6,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          511,
+          134
+        ],
+        "depth": [
+          1006,
+          6
+        ]
+      },
+      "lean_sd": {
+        "file": "EpflMaxSizeDepthOpt.lean",
+        "theorem": "epfl_max_{size,depth}_syncEquiv",
+        "kind": "direct \u2243_sync"
+      }
+    },
+    {
+      "name": "sin",
+      "category": "arithmetic",
+      "base_lut6": {
+        "luts": 1464,
+        "levels": 42
+      },
+      "balanced": {
+        "luts": 1606,
+        "levels": 35
+      },
+      "size": {
+        "total_cells": 1258,
+        "live_luts": 1258,
+        "max_k": 6,
+        "levels": 65,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 1612,
+        "live_luts": 1612,
+        "max_k": 6,
+        "levels": 35,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          994,
+          115
+        ],
+        "depth": [
+          666529,
+          10
+        ]
+      },
+      "lean_sd": {
+        "file": "VerifiedLutOpt.lean",
+        "theorem": "checkLutOpt_syncEquiv (+PrefixChain)",
+        "kind": "direct \u2243_sync (certified)"
+      }
+    },
+    {
+      "name": "square",
+      "category": "arithmetic",
+      "base_lut6": {
+        "luts": 3978,
+        "levels": 50
+      },
+      "balanced": {
+        "luts": 4122,
+        "levels": 11
+      },
+      "size": {
+        "total_cells": 2768,
+        "live_luts": 2768,
+        "max_k": 6,
+        "levels": 225,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 3419,
+        "live_luts": 3407,
+        "max_k": 6,
+        "levels": 10,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          2894,
+          192
+        ],
+        "depth": [
+          3690,
+          10
+        ]
+      },
+      "lean_sd": {
+        "file": "VerifiedArithSizeDepthGen.lean",
+        "theorem": "epfl_square_{size,depth}_opt_spec",
+        "kind": "parametric spec + 64-vec sim"
+      }
+    },
+    {
+      "name": "sqrt",
+      "category": "arithmetic",
+      "base_lut6": {
+        "luts": 5724,
+        "levels": 1033
+      },
+      "balanced": {
+        "luts": 10382,
+        "levels": 230
+      },
+      "size": {
+        "total_cells": 2208,
+        "live_luts": 2206,
+        "max_k": 6,
+        "levels": 2080,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 44064,
+        "live_luts": 40105,
+        "max_k": 6,
+        "levels": 143,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          2958,
+          1440
+        ],
+        "depth": [
+          45934,
+          150
+        ]
+      },
+      "lean_sd": {
+        "file": "VerifiedArithSizeDepthGen.lean",
+        "theorem": "epfl_sqrt_{size,depth}_opt_spec",
+        "kind": "parametric spec + 64-vec sim"
+      }
+    },
+    {
+      "name": "multiplier",
+      "category": "arithmetic",
+      "base_lut6": {
+        "luts": 5929,
+        "levels": 53
+      },
+      "balanced": {
+        "luts": 8106,
+        "levels": 12
+      },
+      "size": {
+        "total_cells": 4266,
+        "live_luts": 4266,
+        "max_k": 6,
+        "levels": 142,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 6314,
+        "live_luts": 6304,
+        "max_k": 6,
+        "levels": 11,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          4282,
+          229
+        ],
+        "depth": [
+          6381,
+          25
+        ]
+      },
+      "lean_sd": {
+        "file": "VerifiedArithSizeDepthGen.lean",
+        "theorem": "epfl_multiplier_{size,depth}_opt_spec",
+        "kind": "parametric spec + 64-vec sim"
+      }
+    },
+    {
+      "name": "log2",
+      "category": "arithmetic",
+      "base_lut6": {
+        "luts": 8010,
+        "levels": 77
+      },
+      "balanced": {
+        "luts": 8649,
+        "levels": 63
+      },
+      "size": {
+        "total_cells": 6791,
+        "live_luts": 6791,
+        "max_k": 6,
+        "levels": 136,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 8897,
+        "live_luts": 8897,
+        "max_k": 6,
+        "levels": 64,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          5986,
+          300
+        ],
+        "depth": [
+          9391,
+          51
+        ]
+      },
+      "lean_sd": {
+        "file": "VerifiedLutOpt.lean",
+        "theorem": "checkLutOpt_syncEquiv (+PrefixChain)",
+        "kind": "direct \u2243_sync (certified)"
+      }
+    },
+    {
+      "name": "div",
+      "category": "arithmetic",
+      "base_lut6": {
+        "luts": 22030,
+        "levels": 864
+      },
+      "balanced": {
+        "luts": 10607,
+        "levels": 252
+      },
+      "size": {
+        "total_cells": 3169,
+        "live_luts": 3168,
+        "max_k": 6,
+        "levels": 2207,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 31618,
+        "live_luts": 20467,
+        "max_k": 6,
+        "levels": 157,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          3082,
+          1528
+        ],
+        "depth": [
+          30849,
+          170
+        ]
+      },
+      "lean_sd": {
+        "file": "VerifiedArithSizeDepthGen.lean",
+        "theorem": "epfl_div_{size,depth}_opt_spec",
+        "kind": "parametric spec + 64-vec sim"
+      }
+    },
+    {
+      "name": "hyp",
+      "category": "arithmetic",
+      "base_lut6": {
+        "luts": 44465,
+        "levels": null
+      },
+      "balanced": {
+        "luts": 78948,
+        "levels": 565
+      },
+      "size": {
+        "total_cells": 30461,
+        "live_luts": 30457,
+        "max_k": 6,
+        "levels": 8935,
+        "non_lut": []
+      },
+      "depth": {
+        "total_cells": 199699,
+        "live_luts": 190600,
+        "max_k": 6,
+        "levels": 316,
+        "non_lut": []
+      },
+      "wr_2026": {
+        "size": [
+          36451,
+          4899
+        ],
+        "depth": [
+          176274,
+          458
+        ]
+      },
+      "lean_sd": {
+        "file": "VerifiedArithSizeDepthGen.lean",
+        "theorem": "epfl_hyp_{size,depth}_opt_spec",
+        "kind": "parametric spec + 64-vec sim"
+      }
+    }
+  ]
+}

@@ -1,0 +1,2458 @@
+{
+  "creator": "Yosys 0.71 (git sha1 b4c586fd3, Release, Clang /workspace/YoWASP/yosys/wasi-sdk-33.0-x86_64-linux/share/cmake/../..//bin/clang++ 22.1.0)",
+  "modules": {
+    "ntt_butterfly": {
+      "attributes": {
+        "top": "00000000000000000000000000000001",
+        "src": "ntt_butterfly.v:4.1-141.10"
+      },
+      "ports": {
+        "clk": {
+          "direction": "input",
+          "bits": [ 2 ]
+        },
+        "rst_n": {
+          "direction": "input",
+          "bits": [ 3 ]
+        },
+        "mode": {
+          "direction": "input",
+          "bits": [ 4 ]
+        },
+        "is_scale": {
+          "direction": "input",
+          "bits": [ 5 ]
+        },
+        "a_i": {
+          "direction": "input",
+          "bits": [ 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 ]
+        },
+        "b_i": {
+          "direction": "input",
+          "bits": [ 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29 ]
+        },
+        "zeta_i": {
+          "direction": "input",
+          "bits": [ 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41 ]
+        },
+        "valid_i": {
+          "direction": "input",
+          "bits": [ 42 ]
+        },
+        "valid_o": {
+          "direction": "output",
+          "bits": [ 43 ]
+        },
+        "out0": {
+          "direction": "output",
+          "bits": [ 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55 ]
+        },
+        "out1": {
+          "direction": "output",
+          "bits": [ 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67 ]
+        }
+      },
+      "cells": {
+        "$auto$ff.cc:337:slice$222": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "000000000000",
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79 ],
+            "Q": [ 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$223": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "0",
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 92 ],
+            "Q": [ 93 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$224": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "0",
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:57.5-75.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 5 ],
+            "Q": [ 94 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$225": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "0",
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:57.5-75.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 42 ],
+            "Q": [ 95 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$227": {
+          "hide_name": 1,
+          "type": "$sdffe",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "EN_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "000000000000",
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:57.5-75.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "EN": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41 ],
+            "EN": [ 42 ],
+            "Q": [ 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$229": {
+          "hide_name": 1,
+          "type": "$sdffe",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "EN_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "000000000000",
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:57.5-75.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "EN": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29 ],
+            "EN": [ 42 ],
+            "Q": [ 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$231": {
+          "hide_name": 1,
+          "type": "$sdffe",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "EN_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "000000000000",
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:57.5-75.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "EN": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 ],
+            "EN": [ 42 ],
+            "Q": [ 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$232": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "0",
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 132 ],
+            "Q": [ 133 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$233": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "0",
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:129.5-139.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 93 ],
+            "Q": [ 43 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$234": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "000000000000",
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:129.5-139.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145 ],
+            "Q": [ 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$235": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000001",
+            "SRST_VALUE": "000000000000",
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:129.5-139.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157 ],
+            "Q": [ 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67 ],
+            "SRST": [ 158 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$240": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "000000000000",
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131 ],
+            "Q": [ 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$241": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "000000000000",
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170 ],
+            "Q": [ 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$242": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "000000000000",
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182 ],
+            "Q": [ 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$243": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "000000000000",
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194 ],
+            "Q": [ 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$244": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "000000000000",
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119 ],
+            "Q": [ 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$245": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "000000000000",
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218 ],
+            "Q": [ 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$246": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "000000000000",
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230 ],
+            "Q": [ 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$247": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "000000000000",
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242 ],
+            "Q": [ 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$248": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "0",
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 95 ],
+            "Q": [ 243 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$249": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "0",
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 243 ],
+            "Q": [ 244 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$250": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "0",
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 244 ],
+            "Q": [ 245 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$251": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "0",
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 245 ],
+            "Q": [ 92 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$252": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "0",
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 94 ],
+            "Q": [ 246 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$253": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "0",
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 246 ],
+            "Q": [ 247 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$254": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "0",
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 247 ],
+            "Q": [ 248 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$255": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "0",
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 248 ],
+            "Q": [ 132 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$ff.cc:337:slice$256": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "000000000000",
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:77.5-127.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206 ],
+            "Q": [ 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$auto$simple.cc:256:combine_resets$239": {
+          "hide_name": 1,
+          "type": "$reduce_or",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000010",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+          },
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 133, 261 ],
+            "Y": [ 158 ]
+          }
+        },
+        "$auto$simple.cc:95:create_not$236": {
+          "hide_name": 1,
+          "type": "$not",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+          },
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 3 ],
+            "Y": [ 261 ]
+          }
+        },
+        "$flatten\\u_mul.$ntt_mod_mul_12b.v:35$mul$1": {
+          "hide_name": 1,
+          "type": "$mul",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000001100",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000001100",
+            "Y_WIDTH": "00000000000000000000000000011000"
+          },
+          "attributes": {
+            "src": "ntt_mod_mul_12b.v:35.21-35.34"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273 ],
+            "B": [ 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285 ],
+            "Y": [ 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309 ]
+          }
+        },
+        "$flatten\\u_mul.$ntt_mod_mul_12b.v:44$sub$5": {
+          "hide_name": 1,
+          "type": "$sub",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000010000",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000010000",
+            "Y_WIDTH": "00000000000000000000000000010000"
+          },
+          "attributes": {
+            "src": "ntt_mod_mul_12b.v:44.19-44.45"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", 310, 311, 312, 313 ],
+            "B": [ "0", "0", "0", "0", "0", "0", "0", "0", "0", 310, 311, 312, 313, 314, 315, 316 ],
+            "Y": [ 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332 ]
+          }
+        },
+        "$flatten\\u_mul.$ntt_mod_mul_12b.v:45$add$7": {
+          "hide_name": 1,
+          "type": "$add",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000010000",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000010000",
+            "Y_WIDTH": "00000000000000000000000000010000"
+          },
+          "attributes": {
+            "src": "ntt_mod_mul_12b.v:45.19-45.38"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ "0", "0", "0", "0", "0", "0", "0", "0", 310, 311, 312, 313, 314, 315, 316, 333 ],
+            "B": [ 310, 311, 312, 313, 314, 315, 316, 333, 334, 335, 336, 337, 338, 339, 340, 341 ],
+            "Y": [ 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357 ]
+          }
+        },
+        "$flatten\\u_mul.$ntt_mod_mul_12b.v:46$sub$8": {
+          "hide_name": 1,
+          "type": "$sub",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000010000",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000010000",
+            "Y_WIDTH": "00000000000000000000000000010000"
+          },
+          "attributes": {
+            "src": "ntt_mod_mul_12b.v:46.21-46.32"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332 ],
+            "B": [ 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357 ],
+            "Y": [ 358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 373 ]
+          }
+        },
+        "$flatten\\u_mul.$ntt_mod_mul_12b.v:54$sub$12": {
+          "hide_name": 1,
+          "type": "$sub",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000011101",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000011101",
+            "Y_WIDTH": "00000000000000000000000000011101"
+          },
+          "attributes": {
+            "src": "ntt_mod_mul_12b.v:54.20-54.46"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, "0" ],
+            "B": [ "0", "0", "0", "0", "0", "0", "0", "0", "0", 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, "0", "0", "0", "0" ],
+            "Y": [ 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418 ]
+          }
+        },
+        "$flatten\\u_mul.$ntt_mod_mul_12b.v:55$sub$14": {
+          "hide_name": 1,
+          "type": "$sub",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000011101",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000011101",
+            "Y_WIDTH": "00000000000000000000000000011101"
+          },
+          "attributes": {
+            "src": "ntt_mod_mul_12b.v:55.20-55.39"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ "0", "0", "0", "0", "0", "0", "0", "0", 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, "0", "0", "0", "0", "0" ],
+            "B": [ 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0" ],
+            "Y": [ 419, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444, 445, 446, 447 ]
+          }
+        },
+        "$flatten\\u_mul.$ntt_mod_mul_12b.v:56$sub$15": {
+          "hide_name": 1,
+          "type": "$sub",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000011101",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000011101",
+            "Y_WIDTH": "00000000000000000000000000011101"
+          },
+          "attributes": {
+            "src": "ntt_mod_mul_12b.v:56.22-56.35"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418 ],
+            "B": [ 419, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444, 445, 446, 447 ],
+            "Y": [ 448, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460, 461, 462, 463, 464, 465, 466, 467, 468, 469, 470, 471, 472, 473, 474, 475, 476 ]
+          }
+        },
+        "$flatten\\u_mul.$ntt_mod_mul_12b.v:57$add$16": {
+          "hide_name": 1,
+          "type": "$add",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000011101",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000011101",
+            "Y_WIDTH": "00000000000000000000000000011101"
+          },
+          "attributes": {
+            "src": "ntt_mod_mul_12b.v:57.26-57.52"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 477, 478, 479, 480, 481, 482, 483, 484, 485, 486, 487, 488, 489, 490, 491, 492, 493, 494, 495, 496, 497, 498, 499, 500, "0", "0", "0", "0", "0" ],
+            "B": [ 448, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460, 461, 462, 463, 464, 465, 466, 467, 468, 469, 470, 471, 472, 473, 474, 475, 476 ],
+            "Y": [ 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529 ]
+          }
+        },
+        "$flatten\\u_mul.$ntt_mod_mul_12b.v:64$sub$18": {
+          "hide_name": 1,
+          "type": "$sub",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000001110",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000001110",
+            "Y_WIDTH": "00000000000000000000000000001110"
+          },
+          "attributes": {
+            "src": "ntt_mod_mul_12b.v:64.22-64.47"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 530, 531, 532, 533, 534, 535, 536, 537, 538, 539, 540, 541, 542, "0" ],
+            "B": [ "1", "0", "0", "0", "0", "0", "0", "0", "1", "0", "1", "1", "0", "0" ],
+            "Y": [ 543, 544, 545, 546, 547, 548, 549, 550, 551, 552, 553, 554, 555, 556 ]
+          }
+        },
+        "$flatten\\u_mul.$ntt_mod_mul_12b.v:65$ternary$19": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_mod_mul_12b.v:65.27-65.69"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 543, 544, 545, 546, 547, 548, 549, 550, 551, 552, 553, 554 ],
+            "B": [ 530, 531, 532, 533, 534, 535, 536, 537, 538, 539, 540, 541 ],
+            "S": [ 556 ],
+            "Y": [ 557, 558, 559, 560, 561, 562, 563, 564, 565, 566, 567, 568 ]
+          }
+        },
+        "$ntt_butterfly.v:33$ternary$31": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:33.28-34.68"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 569, 570, 571, 572, 573, 574, 575, 576, 577, 578, 579, 580 ],
+            "B": [ 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131 ],
+            "S": [ 94 ],
+            "Y": [ 581, 582, 583, 584, 585, 586, 587, 588, 589, 590, 591, 592 ]
+          }
+        },
+        "$ntt_butterfly.v:34$ternary$30": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:34.27-34.67"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119 ],
+            "B": [ 593, 594, 595, 596, 597, 598, 599, 600, 601, 602, 603, 604 ],
+            "S": [ 4 ],
+            "Y": [ 569, 570, 571, 572, 573, 574, 575, 576, 577, 578, 579, 580 ]
+          }
+        },
+        "$ntt_butterfly.v:54$ternary$32": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:54.54-54.83"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616 ],
+            "B": [ 617, 618, 619, 620, 621, 622, 623, 624, 625, 626, 627, 628 ],
+            "S": [ 4 ],
+            "Y": [ 629, 630, 631, 632, 633, 634, 635, 636, 637, 638, 639, 640 ]
+          }
+        },
+        "$ntt_butterfly.v:54$ternary$33": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:54.24-54.84"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 629, 630, 631, 632, 633, 634, 635, 636, 637, 638, 639, 640 ],
+            "B": [ 641, 642, 643, 644, 645, 646, 647, 648, 649, 650, 651, 652 ],
+            "S": [ 133 ],
+            "Y": [ 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145 ]
+          }
+        },
+        "$ntt_butterfly.v:55$ternary$34": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_butterfly.v:55.48-55.76"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 653, 654, 655, 656, 657, 658, 659, 660, 661, 662, 663, 664 ],
+            "B": [ 641, 642, 643, 644, 645, 646, 647, 648, 649, 650, 651, 652 ],
+            "S": [ 4 ],
+            "Y": [ 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157 ]
+          }
+        },
+        "$ntt_funcs.vh:21$ge$48": {
+          "hide_name": 1,
+          "type": "$ge",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000001100",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000001100",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "ntt_funcs.vh:21.13-21.19"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131 ],
+            "B": [ 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119 ],
+            "Y": [ 665 ]
+          }
+        },
+        "$ntt_funcs.vh:21$ge$69": {
+          "hide_name": 1,
+          "type": "$ge",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000001100",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000001100",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "ntt_funcs.vh:21.13-21.19"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260 ],
+            "B": [ 641, 642, 643, 644, 645, 646, 647, 648, 649, 650, 651, 652 ],
+            "Y": [ 666 ]
+          }
+        },
+        "$ntt_funcs.vh:22$sub$50": {
+          "hide_name": 1,
+          "type": "$sub",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000001101",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000001101",
+            "Y_WIDTH": "00000000000000000000000000001101"
+          },
+          "attributes": {
+            "src": "ntt_funcs.vh:22.20-22.41"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, "0" ],
+            "B": [ 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, "0" ],
+            "Y": [ 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 678, 679 ]
+          }
+        },
+        "$ntt_funcs.vh:22$sub$71": {
+          "hide_name": 1,
+          "type": "$sub",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000001101",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000001101",
+            "Y_WIDTH": "00000000000000000000000000001101"
+          },
+          "attributes": {
+            "src": "ntt_funcs.vh:22.20-22.41"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, "0" ],
+            "B": [ 641, 642, 643, 644, 645, 646, 647, 648, 649, 650, 651, 652, "0" ],
+            "Y": [ 680, 681, 682, 683, 684, 685, 686, 687, 688, 689, 690, 691, 692 ]
+          }
+        },
+        "$ntt_funcs.vh:24$add$51": {
+          "hide_name": 1,
+          "type": "$add",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000001101",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000001101",
+            "Y_WIDTH": "00000000000000000000000000001101"
+          },
+          "attributes": {
+            "src": "ntt_funcs.vh:24.20-24.40"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, "0" ],
+            "B": [ "1", "0", "0", "0", "0", "0", "0", "0", "1", "0", "1", "1", "0" ],
+            "Y": [ 693, 694, 695, 696, 697, 698, 699, 700, 701, 702, 703, 704, 705 ]
+          }
+        },
+        "$ntt_funcs.vh:24$add$72": {
+          "hide_name": 1,
+          "type": "$add",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000001101",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000001101",
+            "Y_WIDTH": "00000000000000000000000000001101"
+          },
+          "attributes": {
+            "src": "ntt_funcs.vh:24.20-24.40"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, "0" ],
+            "B": [ "1", "0", "0", "0", "0", "0", "0", "0", "1", "0", "1", "1", "0" ],
+            "Y": [ 706, 707, 708, 709, 710, 711, 712, 713, 714, 715, 716, 717, 718 ]
+          }
+        },
+        "$ntt_funcs.vh:24$sub$52": {
+          "hide_name": 1,
+          "type": "$sub",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000001101",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000001101",
+            "Y_WIDTH": "00000000000000000000000000001101"
+          },
+          "attributes": {
+            "src": "ntt_funcs.vh:24.20-24.52"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 693, 694, 695, 696, 697, 698, 699, 700, 701, 702, 703, 704, 705 ],
+            "B": [ 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, "0" ],
+            "Y": [ 719, 720, 721, 722, 723, 724, 725, 726, 727, 728, 729, 730, 731 ]
+          }
+        },
+        "$ntt_funcs.vh:24$sub$73": {
+          "hide_name": 1,
+          "type": "$sub",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000001101",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000001101",
+            "Y_WIDTH": "00000000000000000000000000001101"
+          },
+          "attributes": {
+            "src": "ntt_funcs.vh:24.20-24.52"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 706, 707, 708, 709, 710, 711, 712, 713, 714, 715, 716, 717, 718 ],
+            "B": [ 641, 642, 643, 644, 645, 646, 647, 648, 649, 650, 651, 652, "0" ],
+            "Y": [ 732, 733, 734, 735, 736, 737, 738, 739, 740, 741, 742, 743, 744 ]
+          }
+        },
+        "$ntt_funcs.vh:7$add$59": {
+          "hide_name": 1,
+          "type": "$add",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000001101",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000001101",
+            "Y_WIDTH": "00000000000000000000000000001101"
+          },
+          "attributes": {
+            "src": "ntt_funcs.vh:7.15-7.36"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, "0" ],
+            "B": [ 641, 642, 643, 644, 645, 646, 647, 648, 649, 650, 651, 652, "0" ],
+            "Y": [ 745, 746, 747, 748, 749, 750, 751, 752, 753, 754, 755, 756, 757 ]
+          }
+        },
+        "$ntt_funcs.vh:7$add$80": {
+          "hide_name": 1,
+          "type": "$add",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000001101",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000001101",
+            "Y_WIDTH": "00000000000000000000000000001101"
+          },
+          "attributes": {
+            "src": "ntt_funcs.vh:7.15-7.36"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, "0" ],
+            "B": [ 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, "0" ],
+            "Y": [ 758, 759, 760, 761, 762, 763, 764, 765, 766, 767, 768, 769, 770 ]
+          }
+        },
+        "$ntt_funcs.vh:8$ge$60": {
+          "hide_name": 1,
+          "type": "$ge",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000001101",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000001101",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "ntt_funcs.vh:8.13-8.28"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 745, 746, 747, 748, 749, 750, 751, 752, 753, 754, 755, 756, 757 ],
+            "B": [ "1", "0", "0", "0", "0", "0", "0", "0", "1", "0", "1", "1", "0" ],
+            "Y": [ 771 ]
+          }
+        },
+        "$ntt_funcs.vh:8$ge$81": {
+          "hide_name": 1,
+          "type": "$ge",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000001101",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000001101",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "ntt_funcs.vh:8.13-8.28"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 758, 759, 760, 761, 762, 763, 764, 765, 766, 767, 768, 769, 770 ],
+            "B": [ "1", "0", "0", "0", "0", "0", "0", "0", "1", "0", "1", "1", "0" ],
+            "Y": [ 772 ]
+          }
+        },
+        "$ntt_funcs.vh:9$sub$62": {
+          "hide_name": 1,
+          "type": "$sub",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000001101",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000001101",
+            "Y_WIDTH": "00000000000000000000000000001101"
+          },
+          "attributes": {
+            "src": "ntt_funcs.vh:9.27-9.41"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 745, 746, 747, 748, 749, 750, 751, 752, 753, 754, 755, 756, 757 ],
+            "B": [ "1", "0", "0", "0", "0", "0", "0", "0", "1", "0", "1", "1", "0" ],
+            "Y": [ 773, 774, 775, 776, 777, 778, 779, 780, 781, 782, 783, 784, 785 ]
+          }
+        },
+        "$ntt_funcs.vh:9$sub$83": {
+          "hide_name": 1,
+          "type": "$sub",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000001101",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000001101",
+            "Y_WIDTH": "00000000000000000000000000001101"
+          },
+          "attributes": {
+            "src": "ntt_funcs.vh:9.27-9.41"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 758, 759, 760, 761, 762, 763, 764, 765, 766, 767, 768, 769, 770 ],
+            "B": [ "1", "0", "0", "0", "0", "0", "0", "0", "1", "0", "1", "1", "0" ],
+            "Y": [ 786, 787, 788, 789, 790, 791, 792, 793, 794, 795, 796, 797, 798 ]
+          }
+        },
+        "$procdff$187": {
+          "hide_name": 1,
+          "type": "$dff",
+          "parameters": {
+            "CLK_POLARITY": "1",
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_mod_mul_12b.v:37.5-41.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 581, 582, 583, 584, 585, 586, 587, 588, 589, 590, 591, 592 ],
+            "Q": [ 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273 ]
+          }
+        },
+        "$procdff$188": {
+          "hide_name": 1,
+          "type": "$dff",
+          "parameters": {
+            "CLK_POLARITY": "1",
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_mod_mul_12b.v:37.5-41.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107 ],
+            "Q": [ 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285 ]
+          }
+        },
+        "$procdff$189": {
+          "hide_name": 1,
+          "type": "$dff",
+          "parameters": {
+            "CLK_POLARITY": "1",
+            "WIDTH": "00000000000000000000000000011000"
+          },
+          "attributes": {
+            "src": "ntt_mod_mul_12b.v:37.5-41.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309 ],
+            "Q": [ 310, 311, 312, 313, 314, 315, 316, 333, 334, 335, 336, 337, 338, 339, 340, 341, 799, 800, 801, 802, 803, 804, 805, 806 ]
+          }
+        },
+        "$procdff$190": {
+          "hide_name": 1,
+          "type": "$dff",
+          "parameters": {
+            "CLK_POLARITY": "1",
+            "WIDTH": "00000000000000000000000000010000"
+          },
+          "attributes": {
+            "src": "ntt_mod_mul_12b.v:48.5-51.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 373 ],
+            "Q": [ 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389 ]
+          }
+        },
+        "$procdff$191": {
+          "hide_name": 1,
+          "type": "$dff",
+          "parameters": {
+            "CLK_POLARITY": "1",
+            "WIDTH": "00000000000000000000000000011000"
+          },
+          "attributes": {
+            "src": "ntt_mod_mul_12b.v:48.5-51.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 310, 311, 312, 313, 314, 315, 316, 333, 334, 335, 336, 337, 338, 339, 340, 341, 799, 800, 801, 802, 803, 804, 805, 806 ],
+            "Q": [ 477, 478, 479, 480, 481, 482, 483, 484, 485, 486, 487, 488, 489, 490, 491, 492, 493, 494, 495, 496, 497, 498, 499, 500 ]
+          }
+        },
+        "$procdff$192": {
+          "hide_name": 1,
+          "type": "$dff",
+          "parameters": {
+            "CLK_POLARITY": "1",
+            "WIDTH": "00000000000000000000000000011101"
+          },
+          "attributes": {
+            "src": "ntt_mod_mul_12b.v:59.5-61.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529 ],
+            "Q": [ 807, 808, 809, 810, 811, 812, 813, 814, 815, 816, 817, 818, 819, 820, 821, 822, 530, 531, 532, 533, 534, 535, 536, 537, 538, 539, 540, 541, 542 ]
+          }
+        },
+        "$procdff$193": {
+          "hide_name": 1,
+          "type": "$dff",
+          "parameters": {
+            "CLK_POLARITY": "1",
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "src": "ntt_mod_mul_12b.v:67.5-69.8"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 557, 558, 559, 560, 561, 562, 563, 564, 565, 566, 567, 568 ],
+            "Q": [ 641, 642, 643, 644, 645, 646, 647, 648, 649, 650, 651, 652 ]
+          }
+        },
+        "$procmux$86": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "full_case": "00000000000000000000000000000001",
+            "src": "ntt_funcs.vh:8.13-8.28|ntt_funcs.vh:8.9-11.39"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 758, 759, 760, 761, 762, 763, 764, 765, 766, 767, 768, 769 ],
+            "B": [ 786, 787, 788, 789, 790, 791, 792, 793, 794, 795, 796, 797 ],
+            "S": [ 772 ],
+            "Y": [ 617, 618, 619, 620, 621, 622, 623, 624, 625, 626, 627, 628 ]
+          }
+        },
+        "$procmux$89": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000001101"
+          },
+          "attributes": {
+            "full_case": "00000000000000000000000000000001",
+            "src": "ntt_funcs.vh:21.13-21.19|ntt_funcs.vh:21.9-24.53"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 732, 733, 734, 735, 736, 737, 738, 739, 740, 741, 742, 743, 744 ],
+            "B": [ 680, 681, 682, 683, 684, 685, 686, 687, 688, 689, 690, 691, 692 ],
+            "S": [ 666 ],
+            "Y": [ 653, 654, 655, 656, 657, 658, 659, 660, 661, 662, 663, 664, 823 ]
+          }
+        },
+        "$procmux$92": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000001100"
+          },
+          "attributes": {
+            "full_case": "00000000000000000000000000000001",
+            "src": "ntt_funcs.vh:8.13-8.28|ntt_funcs.vh:8.9-11.39"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 745, 746, 747, 748, 749, 750, 751, 752, 753, 754, 755, 756 ],
+            "B": [ 773, 774, 775, 776, 777, 778, 779, 780, 781, 782, 783, 784 ],
+            "S": [ 771 ],
+            "Y": [ 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616 ]
+          }
+        },
+        "$procmux$95": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000001101"
+          },
+          "attributes": {
+            "full_case": "00000000000000000000000000000001",
+            "src": "ntt_funcs.vh:21.13-21.19|ntt_funcs.vh:21.9-24.53"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 719, 720, 721, 722, 723, 724, 725, 726, 727, 728, 729, 730, 731 ],
+            "B": [ 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 678, 679 ],
+            "S": [ 665 ],
+            "Y": [ 593, 594, 595, 596, 597, 598, 599, 600, 601, 602, 603, 604, 824 ]
+          }
+        }
+      },
+      "netnames": {
+        "$0\\ntt_mod_add$func$ntt_butterfly.v:51$27.sum[12:0]$58": {
+          "hide_name": 1,
+          "bits": [ 745, 746, 747, 748, 749, 750, 751, 752, 753, 754, 755, 756, 757 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:51.22-51.33"
+          }
+        },
+        "$0\\ntt_mod_add$func$ntt_butterfly.v:53$29.sum[12:0]$79": {
+          "hide_name": 1,
+          "bits": [ 758, 759, 760, 761, 762, 763, 764, 765, 766, 767, 768, 769, 770 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:53.27-53.38"
+          }
+        },
+        "$0\\ntt_mod_sub$func$ntt_butterfly.v:34$26.diff[12:0]$47": {
+          "hide_name": 1,
+          "bits": [ 593, 594, 595, 596, 597, 598, 599, 600, 601, 602, 603, 604, 824 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:34.34-34.45"
+          }
+        },
+        "$0\\ntt_mod_sub$func$ntt_butterfly.v:52$28.diff[12:0]$68": {
+          "hide_name": 1,
+          "bits": [ 653, 654, 655, 656, 657, 658, 659, 660, 661, 662, 663, 664, 823 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:52.22-52.33"
+          }
+        },
+        "$auto$rtlil.cc:3197:Not$237": {
+          "hide_name": 1,
+          "bits": [ 261 ],
+          "attributes": {
+          }
+        },
+        "$auto$simple.cc:254:combine_resets$238": {
+          "hide_name": 1,
+          "bits": [ 158 ],
+          "attributes": {
+          }
+        },
+        "$ntt_butterfly.v:34$ternary$30_Y": {
+          "hide_name": 1,
+          "bits": [ 569, 570, 571, 572, 573, 574, 575, 576, 577, 578, 579, 580 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:34.27-34.67"
+          }
+        },
+        "$ntt_butterfly.v:54$ternary$32_Y": {
+          "hide_name": 1,
+          "bits": [ 629, 630, 631, 632, 633, 634, 635, 636, 637, 638, 639, 640 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:54.54-54.83"
+          }
+        },
+        "$ntt_butterfly.v:55$ternary$34_Y": {
+          "hide_name": 1,
+          "bits": [ 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:55.48-55.76"
+          }
+        },
+        "$ntt_funcs.vh:21$ge$48_Y": {
+          "hide_name": 1,
+          "bits": [ 665 ],
+          "attributes": {
+            "src": "ntt_funcs.vh:21.13-21.19"
+          }
+        },
+        "$ntt_funcs.vh:21$ge$69_Y": {
+          "hide_name": 1,
+          "bits": [ 666 ],
+          "attributes": {
+            "src": "ntt_funcs.vh:21.13-21.19"
+          }
+        },
+        "$ntt_funcs.vh:22$sub$50_Y": {
+          "hide_name": 1,
+          "bits": [ 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 678, 679 ],
+          "attributes": {
+            "src": "ntt_funcs.vh:22.20-22.41"
+          }
+        },
+        "$ntt_funcs.vh:22$sub$71_Y": {
+          "hide_name": 1,
+          "bits": [ 680, 681, 682, 683, 684, 685, 686, 687, 688, 689, 690, 691, 692 ],
+          "attributes": {
+            "src": "ntt_funcs.vh:22.20-22.41"
+          }
+        },
+        "$ntt_funcs.vh:24$add$51_Y": {
+          "hide_name": 1,
+          "bits": [ 693, 694, 695, 696, 697, 698, 699, 700, 701, 702, 703, 704, 705 ],
+          "attributes": {
+            "src": "ntt_funcs.vh:24.20-24.40"
+          }
+        },
+        "$ntt_funcs.vh:24$add$72_Y": {
+          "hide_name": 1,
+          "bits": [ 706, 707, 708, 709, 710, 711, 712, 713, 714, 715, 716, 717, 718 ],
+          "attributes": {
+            "src": "ntt_funcs.vh:24.20-24.40"
+          }
+        },
+        "$ntt_funcs.vh:24$sub$52_Y": {
+          "hide_name": 1,
+          "bits": [ 719, 720, 721, 722, 723, 724, 725, 726, 727, 728, 729, 730, 731 ],
+          "attributes": {
+            "src": "ntt_funcs.vh:24.20-24.52"
+          }
+        },
+        "$ntt_funcs.vh:24$sub$73_Y": {
+          "hide_name": 1,
+          "bits": [ 732, 733, 734, 735, 736, 737, 738, 739, 740, 741, 742, 743, 744 ],
+          "attributes": {
+            "src": "ntt_funcs.vh:24.20-24.52"
+          }
+        },
+        "$ntt_funcs.vh:8$ge$60_Y": {
+          "hide_name": 1,
+          "bits": [ 771 ],
+          "attributes": {
+            "src": "ntt_funcs.vh:8.13-8.28"
+          }
+        },
+        "$ntt_funcs.vh:8$ge$81_Y": {
+          "hide_name": 1,
+          "bits": [ 772 ],
+          "attributes": {
+            "src": "ntt_funcs.vh:8.13-8.28"
+          }
+        },
+        "$ntt_funcs.vh:9$sub$62_Y": {
+          "hide_name": 1,
+          "bits": [ 773, 774, 775, 776, 777, 778, 779, 780, 781, 782, 783, 784, 785 ],
+          "attributes": {
+            "src": "ntt_funcs.vh:9.27-9.41"
+          }
+        },
+        "$ntt_funcs.vh:9$sub$83_Y": {
+          "hide_name": 1,
+          "bits": [ 786, 787, 788, 789, 790, 791, 792, 793, 794, 795, 796, 797, 798 ],
+          "attributes": {
+            "src": "ntt_funcs.vh:9.27-9.41"
+          }
+        },
+        "a_i": {
+          "hide_name": 0,
+          "bits": [ 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:9.23-9.26"
+          }
+        },
+        "a_st1": {
+          "hide_name": 0,
+          "bits": [ 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:20.16-20.21"
+          }
+        },
+        "a_st2": {
+          "hide_name": 0,
+          "bits": [ 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:26.16-26.21"
+          }
+        },
+        "a_st3": {
+          "hide_name": 0,
+          "bits": [ 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:26.23-26.28"
+          }
+        },
+        "a_st4": {
+          "hide_name": 0,
+          "bits": [ 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:26.30-26.35"
+          }
+        },
+        "a_st5": {
+          "hide_name": 0,
+          "bits": [ 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:26.37-26.42"
+          }
+        },
+        "a_st6": {
+          "hide_name": 0,
+          "bits": [ 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:30.16-30.21"
+          }
+        },
+        "add_tmp": {
+          "hide_name": 0,
+          "bits": [ 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:38.17-38.24"
+          }
+        },
+        "b_i": {
+          "hide_name": 0,
+          "bits": [ 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:10.23-10.26"
+          }
+        },
+        "b_st1": {
+          "hide_name": 0,
+          "bits": [ 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:21.16-21.21"
+          }
+        },
+        "b_st2": {
+          "hide_name": 0,
+          "bits": [ 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:27.16-27.21"
+          }
+        },
+        "b_st3": {
+          "hide_name": 0,
+          "bits": [ 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:27.23-27.28"
+          }
+        },
+        "b_st4": {
+          "hide_name": 0,
+          "bits": [ 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:27.30-27.35"
+          }
+        },
+        "b_st5": {
+          "hide_name": 0,
+          "bits": [ 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:27.37-27.42"
+          }
+        },
+        "b_st6": {
+          "hide_name": 0,
+          "bits": [ 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:30.23-30.28"
+          }
+        },
+        "clk": {
+          "hide_name": 0,
+          "bits": [ 2 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:5.16-5.19"
+          }
+        },
+        "intt_add_out": {
+          "hide_name": 0,
+          "bits": [ 617, 618, 619, 620, 621, 622, 623, 624, 625, 626, 627, 628 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:40.17-40.29"
+          }
+        },
+        "is_scale": {
+          "hide_name": 0,
+          "bits": [ 5 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:8.16-8.24"
+          }
+        },
+        "is_scale_st1": {
+          "hide_name": 0,
+          "bits": [ 94 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:24.9-24.21"
+          }
+        },
+        "is_scale_st2": {
+          "hide_name": 0,
+          "bits": [ 246 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:29.9-29.21"
+          }
+        },
+        "is_scale_st3": {
+          "hide_name": 0,
+          "bits": [ 247 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:29.23-29.35"
+          }
+        },
+        "is_scale_st4": {
+          "hide_name": 0,
+          "bits": [ 248 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:29.37-29.49"
+          }
+        },
+        "is_scale_st5": {
+          "hide_name": 0,
+          "bits": [ 132 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:29.51-29.63"
+          }
+        },
+        "is_scale_st6": {
+          "hide_name": 0,
+          "bits": [ 133 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:31.20-31.32"
+          }
+        },
+        "mod_mul_out": {
+          "hide_name": 0,
+          "bits": [ 641, 642, 643, 644, 645, 646, 647, 648, 649, 650, 651, 652 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:36.17-36.28"
+          }
+        },
+        "mode": {
+          "hide_name": 0,
+          "bits": [ 4 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:7.16-7.20"
+          }
+        },
+        "mul_a_in": {
+          "hide_name": 0,
+          "bits": [ 581, 582, 583, 584, 585, 586, 587, 588, 589, 590, 591, 592 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:33.17-33.25"
+          }
+        },
+        "ntt_mod_add$func$ntt_butterfly.v:51$27.a": {
+          "hide_name": 0,
+          "bits": [ "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x" ],
+          "attributes": {
+            "nosync": "00000000000000000000000000000001",
+            "src": "ntt_funcs.vh:3.20-3.21"
+          }
+        },
+        "ntt_mod_add$func$ntt_butterfly.v:51$27.b": {
+          "hide_name": 0,
+          "bits": [ "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x" ],
+          "attributes": {
+            "nosync": "00000000000000000000000000000001",
+            "src": "ntt_funcs.vh:4.20-4.21"
+          }
+        },
+        "ntt_mod_add$func$ntt_butterfly.v:51$27.sum": {
+          "hide_name": 0,
+          "bits": [ "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x" ],
+          "attributes": {
+            "nosync": "00000000000000000000000000000001",
+            "src": "ntt_funcs.vh:5.18-5.21"
+          }
+        },
+        "ntt_mod_add$func$ntt_butterfly.v:53$29.a": {
+          "hide_name": 0,
+          "bits": [ "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x" ],
+          "attributes": {
+            "nosync": "00000000000000000000000000000001",
+            "src": "ntt_funcs.vh:3.20-3.21"
+          }
+        },
+        "ntt_mod_add$func$ntt_butterfly.v:53$29.b": {
+          "hide_name": 0,
+          "bits": [ "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x" ],
+          "attributes": {
+            "nosync": "00000000000000000000000000000001",
+            "src": "ntt_funcs.vh:4.20-4.21"
+          }
+        },
+        "ntt_mod_add$func$ntt_butterfly.v:53$29.sum": {
+          "hide_name": 0,
+          "bits": [ "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x" ],
+          "attributes": {
+            "nosync": "00000000000000000000000000000001",
+            "src": "ntt_funcs.vh:5.18-5.21"
+          }
+        },
+        "ntt_mod_sub$func$ntt_butterfly.v:34$22.$result": {
+          "hide_name": 0,
+          "bits": [ 593, 594, 595, 596, 597, 598, 599, 600, 601, 602, 603, 604 ],
+          "attributes": {
+            "src": "ntt_funcs.vh:16.30-16.30"
+          }
+        },
+        "ntt_mod_sub$func$ntt_butterfly.v:34$26.a": {
+          "hide_name": 0,
+          "bits": [ "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x" ],
+          "attributes": {
+            "nosync": "00000000000000000000000000000001",
+            "src": "ntt_funcs.vh:17.20-17.21"
+          }
+        },
+        "ntt_mod_sub$func$ntt_butterfly.v:34$26.b": {
+          "hide_name": 0,
+          "bits": [ "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x" ],
+          "attributes": {
+            "nosync": "00000000000000000000000000000001",
+            "src": "ntt_funcs.vh:18.20-18.21"
+          }
+        },
+        "ntt_mod_sub$func$ntt_butterfly.v:34$26.diff": {
+          "hide_name": 0,
+          "bits": [ "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x" ],
+          "attributes": {
+            "nosync": "00000000000000000000000000000001",
+            "src": "ntt_funcs.vh:19.18-19.22"
+          }
+        },
+        "ntt_mod_sub$func$ntt_butterfly.v:52$28.a": {
+          "hide_name": 0,
+          "bits": [ "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x" ],
+          "attributes": {
+            "nosync": "00000000000000000000000000000001",
+            "src": "ntt_funcs.vh:17.20-17.21"
+          }
+        },
+        "ntt_mod_sub$func$ntt_butterfly.v:52$28.b": {
+          "hide_name": 0,
+          "bits": [ "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x" ],
+          "attributes": {
+            "nosync": "00000000000000000000000000000001",
+            "src": "ntt_funcs.vh:18.20-18.21"
+          }
+        },
+        "ntt_mod_sub$func$ntt_butterfly.v:52$28.diff": {
+          "hide_name": 0,
+          "bits": [ "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x" ],
+          "attributes": {
+            "nosync": "00000000000000000000000000000001",
+            "src": "ntt_funcs.vh:19.18-19.22"
+          }
+        },
+        "out0": {
+          "hide_name": 0,
+          "bits": [ 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:14.23-14.27"
+          }
+        },
+        "out0_comb": {
+          "hide_name": 0,
+          "bits": [ 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:41.17-41.26"
+          }
+        },
+        "out1": {
+          "hide_name": 0,
+          "bits": [ 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:15.23-15.27"
+          }
+        },
+        "rst_n": {
+          "hide_name": 0,
+          "bits": [ 3 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:6.16-6.21"
+          }
+        },
+        "sub_tmp": {
+          "hide_name": 0,
+          "bits": [ 653, 654, 655, 656, 657, 658, 659, 660, 661, 662, 663, 664 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:39.17-39.24"
+          }
+        },
+        "u_mul.a_i": {
+          "hide_name": 0,
+          "bits": [ 581, 582, 583, 584, 585, 586, 587, 588, 589, 590, 591, 592 ],
+          "attributes": {
+            "hdlname": "u_mul a_i",
+            "src": "ntt_mod_mul_12b.v:6.23-6.26"
+          }
+        },
+        "u_mul.a_reg": {
+          "hide_name": 0,
+          "bits": [ 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273 ],
+          "attributes": {
+            "hdlname": "u_mul a_reg",
+            "src": "ntt_mod_mul_12b.v:12.16-12.21"
+          }
+        },
+        "u_mul.b_i": {
+          "hide_name": 0,
+          "bits": [ 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107 ],
+          "attributes": {
+            "hdlname": "u_mul b_i",
+            "src": "ntt_mod_mul_12b.v:7.23-7.26"
+          }
+        },
+        "u_mul.b_reg": {
+          "hide_name": 0,
+          "bits": [ 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285 ],
+          "attributes": {
+            "hdlname": "u_mul b_reg",
+            "src": "ntt_mod_mul_12b.v:12.23-12.28"
+          }
+        },
+        "u_mul.clk": {
+          "hide_name": 0,
+          "bits": [ 2 ],
+          "attributes": {
+            "hdlname": "u_mul clk",
+            "src": "ntt_mod_mul_12b.v:5.16-5.19"
+          }
+        },
+        "u_mul.m_29": {
+          "hide_name": 0,
+          "bits": [ 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0" ],
+          "attributes": {
+            "hdlname": "u_mul m_29",
+            "src": "ntt_mod_mul_12b.v:22.17-22.21"
+          }
+        },
+        "u_mul.m_comb": {
+          "hide_name": 0,
+          "bits": [ 358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 373 ],
+          "attributes": {
+            "hdlname": "u_mul m_comb",
+            "src": "ntt_mod_mul_12b.v:18.17-18.23"
+          }
+        },
+        "u_mul.m_reg": {
+          "hide_name": 0,
+          "bits": [ 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389 ],
+          "attributes": {
+            "hdlname": "u_mul m_reg",
+            "src": "ntt_mod_mul_12b.v:19.16-19.21"
+          }
+        },
+        "u_mul.mq_comb": {
+          "hide_name": 0,
+          "bits": [ 448, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460, 461, 462, 463, 464, 465, 466, 467, 468, 469, 470, 471, 472, 473, 474, 475, 476 ],
+          "attributes": {
+            "hdlname": "u_mul mq_comb",
+            "src": "ntt_mod_mul_12b.v:25.17-25.24"
+          }
+        },
+        "u_mul.p1_m": {
+          "hide_name": 0,
+          "bits": [ 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332 ],
+          "attributes": {
+            "hdlname": "u_mul p1_m",
+            "src": "ntt_mod_mul_12b.v:16.17-16.21"
+          }
+        },
+        "u_mul.p1_mq": {
+          "hide_name": 0,
+          "bits": [ 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418 ],
+          "attributes": {
+            "hdlname": "u_mul p1_mq",
+            "src": "ntt_mod_mul_12b.v:23.17-23.22"
+          }
+        },
+        "u_mul.p2_m": {
+          "hide_name": 0,
+          "bits": [ 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357 ],
+          "attributes": {
+            "hdlname": "u_mul p2_m",
+            "src": "ntt_mod_mul_12b.v:17.17-17.21"
+          }
+        },
+        "u_mul.p2_mq": {
+          "hide_name": 0,
+          "bits": [ 419, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444, 445, 446, 447 ],
+          "attributes": {
+            "hdlname": "u_mul p2_mq",
+            "src": "ntt_mod_mul_12b.v:24.17-24.22"
+          }
+        },
+        "u_mul.r_o": {
+          "hide_name": 0,
+          "bits": [ 641, 642, 643, 644, 645, 646, 647, 648, 649, 650, 651, 652 ],
+          "attributes": {
+            "hdlname": "u_mul r_o",
+            "src": "ntt_mod_mul_12b.v:8.23-8.26"
+          }
+        },
+        "u_mul.reduced_comb": {
+          "hide_name": 0,
+          "bits": [ 557, 558, 559, 560, 561, 562, 563, 564, 565, 566, 567, 568 ],
+          "attributes": {
+            "hdlname": "u_mul reduced_comb",
+            "src": "ntt_mod_mul_12b.v:31.17-31.29"
+          }
+        },
+        "u_mul.sub_val": {
+          "hide_name": 0,
+          "bits": [ 543, 544, 545, 546, 547, 548, 549, 550, 551, 552, 553, 554, 555, 556 ],
+          "attributes": {
+            "hdlname": "u_mul sub_val",
+            "src": "ntt_mod_mul_12b.v:30.17-30.24"
+          }
+        },
+        "u_mul.t_16": {
+          "hide_name": 0,
+          "bits": [ 310, 311, 312, 313, 314, 315, 316, 333, 334, 335, 336, 337, 338, 339, 340, 341 ],
+          "attributes": {
+            "hdlname": "u_mul t_16",
+            "src": "ntt_mod_mul_12b.v:15.17-15.21"
+          }
+        },
+        "u_mul.t_comb": {
+          "hide_name": 0,
+          "bits": [ 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309 ],
+          "attributes": {
+            "hdlname": "u_mul t_comb",
+            "src": "ntt_mod_mul_12b.v:11.38-11.44",
+            "use_dsp": "no"
+          }
+        },
+        "u_mul.t_plus_comb": {
+          "hide_name": 0,
+          "bits": [ 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529 ],
+          "attributes": {
+            "hdlname": "u_mul t_plus_comb",
+            "src": "ntt_mod_mul_12b.v:26.17-26.28"
+          }
+        },
+        "u_mul.t_plus_reg": {
+          "hide_name": 0,
+          "bits": [ 807, 808, 809, 810, 811, 812, 813, 814, 815, 816, 817, 818, 819, 820, 821, 822, 530, 531, 532, 533, 534, 535, 536, 537, 538, 539, 540, 541, 542 ],
+          "attributes": {
+            "hdlname": "u_mul t_plus_reg",
+            "src": "ntt_mod_mul_12b.v:27.16-27.26"
+          }
+        },
+        "u_mul.t_reg": {
+          "hide_name": 0,
+          "bits": [ 310, 311, 312, 313, 314, 315, 316, 333, 334, 335, 336, 337, 338, 339, 340, 341, 799, 800, 801, 802, 803, 804, 805, 806 ],
+          "attributes": {
+            "hdlname": "u_mul t_reg",
+            "src": "ntt_mod_mul_12b.v:13.16-13.21"
+          }
+        },
+        "u_mul.t_reg_d1": {
+          "hide_name": 0,
+          "bits": [ 477, 478, 479, 480, 481, 482, 483, 484, 485, 486, 487, 488, 489, 490, 491, 492, 493, 494, 495, 496, 497, 498, 499, 500 ],
+          "attributes": {
+            "hdlname": "u_mul t_reg_d1",
+            "src": "ntt_mod_mul_12b.v:20.16-20.24"
+          }
+        },
+        "u_mul.u_comb": {
+          "hide_name": 0,
+          "bits": [ 530, 531, 532, 533, 534, 535, 536, 537, 538, 539, 540, 541, 542 ],
+          "attributes": {
+            "hdlname": "u_mul u_comb",
+            "src": "ntt_mod_mul_12b.v:29.17-29.23"
+          }
+        },
+        "valid_i": {
+          "hide_name": 0,
+          "bits": [ 42 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:12.16-12.23"
+          }
+        },
+        "valid_o": {
+          "hide_name": 0,
+          "bits": [ 43 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:13.16-13.23"
+          }
+        },
+        "valid_st1": {
+          "hide_name": 0,
+          "bits": [ 95 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:23.9-23.18"
+          }
+        },
+        "valid_st2": {
+          "hide_name": 0,
+          "bits": [ 243 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:28.9-28.18"
+          }
+        },
+        "valid_st3": {
+          "hide_name": 0,
+          "bits": [ 244 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:28.20-28.29"
+          }
+        },
+        "valid_st4": {
+          "hide_name": 0,
+          "bits": [ 245 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:28.31-28.40"
+          }
+        },
+        "valid_st5": {
+          "hide_name": 0,
+          "bits": [ 92 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:28.42-28.51"
+          }
+        },
+        "valid_st6": {
+          "hide_name": 0,
+          "bits": [ 93 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:31.9-31.18"
+          }
+        },
+        "zeta_i": {
+          "hide_name": 0,
+          "bits": [ 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:11.23-11.29"
+          }
+        },
+        "zeta_st1": {
+          "hide_name": 0,
+          "bits": [ 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107 ],
+          "attributes": {
+            "src": "ntt_butterfly.v:22.16-22.24"
+          }
+        }
+      }
+    }
+  }
+}

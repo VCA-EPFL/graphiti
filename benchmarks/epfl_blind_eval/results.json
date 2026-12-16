@@ -1,0 +1,831 @@
+{
+  "ctrl": {
+    "bench": "ctrl",
+    "cat": "rand",
+    "top": "top",
+    "abc": [
+      28,
+      2
+    ],
+    "wr_size": [
+      25,
+      2
+    ],
+    "wr_depth": [
+      25,
+      2
+    ],
+    "leaks": [],
+    "lean_exists": true,
+    "lean_forbidden": [],
+    "lean_axioms_prints": 14,
+    "size": {
+      "exists": true,
+      "live_luts": 25,
+      "max_k": 6,
+      "levels": 2,
+      "non_lut": [],
+      "total_cells": 25,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=25  maxK=6  levels=2",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 128 vectors matched bit-for-bit (EXHAUSTIVE, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[ctrl:size]: checkLratEquiv = true (src=409 cells -> dst=25 LUT-6 cells, 6722 LRAT steps; json=5ms, cert=15ms, check=5ms) => mDst \u2243_sync mSrc"
+    },
+    "depth": {
+      "exists": true,
+      "live_luts": 25,
+      "max_k": 6,
+      "levels": 2,
+      "non_lut": [],
+      "total_cells": 25,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=25  maxK=6  levels=2",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 128 vectors matched bit-for-bit (EXHAUSTIVE, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[ctrl:depth]: checkLratEquiv = true (src=409 cells -> dst=25 LUT-6 cells, 6350 LRAT steps; json=6ms, cert=13ms, check=4ms) => mDst \u2243_sync mSrc"
+    }
+  },
+  "int2float": {
+    "bench": "int2float",
+    "cat": "rand",
+    "top": "top",
+    "abc": [
+      49,
+      3
+    ],
+    "wr_size": [
+      17,
+      4
+    ],
+    "wr_depth": [
+      23,
+      2
+    ],
+    "leaks": [],
+    "lean_exists": true,
+    "lean_forbidden": [],
+    "lean_axioms_prints": 20,
+    "size": {
+      "exists": true,
+      "live_luts": 15,
+      "max_k": 6,
+      "levels": 4,
+      "non_lut": [],
+      "total_cells": 15,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=15  maxK=6  levels=4",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 2048 vectors matched bit-for-bit (EXHAUSTIVE, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[int2float:size]: checkLratEquiv = true (src=545 cells -> dst=15 LUT-6 cells, 33413 LRAT steps; json=10ms, cert=112ms, check=56ms) => mDst \u2243_sync mSrc"
+    },
+    "depth": {
+      "exists": true,
+      "live_luts": 21,
+      "max_k": 6,
+      "levels": 2,
+      "non_lut": [],
+      "total_cells": 21,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=21  maxK=6  levels=2",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 2048 vectors matched bit-for-bit (EXHAUSTIVE, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[int2float:depth]: checkLratEquiv = true (src=545 cells -> dst=21 LUT-6 cells, 19196 LRAT steps; json=8ms, cert=55ms, check=26ms) => mDst \u2243_sync mSrc"
+    }
+  },
+  "router": {
+    "bench": "router",
+    "cat": "rand",
+    "top": "top",
+    "abc": [
+      64,
+      11
+    ],
+    "wr_size": [
+      18,
+      8
+    ],
+    "wr_depth": [
+      25,
+      3
+    ],
+    "leaks": [],
+    "lean_exists": true,
+    "lean_forbidden": [],
+    "lean_axioms_prints": 28,
+    "size": {
+      "exists": true,
+      "live_luts": 18,
+      "max_k": 6,
+      "levels": 5,
+      "non_lut": [],
+      "total_cells": 18,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=18  maxK=6  levels=5",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[router:size]: checkLratEquiv = true (src=490 cells -> dst=18 LUT-6 cells, 1534 LRAT steps; json=7ms, cert=6ms, check=3ms) => mDst \u2243_sync mSrc"
+    },
+    "depth": {
+      "exists": true,
+      "live_luts": 24,
+      "max_k": 6,
+      "levels": 3,
+      "non_lut": [],
+      "total_cells": 24,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=24  maxK=6  levels=3",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[router:depth]: checkLratEquiv = true (src=490 cells -> dst=24 LUT-6 cells, 782 LRAT steps; json=8ms, cert=3ms, check=1ms) => mDst \u2243_sync mSrc"
+    }
+  },
+  "dec": {
+    "bench": "dec",
+    "cat": "rand",
+    "top": "dec",
+    "abc": [
+      287,
+      2
+    ],
+    "wr_size": [
+      264,
+      2
+    ],
+    "wr_depth": [
+      264,
+      2
+    ],
+    "leaks": [],
+    "lean_exists": true,
+    "lean_forbidden": [],
+    "lean_axioms_prints": 5,
+    "size": {
+      "exists": true,
+      "live_luts": 258,
+      "max_k": 6,
+      "levels": 2,
+      "non_lut": [],
+      "total_cells": 258,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        dec: LUT6=258  maxK=6  levels=2",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 256 vectors matched bit-for-bit (EXHAUSTIVE, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[dec:size]: checkLratEquiv = true (src=320 cells -> dst=258 LUT-6 cells, 30400 LRAT steps; json=15ms, cert=87ms, check=43ms) => mDst \u2243_sync mSrc"
+    },
+    "depth": {
+      "exists": true,
+      "live_luts": 258,
+      "max_k": 6,
+      "levels": 2,
+      "non_lut": [],
+      "total_cells": 258,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        dec: LUT6=258  maxK=6  levels=2",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 256 vectors matched bit-for-bit (EXHAUSTIVE, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[dec:depth]: checkLratEquiv = true (src=320 cells -> dst=258 LUT-6 cells, 30400 LRAT steps; json=8ms, cert=62ms, check=26ms) => mDst \u2243_sync mSrc"
+    }
+  },
+  "cavlc": {
+    "bench": "cavlc",
+    "cat": "rand",
+    "top": "top",
+    "abc": [
+      122,
+      4
+    ],
+    "wr_size": [
+      46,
+      6
+    ],
+    "wr_depth": [
+      54,
+      3
+    ],
+    "leaks": [],
+    "lean_exists": true,
+    "lean_forbidden": [],
+    "lean_axioms_prints": 13,
+    "size": {
+      "exists": true,
+      "live_luts": 42,
+      "max_k": 6,
+      "levels": 5,
+      "non_lut": [],
+      "total_cells": 42,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=42  maxK=6  levels=5",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 1024 vectors matched bit-for-bit (EXHAUSTIVE, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[cavlc:size]: checkLratEquiv = true (src=1600 cells -> dst=42 LUT-6 cells, 29698 LRAT steps; json=25ms, cert=103ms, check=55ms) => mDst \u2243_sync mSrc"
+    },
+    "depth": {
+      "exists": true,
+      "live_luts": 47,
+      "max_k": 6,
+      "levels": 2,
+      "non_lut": [],
+      "total_cells": 47,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=47  maxK=6  levels=2",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 1024 vectors matched bit-for-bit (EXHAUSTIVE, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[cavlc:depth]: checkLratEquiv = true (src=1600 cells -> dst=47 LUT-6 cells, 28948 LRAT steps; json=24ms, cert=89ms, check=44ms) => mDst \u2243_sync mSrc"
+    }
+  },
+  "priority": {
+    "bench": "priority",
+    "cat": "rand",
+    "top": "top",
+    "abc": [
+      220,
+      31
+    ],
+    "wr_size": [
+      86,
+      40
+    ],
+    "wr_depth": [
+      119,
+      4
+    ],
+    "leaks": [],
+    "lean_exists": true,
+    "lean_forbidden": [],
+    "lean_axioms_prints": 26,
+    "size": {
+      "exists": true,
+      "live_luts": 69,
+      "max_k": 6,
+      "levels": 8,
+      "non_lut": [],
+      "total_cells": 69,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=69  maxK=6  levels=8",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[priority:size]: checkLratEquiv = true (src=2349 cells -> dst=69 LUT-6 cells, 2535 LRAT steps; json=46ms, cert=16ms, check=9ms) => mDst \u2243_sync mSrc"
+    },
+    "depth": {
+      "exists": true,
+      "live_luts": 95,
+      "max_k": 6,
+      "levels": 4,
+      "non_lut": [],
+      "total_cells": 95,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=95  maxK=6  levels=4",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[priority:depth]: checkLratEquiv = true (src=2349 cells -> dst=95 LUT-6 cells, 3439 LRAT steps; json=45ms, cert=19ms, check=12ms) => mDst \u2243_sync mSrc"
+    }
+  },
+  "i2c": {
+    "bench": "i2c",
+    "cat": "rand",
+    "top": "i2c",
+    "abc": [
+      350,
+      4
+    ],
+    "wr_size": [
+      173,
+      8
+    ],
+    "wr_depth": [
+      192,
+      3
+    ],
+    "leaks": [],
+    "lean_exists": true,
+    "lean_forbidden": [],
+    "lean_axioms_prints": 32,
+    "size": {
+      "exists": true,
+      "live_luts": 163,
+      "max_k": 6,
+      "levels": 19,
+      "non_lut": [],
+      "total_cells": 163,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        i2c: LUT6=163  maxK=6  levels=19",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[i2c:size]: checkLratEquiv = true (src=2728 cells -> dst=163 LUT-6 cells, 4320 LRAT steps; json=69ms, cert=17ms, check=21ms) => mDst \u2243_sync mSrc"
+    },
+    "depth": {
+      "exists": true,
+      "live_luts": 228,
+      "max_k": 6,
+      "levels": 2,
+      "non_lut": [],
+      "total_cells": 228,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        i2c: LUT6=228  maxK=6  levels=2",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[i2c:depth]: checkLratEquiv = true (src=2728 cells -> dst=228 LUT-6 cells, 9187 LRAT steps; json=86ms, cert=34ms, check=20ms) => mDst \u2243_sync mSrc"
+    }
+  },
+  "voter": {
+    "bench": "voter",
+    "cat": "rand",
+    "top": "top",
+    "abc": [
+      2826,
+      17
+    ],
+    "wr_size": [
+      1145,
+      33
+    ],
+    "wr_depth": [
+      1325,
+      11
+    ],
+    "leaks": [],
+    "lean_exists": true,
+    "lean_forbidden": [],
+    "lean_axioms_prints": 26,
+    "size": {
+      "exists": true,
+      "live_luts": 980,
+      "max_k": 6,
+      "levels": 10,
+      "non_lut": [],
+      "total_cells": 980,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=980  maxK=6  levels=10",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": null
+    },
+    "depth": {
+      "exists": true,
+      "live_luts": 986,
+      "max_k": 6,
+      "levels": 8,
+      "non_lut": [],
+      "total_cells": 986,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=986  maxK=6  levels=8",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": null
+    }
+  },
+  "arbiter": {
+    "bench": "arbiter",
+    "cat": "rand",
+    "top": "top",
+    "abc": [
+      2722,
+      18
+    ],
+    "wr_size": [
+      259,
+      93
+    ],
+    "wr_depth": [
+      369,
+      5
+    ],
+    "leaks": [],
+    "lean_exists": true,
+    "lean_forbidden": [
+      "sorry",
+      "axiom",
+      "bv_decide",
+      "native_decide"
+    ],
+    "lean_axioms_prints": 39,
+    "size": {
+      "exists": true,
+      "live_luts": 235,
+      "max_k": 6,
+      "levels": 36,
+      "non_lut": [],
+      "total_cells": 235,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=235  maxK=6  levels=36",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[arbiter:size]: checkLratEquiv = true (src=23873 cells -> dst=235 LUT-6 cells, 470485 LRAT steps; json=1844ms, cert=4938ms, check=1847ms) => mDst \u2243_sync mSrc"
+    },
+    "depth": {
+      "exists": true,
+      "live_luts": 638,
+      "max_k": 6,
+      "levels": 4,
+      "non_lut": [],
+      "total_cells": 638,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=638  maxK=6  levels=4",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[arbiter:depth]: checkLratEquiv = true (src=23873 cells -> dst=638 LUT-6 cells, 649044 LRAT steps; json=1760ms, cert=2917ms, check=1704ms) => mDst \u2243_sync mSrc"
+    }
+  },
+  "adder": {
+    "bench": "adder",
+    "cat": "arit",
+    "top": "top",
+    "abc": [
+      255,
+      51
+    ],
+    "wr_size": [
+      129,
+      126
+    ],
+    "wr_depth": [
+      339,
+      5
+    ],
+    "leaks": [],
+    "lean_exists": true,
+    "lean_forbidden": [],
+    "lean_axioms_prints": 45,
+    "size": {
+      "exists": true,
+      "live_luts": 129,
+      "max_k": 6,
+      "levels": 126,
+      "non_lut": [],
+      "total_cells": 129,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=129  maxK=6  levels=126",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[adder:size]: checkLratEquiv = true (src=2541 cells -> dst=129 LUT-6 cells, 5731 LRAT steps; json=224ms, cert=45ms, check=29ms) => mDst \u2243_sync mSrc"
+    },
+    "depth": {
+      "exists": true,
+      "live_luts": 421,
+      "max_k": 6,
+      "levels": 4,
+      "non_lut": [],
+      "total_cells": 421,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=421  maxK=6  levels=4",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[adder:depth]: checkLratEquiv = true (src=2541 cells -> dst=421 LUT-6 cells, 20194 LRAT steps; json=105ms, cert=135ms, check=84ms) => mDst \u2243_sync mSrc"
+    }
+  },
+  "bar": {
+    "bench": "bar",
+    "cat": "arit",
+    "top": "top",
+    "abc": [
+      512,
+      4
+    ],
+    "wr_size": [
+      512,
+      4
+    ],
+    "wr_depth": [
+      512,
+      4
+    ],
+    "leaks": [],
+    "lean_exists": true,
+    "lean_forbidden": [],
+    "lean_axioms_prints": 22,
+    "size": {
+      "exists": true,
+      "live_luts": 472,
+      "max_k": 6,
+      "levels": 4,
+      "non_lut": [],
+      "total_cells": 472,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=472  maxK=6  levels=4",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[bar:size]: checkLratEquiv = true (src=6672 cells -> dst=472 LUT-6 cells, 231726 LRAT steps; json=603ms, cert=2177ms, check=716ms) => mDst \u2243_sync mSrc"
+    },
+    "depth": {
+      "exists": true,
+      "live_luts": 472,
+      "max_k": 6,
+      "levels": 4,
+      "non_lut": [],
+      "total_cells": 472,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=472  maxK=6  levels=4",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[bar:depth]: checkLratEquiv = true (src=6672 cells -> dst=472 LUT-6 cells, 231726 LRAT steps; json=262ms, cert=1741ms, check=765ms) => mDst \u2243_sync mSrc"
+    }
+  },
+  "mem_ctrl": {
+    "bench": "mem_ctrl",
+    "cat": "rand",
+    "top": "mem_ctrl",
+    "abc": [
+      11869,
+      25
+    ],
+    "wr_size": [
+      1669,
+      27
+    ],
+    "wr_depth": [
+      1716,
+      5
+    ],
+    "leaks": [],
+    "lean_exists": true,
+    "lean_forbidden": [],
+    "lean_axioms_prints": 28,
+    "size": {
+      "exists": true,
+      "live_luts": 1712,
+      "max_k": 6,
+      "levels": 10,
+      "non_lut": [],
+      "total_cells": 1712,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        mem_ctrl: LUT6=1712  maxK=6  levels=10",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[mem_ctrl:size]: checkLratEquiv = true (src=103337 cells -> dst=1712 LUT-6 cells, 733887 LRAT steps; json=98473ms, cert=10943ms, check=5403ms) => mDst \u2243_sync mSrc"
+    },
+    "depth": {
+      "exists": true,
+      "live_luts": 1866,
+      "max_k": 6,
+      "levels": 6,
+      "non_lut": [],
+      "total_cells": 1866,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        mem_ctrl: LUT6=1866  maxK=6  levels=6",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[mem_ctrl:depth]: checkLratEquiv = true (src=103337 cells -> dst=1866 LUT-6 cells, 741939 LRAT steps; json=51064ms, cert=10179ms, check=5793ms) => mDst \u2243_sync mSrc"
+    }
+  },
+  "sin": {
+    "bench": "sin",
+    "cat": "arit",
+    "top": "top",
+    "abc": [
+      1464,
+      42
+    ],
+    "wr_size": [
+      994,
+      115
+    ],
+    "wr_depth": [
+      666529,
+      10
+    ],
+    "leaks": [],
+    "lean_exists": true,
+    "lean_forbidden": [],
+    "lean_axioms_prints": 26,
+    "size": {
+      "exists": true,
+      "live_luts": 607,
+      "max_k": 6,
+      "levels": 80,
+      "non_lut": [],
+      "total_cells": 607,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=607  maxK=6  levels=80",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": null
+    },
+    "depth": {
+      "exists": true,
+      "live_luts": 1559,
+      "max_k": 6,
+      "levels": 12,
+      "non_lut": [],
+      "total_cells": 1559,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=1559  maxK=6  levels=12",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": null
+    }
+  },
+  "max": {
+    "bench": "max",
+    "cat": "arit",
+    "top": "top",
+    "abc": [
+      842,
+      56
+    ],
+    "wr_size": [
+      511,
+      134
+    ],
+    "wr_depth": [
+      1006,
+      6
+    ],
+    "leaks": [],
+    "lean_exists": true,
+    "lean_forbidden": [],
+    "lean_axioms_prints": 60,
+    "size": {
+      "exists": true,
+      "live_luts": 510,
+      "max_k": 6,
+      "levels": 66,
+      "non_lut": [],
+      "total_cells": 510,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=510  maxK=6  levels=66",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[max:size]: checkLratEquiv = true (src=6110 cells -> dst=510 LUT-6 cells, 58743 LRAT steps; json=133ms, cert=427ms, check=310ms) => mDst \u2243_sync mSrc"
+    },
+    "depth": {
+      "exists": true,
+      "live_luts": 4294,
+      "max_k": 6,
+      "levels": 5,
+      "non_lut": [],
+      "total_cells": 4294,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=4294  maxK=6  levels=5",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[max:depth]: checkLratEquiv = true (src=6110 cells -> dst=4294 LUT-6 cells, 551878 LRAT steps; json=163ms, cert=3456ms, check=2778ms) => mDst \u2243_sync mSrc"
+    }
+  },
+  "square": {
+    "bench": "square",
+    "cat": "arit",
+    "top": "top",
+    "abc": [
+      3978,
+      50
+    ],
+    "wr_size": [
+      2894,
+      192
+    ],
+    "wr_depth": [
+      3690,
+      10
+    ],
+    "leaks": [],
+    "lean_exists": true,
+    "lean_forbidden": [],
+    "lean_axioms_prints": 42,
+    "size": {
+      "exists": true,
+      "live_luts": 1614,
+      "max_k": 6,
+      "levels": 116,
+      "non_lut": [],
+      "total_cells": 1614,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=1614  maxK=6  levels=116",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": null
+    },
+    "depth": {
+      "exists": true,
+      "live_luts": 2293,
+      "max_k": 6,
+      "levels": 9,
+      "non_lut": [],
+      "total_cells": 2293,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=2293  maxK=6  levels=9",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": null
+    }
+  },
+  "multiplier": {
+    "bench": "multiplier",
+    "cat": "arit",
+    "top": "top",
+    "abc": [
+      5929,
+      53
+    ],
+    "wr_size": [
+      4282,
+      229
+    ],
+    "wr_depth": [
+      6381,
+      25
+    ],
+    "leaks": [],
+    "lean_exists": true,
+    "lean_forbidden": [],
+    "lean_axioms_prints": 96,
+    "size": {
+      "exists": true,
+      "live_luts": 3091,
+      "max_k": 6,
+      "levels": 123,
+      "non_lut": [],
+      "total_cells": 3091,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=3091  maxK=6  levels=123",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": null
+    },
+    "depth": {
+      "exists": true,
+      "live_luts": 4533,
+      "max_k": 6,
+      "levels": 10,
+      "non_lut": [],
+      "total_cells": 4533,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=4533  maxK=6  levels=10",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": null
+    }
+  },
+  "sqrt": {
+    "bench": "sqrt",
+    "cat": "arit",
+    "top": "top",
+    "abc": [
+      5724,
+      1033
+    ],
+    "wr_size": [
+      2958,
+      1440
+    ],
+    "wr_depth": [
+      45934,
+      150
+    ],
+    "leaks": [],
+    "lean_exists": true,
+    "lean_forbidden": [],
+    "lean_axioms_prints": 127,
+    "size": {
+      "exists": true,
+      "live_luts": 2045,
+      "max_k": 6,
+      "levels": 1983,
+      "non_lut": [],
+      "total_cells": 2045,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=2045  maxK=6  levels=1983",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": true,
+      "lrat_out": "[VERIFIED] audit[sqrt:size]: checkLratEquiv = true (src=57104 cells -> dst=2045 LUT-6 cells, 453335 LRAT steps; json=8312ms, cert=1776ms, check=841ms) => mDst \u2243_sync mSrc"
+    },
+    "depth": {
+      "exists": true,
+      "live_luts": 32617,
+      "max_k": 6,
+      "levels": 27,
+      "non_lut": [],
+      "total_cells": 32617,
+      "yosys_check_ok": true,
+      "yosys_native_out": "[native $lut <=6]        top: LUT6=32617  maxK=6  levels=27",
+      "sim_ok": true,
+      "sim_out": "[sim] PASS: 64 vectors matched bit-for-bit (seed=42, warmup=0)",
+      "lrat_ok": null
+    }
+  }
+}

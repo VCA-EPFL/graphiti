@@ -1,0 +1,19 @@
+{
+  "DESIGN_NAME": "serv_top_opt",
+  "VERILOG_FILES": [
+    "dir::serv_top_opt.v"
+  ],
+  "CLOCK_PORT": "clk",
+  "CLOCK_NET": "clk",
+  "CLOCK_PERIOD": 20.0,
+  "PDK": "sky130A",
+  "STD_CELL_LIBRARY": "sky130_fd_sc_hd",
+  "SYNTH_STRATEGY": "AREA 0",
+  "FP_SIZING": "relative",
+  "FP_CORE_UTIL": 45,
+  "PL_TARGET_DENSITY_PCT": 55,
+  "RUN_HEURISTIC_DIODE_INSERTION": true,
+  "DESIGN_IS_CORE": false,
+  "FP_PDN_MULTILAYER": false,
+  "RT_MAX_LAYER": "met4"
+}
