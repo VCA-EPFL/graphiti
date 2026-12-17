@@ -28,7 +28,7 @@ theorem cast_first {β : Type _ → Type _} {a b : (Σ α, β α)} (h : a = b) :
 
 theorem rw_rule_execution {S : Type _} {a b : Σ (T : Type _), S → T → S → Prop}
 {s s'} {v : a.fst} (h : a = b := by simp [drunfold]; rfl) :
-  a.snd s v s' ↔ b.snd s ((cast_first h).mp v) s' := by subst_vars; rfl
+  a.snd s v s' ↔ b.snd s (cast (cast_first h) v) s' := by subst_vars; rfl
 
 theorem rule_contains {S} {a : PortMap Ident (Σ T, S → T → S → Prop)} {ident init_i v new_i}:
   (a.getIO ident).2 init_i v new_i →

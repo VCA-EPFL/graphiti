@@ -132,6 +132,14 @@ private theorem getIO_mapVal_append_fst {S S'} {a : PortMap Ident (RelIO S)} {b 
       if a.contains ident then (a.getIO ident).fst else (b.getIO ident).fst := by
   split <;> simp [getIO_mapVal_append_liftL, getIO_mapVal_append_liftR, Module.liftL, Module.liftR, *, -AssocList.contains_eq]
 
+theorem map_liftL_fst {S S' : Type _} (o : Option (RelIO S)) :
+    (o.map (Module.liftL (S' := S'))).map Sigma.fst = o.map Sigma.fst := by
+  cases o <;> simp [Module.liftL]
+
+theorem map_liftR_fst {S : Type _} (o : Option (RelIO S)) :
+    (o.map (Module.liftR (S := S) (S' := S))).map Sigma.fst = o.map Sigma.fst := by
+  cases o <;> simp [Module.liftR]
+
 private theorem find?_isSome_eq_contains {α β} [DecidableEq α] {m : AssocList α β} {k} :
     (m.find? k).isSome = m.contains k :=
   Bool.eq_iff_iff.mpr AssocList.contains_find?_isSome_iff

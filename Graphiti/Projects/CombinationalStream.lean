@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Yann Herklotz
 -/
 
+import Graphiti.Core.Utils.Combinational
 import Graphiti.Core.Graph.ModuleLemmas
 import Graphiti.Core.Graph.ModuleReduction
 import Graphiti.Core.Simp
@@ -14,467 +15,6 @@ import Graphiti.Core.Netlist.VerilogExport
 open Batteries (AssocList)
 
 namespace Graphiti.CombModule
-
-namespace List
-variable {α : Type _} {β : Type _}
-
-theorem zipWith_take {γ : Type _} (l₁ : List α) (l₂ : List β) (n₁ n₂ : ℕ) (f : α → β → γ)
-  : List.zipWith f (l₁.take n₁) (l₂.take n₂) = List.take (min n₁ n₂) (List.zipWith f l₁ l₂)
-  := by
-  rw [List.ext_getElem_iff]
-  split_ands
-  . grind only [= List.length_zipWith, = List.length_take]
-  . intro i h₁ h₂
-    simp only [List.getElem_zipWith, List.getElem_take]
-
-lemma zip_take (l₁ : List α) (l₂ : List β) (n₁ n₂ : ℕ)
-  : List.zip (l₁.take n₁) (l₂.take n₂) = List.take (min n₁ n₂) (l₁.zip l₂)
-  := by unfold List.zip; apply zipWith_take
-
-lemma take_zip (l₁ : List α) (l₂ : List β) (n : ℕ)
-  : List.take n (List.zip l₁ l₂) = List.zip (List.take n l₁) (List.take n l₂)
-  := by unfold List.zip; apply List.take_zipWith
-
-def filter_window [BEq α] (delay: Nat) (a : List α): List Bool :=
-  -- I'd use a List.finRange if it had enough theorems on it but
-  -- I'm not good enough with that kind of type manipulation to do it quickly
-  (List.range a.length).map
-    (fun i => i >= delay ∧ ((a.take (i + 1)).drop (i + 1 - delay)).all (fun v => some v == a[i]?))
-
-theorem length_filter_window [BEq α] (delay : Nat) (a : List α) :
-    (filter_window delay a).length = a.length := by
-      simp [List.length_range, filter_window]
-
-theorem filter_window_nil [BEq α] (delay : Nat) :
-    filter_window delay ([] : List α) = [] := by
-      rfl
-
-theorem filter_window_get [BEq α] (delay : Nat) (a : List α) (i : Nat)
-    (hi : i < a.length) :
-    (filter_window delay a)[i]'(by rw [length_filter_window]; assumption) = (Bool.and (i >= delay) (((a.take (i + 1)).drop (i + 1 - delay)).all
-      (fun v => some v == a[i]?))) := by
-        unfold filter_window; grind;
-
-theorem filter_window_get_true [BEq α] [LawfulBEq α] (delay : Nat) (a : List α) (i : Nat)
-  (hi: i < a.length)
-  (h_fw : (filter_window delay a)[i]'(by rw [length_filter_window]; assumption) = true)
-  : delay ≤ i ∧ (∀ k, i - delay < k → k ≤ i → a[k]? = a[i]?)
-  := by
-  have Hfw_get := filter_window_get delay a i hi
-  rw [Hfw_get] at h_fw
-  simp only [ge_iff_le, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h_fw
-  simp only [getElem?_pos, true_and, h_fw, hi]
-  intro k
-  intro Hgt Hle
-  have Hget := h_fw.right (a[k])
-    (by
-      rw [List.mem_iff_getElem?]
-      use k - (i + 1 - delay)
-      rw [List.getElem?_drop, List.getElem?_take]
-      simp only [Option.ite_none_right_eq_some]
-      split_ands
-      . omega
-      . rw [List.getElem?_eq_getElem]
-        congr
-        omega
-        omega
-    )
-  rw [beq_iff_eq] at Hget
-  grind only [= getElem?_pos]
-
-theorem filter_window_get_prefix [BEq α] (delay : Nat) (s1 s2 : List α)
-    (h : s1 <+: s2) (i : Nat) (hi : i < s1.length) :
-    (filter_window delay s1)[i]'(by rw [length_filter_window]; assumption) = (filter_window delay s2)[i]'(by rw [length_filter_window]; apply List.IsPrefix.length_le at h; omega) := by
-      obtain ⟨t, ht⟩ := h;
-      conv => enter [2, 1]; rw [← ht]
-      rw [ filter_window_get, filter_window_get ];
-      · rw [ List.take_append_of_le_length ];
-        · grind;
-        · grind;
-      · grind;
-      · exact hi
-
-theorem filter_window_prefix [BEq α] :
-    ∀ delay : Nat, ∀ s1 s2 : List α,
-    s1 <+: s2 →
-    (filter_window delay s1) <+: (filter_window delay s2) := by
-      intros delay s1 s2 hs1s2
-      have h_filter_eq_take : filter_window delay s1 = (filter_window delay s2).take s1.length := by
-        refine' List.ext_get _ _;
-        · rw [ List.length_take, length_filter_window, length_filter_window ];
-          rw [ Nat.min_eq_left ( hs1s2.length_le ) ];
-        · intro n hn hn';
-          simp only [length_filter_window] at hn
-          convert filter_window_get_prefix delay s1 s2 hs1s2 n (by assumption);
-          simp_all [length_filter_window]
-      exact h_filter_eq_take ▸ List.take_prefix _ _
-
-theorem filter_window_take [BEq α] (l : List α) (delay i : ℕ)
-  : (filter_window delay (List.take i l)) = List.take i (filter_window delay l)
-  := by
-  rw [List.ext_getElem_iff]
-  split_ands
-  . simp only [List.length_take, List.length_filter_window]
-  . intro i' h₁ h₂
-    rw [List.getElem_take]
-    apply filter_window_get_prefix
-    . apply List.take_prefix
-    . rw [List.length_take, List.length_filter_window] at h₂
-      rw [List.length_take]
-      assumption
-
-def strict_prefix (s1 s2 : List α) : Prop :=
-  s1.length < s2.length ∧ s1 = s2.take s1.length
-
-infix:50 " <<: " => strict_prefix
-
-theorem strict_prefix_is_prefix (s1 s2 : List α)
-  : s1 <<: s2 → s1 <+: s2
-  := by
-  intro H
-  obtain ⟨_, H⟩ := H
-  rw [H]
-  apply List.take_prefix
-
-theorem strict_prefix_iff_prefix_neq (s1 s2 : List α)
-  : s1 <<: s2 ↔ (s1 <+: s2 ∧ ¬s1 = s2)
-  := by
-  apply Iff.intro
-  . intro H
-    apply And.intro
-    . apply strict_prefix_is_prefix
-      exact H
-    . intro Heq
-      unfold strict_prefix at H
-      grind
-  . intro H
-    obtain ⟨Hp, Hneq⟩ := H
-    unfold strict_prefix
-    apply And.intro
-    . apply Nat.lt_of_le_of_ne
-      . apply List.IsPrefix.length_le
-        exact Hp
-      . intro Heq
-        apply Hneq
-        apply List.IsPrefix.eq_of_length
-        <;> assumption
-    . apply List.prefix_iff_eq_take.mp
-      exact Hp
-
-lemma strict_prefix_iff_prefix_length (s1 s2 : List α)
-  : s1 <<: s2 ↔ (s1 <+: s2 ∧ s1.length < s2.length)
-  := by
-  apply Iff.trans
-  . apply strict_prefix_iff_prefix_neq
-  . apply Iff.intro
-    . intro H
-      obtain ⟨Hp, Hneq⟩ := H
-      apply And.intro
-      . assumption
-      . apply Nat.lt_of_le_of_ne
-        . apply List.IsPrefix.length_le Hp
-        . intro Heq
-          apply Hneq
-          apply List.IsPrefix.eq_of_length
-          <;> assumption
-    . intro H
-      obtain ⟨Hp, Hneq⟩ := H
-      apply And.intro
-      . assumption
-      . intro H
-        have Heq : s1.length = s2.length := by rw [H]
-        grind
-
-def filter_window3 [BEq α] (delay: Nat) (a b c : List α) : List Bool :=
-  List.zipWith Bool.and (filter_window delay a) (List.zipWith Bool.and (filter_window delay b) (filter_window delay c))
-
-theorem length_filter_window3 [BEq α] :
-  ∀ d, ∀ a b c : List α,
-    List.length (filter_window3 d a b c) = min a.length (min b.length c.length)
-  := by
-    intros
-    unfold filter_window3
-    grind only [List.length_zipWith, List.length_filter_window]
-
-lemma zipWith_prefix.{u, v, w} {α : Type u} {β : Type v} {γ : Type w} :
-  ∀f: α → β → γ, ∀ a a': List α, ∀ b b' : List β,
-  a <+: a' → b <+: b' → List.zipWith f a b <+: List.zipWith f a' b'
-  := by
-  intros f a a' b b' Ha Hb
-  revert a' b b'
-  induction a with
-  | nil => simp
-  | cons hd tl iH =>
-    intro a' b b' Ha Hb
-    rw [List.cons_prefix_iff] at Ha
-    obtain ⟨tl', Ha', Ha⟩ := Ha
-    subst_vars
-    unfold List.zipWith
-    cases b
-    . simp
-    . rename_i bHd bTl
-      rw [List.cons_prefix_iff] at Hb
-      obtain ⟨btl', Hb', Hb⟩ := Hb
-      simp only
-      grind only [= List.cons_prefix_cons]
-
-lemma zipWith_strict_prefix.{u, v, w} {α : Type u} {β : Type v} {γ : Type w} :
-  ∀f: α → β → γ, ∀ a a': List α, ∀ b : List β,
-  a <<: a' → a.length < b.length → List.zipWith f a b <<: List.zipWith f a' b
-  := by
-  intros f a a' b H Hlen
-  apply (strict_prefix_iff_prefix_neq (List.zipWith f a b) (List.zipWith f a' b)).mpr
-  apply And.intro
-  . apply zipWith_prefix
-    apply strict_prefix_is_prefix
-    assumption
-    apply List.prefix_rfl
-  . intro Hzip
-    obtain ⟨H, Hneq⟩ := (strict_prefix_iff_prefix_length a a').mp H
-    have H : (List.zipWith f a b).length = (List.zipWith f a' b).length := by rw [Hzip]
-    rw [List.length_zipWith, List.length_zipWith] at H
-    grind
-
-theorem filter_window3_prefix_1 [BEq α] :
-  ∀ delay: Nat, ∀a a' b c : List α,
-  filter_window delay a <+: filter_window delay a' →
-  filter_window3 delay a b c <+: filter_window3 delay a' b c
-  := by
-  intros delay a a' b c H
-  unfold filter_window3
-  generalize (List.zipWith Bool.and (filter_window delay b) (filter_window delay c)) = v
-  apply zipWith_prefix
-  assumption
-  apply List.prefix_rfl
-
-def is_filtered_prefix (filter : List Bool) (s1 s2 : List α) : Prop :=
-  s1.length <= s2.length ∧ s2.length <= filter.length ∧
-  (∀ i : Nat, i < s1.length → filter[i]? = some true → s1[i]? = s2[i]?)
-
--- Notations are weird :(
-notation s1 " <+:{" filter "}" s2:max => is_filtered_prefix filter s1 s2
-
-def is_filtered_strict_prefix (filter : List Bool) (s1 s2 : List α) : Prop :=
-  s1.length < s2.length ∧ s2.length <= filter.length ∧
-  (∀ i : Nat, i < s1.length → filter[i]? = some true → s1[i]? = s2[i]?)
-
-notation s1 " <<:{" filter "}" s2:max => is_filtered_strict_prefix filter s1 s2
-
-theorem filter_prefix_filtered_prefix :
-  ∀ f1 f2, ∀ s1 s2 : List α,
-  is_filtered_prefix f1 s1 s2 →
-  f1 <+: f2 →
-  is_filtered_prefix f2 s1 s2
-  := by
-  intro f1 f2 s1 s2
-  unfold is_filtered_prefix
-  intros H Hprefix
-  obtain ⟨Hslen, Hfslen, Hfsubs⟩ := H
-  and_intros
-  . assumption
-  . grind
-  . intro i Hi Hf
-    apply Hfsubs
-    . assumption
-    . rw [List.getElem?_eq_getElem] at Hf
-      rotate_left
-      next => grind
-
-      rw [List.getElem?_eq_getElem]
-      rotate_left
-      next => grind
-
-      simp at Hf
-      simp
-      rw [← Hf, List.IsPrefix.getElem]
-      assumption
-
-theorem filter_prefix_filtered_strict_prefix :
-  ∀ f1 f2, ∀ s1 s2 : List α,
-    s1 <<:{f1} s2 →
-    f1 <+: f2 →
-    s1 <<:{f2} s2
-  := by
-  intro f1 f2 s1 s2
-  unfold is_filtered_strict_prefix
-  intros H Hprefix
-  obtain ⟨Hslen, Hfslen, Hfsubs⟩ := H
-  and_intros
-  . assumption
-  . grind
-  . intro i Hi Hf
-    apply Hfsubs
-    . assumption
-    . rw [List.getElem?_eq_getElem] at Hf
-      rotate_left
-      next => grind
-
-      rw [List.getElem?_eq_getElem]
-      rotate_left
-      next => grind
-
-      rw [← Hf, List.IsPrefix.getElem]
-      assumption
-
-def filtered_eq (filter : List Bool) (s1 s2 : List α) : Prop :=
-  s1.length = s2.length ∧ filter.length = s1.length ∧
-      (∀ i : Nat, filter[i]? = some true → s1[i]? = s2[i]?)
-
-def select_from_filter (lt lf : List α) (filter : List Bool) : List α :=
-  List.zipWith (fun v p => if v then p.1 else p.2) filter (List.zip lt lf)
-
-def pad_with_list (target : Nat) (pad l : List α) : List α :=
-  l ++ ((pad.drop l.length).take (target - l.length))
-
-theorem length_pad_with_list : ∀ t, ∀ p l : List α, p.length >= t → (pad_with_list t p l).length = max t l.length
-  := by
-    unfold pad_with_list
-    grind only [= List.length_append, = max_def, = List.length_take, = List.length_drop, = min_def]
-
-theorem filtered_eq_select_from_filter :
-  ∀ f, ∀ lt lf : List α, f.length = lt.length → lf.length >= lt.length → filtered_eq f lt (select_from_filter lt lf f)
-    := by
-      intros f lt lf Hfl Hll
-      unfold select_from_filter
-      split_ands
-      . rw [List.length_zipWith, List.length_zip]
-        omega
-      . assumption
-      . intros i Hf
-        rw [List.getElem?_eq_some_iff] at Hf
-        obtain ⟨Hi, Hf⟩ := Hf
-        rw [(getElem?_pos _ _ (by omega))]
-        rw [(getElem?_pos _ _ (by rw [List.length_zipWith, List.length_zip]; omega))]
-        grind only [= List.getElem_zipWith, = List.getElem_zip]
-
-
-lemma pad_with_list_eq_of_prefix (pad l : List α) (h : l <+: pad) :
-    pad_with_list pad.length pad l = pad := by
-      obtain ⟨ k, hk ⟩ := h;
-      simp +decide [ hk.symm, pad_with_list ]
-
-/-
-`select_from_filter` is a prefix of `pad` when carry agrees with pad at
-    all filter-true positions.
--/
-lemma select_from_filter_prefix_of_agree
-    (carry pad : List α) (filter : List Bool)
-    (h : ∀ (i : Nat) (hi_f : i < filter.length) (hi_c : i < carry.length)
-           (hi_p : i < pad.length),
-           filter[i] = true → carry[i] = pad[i]) :
-    select_from_filter carry pad filter <+: pad := by
-      unfold select_from_filter
-      revert carry pad
-      induction filter with
-      | nil =>
-        intros carry pad h
-        exact ⟨ pad, by simp +decide ⟩;
-      | cons f fs ih =>
-        intros carry pad h
-        -- Sloowwww
-        rcases carry with ( _ | ⟨ c, carry ⟩ ) <;> rcases pad with ( _ | ⟨ p, pad ⟩ ) <;> simp_all +decide;
-        -- The first three "by grind" should be simpler but this works.
-        exact ⟨ fun hf => h 0 (by grind) (by grind) (by grind) hf, ih _ _ fun i hi_f hi_c hi_p hi => h ( i + 1 ) ( by grind ) ( by grind ) ( by grind ) hi ⟩
-
-def delay (d: α) (s: List α) := d :: s
-def delayN (n: Nat) (d: α) (s: List α) := (List.replicate n d) ++ s
-
-/-- Stateful scan: like scanl but drops the initial element, so the output
-    has the same length as the input. Each output element depends on the
-    previous state and the current input. -/
-def scanl_drop (f : β → α → β) (init : β) (l : List α) : List β :=
-  (l.scanl f init).drop 1
-
-theorem length_scanl_drop (f : β → α → β) (init : β) (l : List α) :
-    (scanl_drop f init l).length = l.length := by
-  unfold scanl_drop; simp [List.length_drop, List.length_scanl]
-
-theorem scanl_drop_prefix (f : β → α → β) (init : β) (l l' : List α) :
-    l <+: l' → scanl_drop f init l <+: scanl_drop f init l' := by
-  intro h
-  unfold scanl_drop
-  obtain ⟨t, ht⟩ := h; subst ht
-  rw [List.scanl_append]
-  simp only [List.drop_one, ne_eq, List.scanl_ne_nil, not_false_eq_true, List.tail_append_of_ne_nil,
-    List.prefix_append]
-
-theorem scanl_drop_nil (f : β → α → β) (init : β) :
-    scanl_drop f init [] = [] := by
-  unfold scanl_drop; simp
-
-theorem scanl_drop_cons (f : β → α → β) (init : β) (a : α) (l : List α) :
-    scanl_drop f init (a :: l) = f init a :: scanl_drop f (f init a) l := by
-  unfold scanl_drop
-  simp [List.scanl_cons, List.drop_cons]
-  rw [←@List.cons_head_tail _ (List.scanl f (f init a) l)  (by apply List.scanl_ne_nil)]
-  rw [List.head_scanl, List.tail_cons]
-
-theorem getElem_scanl_drop (f : β → α → β) (init : β) (l : List α)
-    (i : Nat) (hi : i < (scanl_drop f init l).length) :
-    (scanl_drop f init l)[i] = (List.take (i + 1) l).foldl f init := by
-  simp only [scanl_drop]
-  simp only [List.getElem_drop, List.length_scanl] at *
-  -- Kinda silly but whatever
-  conv => enter [1, 2]; rw [Nat.add_comm]
-  rw [List.getElem_scanl]
-
-lemma getElem_succ_scanl_drop (f : β → α → β) (init : β) (l : List α)
-    (i : Nat) (hi : i + 1 < (scanl_drop f init l).length)
-  : (scanl_drop f init l)[i + 1] = f ((scanl_drop f init l)[i]) (l[i + 1]'(by grind only [length_scanl_drop]))
-  := by
-  simp only [scanl_drop]
-  rw [List.getElem_drop, List.getElem_drop]
-  conv => lhs; lhs; rw [Nat.add_comm]
-  conv => rhs; lhs; lhs; rw [Nat.add_comm]
-  rw [List.getElem_succ_scanl]
-
-def not (s : List Bool) : List Bool := s.map Bool.not
-def and (s1 s2 : List Bool) : List Bool := List.zipWith Bool.and s1 s2
-def or (s1 s2 : List Bool) : List Bool := List.zipWith Bool.or s1 s2
-def xor (s1 s2 : List Bool) : List Bool := List.zipWith Bool.xor s1 s2
-def nand (s1 s2 : List Bool) : List Bool := not <| and s1 s2
-
-def and3 (s1 s2 s3 : List Bool) : List Bool := List.zipWith Bool.and s1 (List.zipWith Bool.and s2 s3)
-def xor3 (s1 s2 s3 : List Bool) : List Bool := List.zipWith Bool.xor s1 (List.zipWith Bool.xor s2 s3)
-def nand3 (s1 s2 s3 : List Bool) : List Bool := not <| and3 s1 s2 s3
-
-theorem not_prefix (l₁ l₁': List Bool) (h : l₁ <+: l₁')
-  : not l₁ <+: not l₁' := List.IsPrefix.map _ h
-
-theorem nand_prefix (l₁ l₁' l₂ l₂' : List Bool)
-  : l₁ <+: l₁' → l₂ <+: l₂' → (nand l₁ l₂) <+: (nand l₁' l₂')
-  := by
-  intro h1 h2
-  unfold nand
-  apply not_prefix
-  apply zipWith_prefix
-  <;> assumption
-
-theorem zip_prefix {γ : Type _} (l₁ l₁' : List α) (l₂ l₂' : List γ) :
-    l₁ <+: l₁' → l₂ <+: l₂' → List.zip l₁ l₂ <+: List.zip l₁' l₂' := by
-  intro h₁ h₂
-  obtain ⟨t₁, ht₁⟩ := h₁; obtain ⟨t₂, ht₂⟩ := h₂; subst ht₁ ht₂
-  induction l₁ generalizing l₂ t₂ with
-  | nil => simp only [List.zip_nil_left, List.nil_append, List.nil_prefix]
-  | cons hd₁ tl₁ iH =>
-    obtain _ | ⟨hd₂, tl₂⟩ := l₂
-    . simp only [List.zip_nil_right, List.cons_append, List.nil_prefix]
-    . rw [List.cons_append, List.cons_append, List.zip_cons_cons, List.zip_cons_cons]
-      rw [List.prefix_cons_inj]
-      apply iH
-
-theorem dropLast_both_prefix (l l' : List α) :
-    l <+: l' → l.dropLast <+: l'.dropLast := by
-  intro h
-  obtain ⟨t, ht⟩ := h; subst ht
-  simp only [List.dropLast_append, List.isEmpty_iff]
-  cases t <;> dsimp
-  . exact List.prefix_rfl
-  . apply List.IsPrefix.trans
-    . apply List.dropLast_prefix
-    . apply List.prefix_append
-
-end List
 
 -- We thought we needed a top and bot value for streams, essentially operating on 4-valued logic.  However, we do not
 -- need a top-value, because we don't have to signal any errors when two streams do not agree.  Instead, we block the
@@ -489,8 +29,14 @@ end List
 -- generated.
 abbrev D := List Bool
 
-open List
+open Graphiti.Combinational
 open VerilogExport
+
+def and3 (s1 s2 s3 : List Bool) : List Bool :=
+  List.zipWith Bool.and s1 (List.zipWith Bool.and s2 s3)
+def xor3 (s1 s2 s3 : List Bool) : List Bool :=
+  List.zipWith Bool.xor s1 (List.zipWith Bool.xor s2 s3)
+def nand3 (s1 s2 s3 : List Bool) : List Bool := not <| and3 s1 s2 s3
 
 abbrev Named (s : String) (T : Type _) := T
 
@@ -730,19 +276,19 @@ def dff_step (st : Bool × Bool) (pair : Bool × Bool) : Bool × Bool :=
   (if pair.1 && !st.2 then pair.2 else st.1, pair.1)
 
 def dff_raw (clk d : D) : D :=
-  (scanl_drop dff_step (false, false) (List.zip clk d )).map (·.1)
+  (scanlOutputs dff_step (false, false) (List.zip clk d )).map (·.1)
 
 theorem length_dff_raw (clk d : D) : (dff_raw clk d).length = min clk.length d.length
-  := by unfold dff_raw; rw [List.length_map, List.length_scanl_drop, List.length_zip]
+  := by unfold dff_raw; rw [List.length_map, Combinational.length_scanlOutputs, List.length_zip]
 
 theorem dff_raw_take (clk d : D) (a b i : ℕ) (h: i < min (min a clk.length) (min b d.length)) :
   (dff_raw (List.take a clk) (List.take b d))[i]'(by simp only [length_dff_raw, List.length_take]; assumption) = (dff_raw clk d)[i]'(by rw [length_dff_raw]; omega)
   := by
-  unfold dff_raw scanl_drop
+  unfold dff_raw scanlOutputs
   rw [List.getElem_map, List.getElem_map]
   rw [List.getElem_drop, List.getElem_drop]
   rw [List.getElem_scanl, List.getElem_scanl]
-  rw [List.zip_take, List.take_take]
+  rw [Combinational.zip_take_min, List.take_take]
   congr
   omega
 
@@ -755,7 +301,7 @@ def delay_filter_step (state : (Bool × Nat)) (c : Bool) : (Bool × Nat) :=
 
 -- Becomes false for 4 ticks after a rising edge, to let the implementation catch up.
 def delay_filter (clk : D) : D :=
-  (scanl_drop delay_filter_step (false, 0) clk).map (·.2 ≥ 4)
+  (scanlOutputs delay_filter_step (false, 0) clk).map (·.2 ≥ 4)
 
 
 def error_filter_step (time : Nat) (state : (Bool × Option Nat)) (c : Bool) : (Bool × Option Nat) :=
@@ -772,7 +318,7 @@ def error_filter_step (time : Nat) (state : (Bool × Option Nat)) (c : Bool) : (
 -- This is to prevent strange internal states. We need enough space before the falling edge too,
 -- because that's still important to one of the loops.
 def error_filter (clk : D) : D :=
-  (scanl_drop (error_filter_step 3) (false, some 0) clk).map (·.2.isSome)
+  (scanlOutputs (error_filter_step 3) (false, some 0) clk).map (·.2.isSome)
 
 -- def setup_hold_filter_step (hold : Nat) (filtered_d : D) (state : (Bool × Bool × Nat)) (clk : Bool) : (Bool × Bool × Nat) :=
 --  let (clean, prev_c, last_rising) := state
@@ -791,15 +337,15 @@ def setup_hold_filter_step (state : (Bool × Bool)) (c_fd : (Bool × Bool)) : (B
 -- This is because it's simpler to implement, though harder to state...
 def setup_hold_filter (clk d : D) : D :=
   -- 3 = 2 + 1 of setup/hold
-  (scanl_drop setup_hold_filter_step (false, false) (clk.zip (filter_window 3 d))).map (·.2)
+  (scanlOutputs setup_hold_filter_step (false, false) (clk.zip (stabilityMask 3 d))).map (·.2)
 
 def dff_filter (clk d : D) : D :=
-  List.and3 (delay_filter clk) (error_filter clk) (setup_hold_filter clk d)
+  and3 (delay_filter clk) (error_filter clk) (setup_hold_filter clk d)
 
 theorem length_dff_filter (clk d : D) : (dff_filter clk d).length = min clk.length d.length
   := by
   unfold dff_filter delay_filter error_filter and3 setup_hold_filter
-  simp only [List.length_zipWith, List.length_map, List.length_scanl_drop, List.length_zip, List.length_filter_window]
+  simp only [List.length_zipWith, List.length_map, Combinational.length_scanlOutputs, List.length_zip, Combinational.length_stabilityMask]
   simp only [inf_le_left, inf_of_le_right]
 
 theorem dff_filter_take (clk d : D) (a b i : ℕ) (h : i < min (min a clk.length) (min b d.length))
@@ -811,10 +357,10 @@ theorem dff_filter_take (clk d : D) (a b i : ℕ) (h : i < min (min a clk.length
   <;> try apply congrArg₂ Bool.and
 
   all_goals (
-    unfold delay_filter error_filter setup_hold_filter scanl_drop
+    unfold delay_filter error_filter setup_hold_filter scanlOutputs
     simp only [
       List.getElem_map, List.getElem_drop, List.getElem_scanl,
-      List.filter_window_take, List.zip_take,
+      Combinational.stabilityMask_take, Combinational.zip_take_min,
       List.take_take
     ]
     congr
@@ -824,8 +370,8 @@ theorem dff_filter_take (clk d : D) (a b i : ℕ) (h : i < min (min a clk.length
 def et_flip_flop_spec : StringModule (D × D) :=
   { inputs := [ (↑"clk", ⟨ D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s.2 = s'.2 ⟩)
               , (↑"d", ⟨ D, λ s tt s' => s.2 <<: tt ∧ s'.2 = tt ∧ s.1 = s'.1 ⟩)].toAssocList,
-    outputs := [ (↑"q", ⟨ D, λ s tt s' => filtered_eq (dff_filter s.1 s.2) (dff_raw s.1 s.2) tt ∧ s = s' ⟩)
-               , (↑"q_bar", ⟨ D, λ s tt s' => filtered_eq (dff_filter s.1 s.2) (List.not (dff_raw s.1 s.2)) tt ∧ s = s' ⟩)].toAssocList,
+    outputs := [ (↑"q", ⟨ D, λ s tt s' => MaskedEq (dff_filter s.1 s.2) (dff_raw s.1 s.2) tt ∧ s = s' ⟩)
+               , (↑"q_bar", ⟨ D, λ s tt s' => MaskedEq (dff_filter s.1 s.2) (Combinational.not (dff_raw s.1 s.2)) tt ∧ s = s' ⟩)].toAssocList,
     init_state := λ s => s = default
   }
 
@@ -945,7 +491,7 @@ def_module rhsModule : StringModule rhsModuleType :=
   [e| et_ff_buffered_s_lowered, env_s.find? ]
 
 macro "destruct_ands_eqs" : tactic =>
-  `(tactic| with_reducible (repeat cases ‹_ ∧ _›); subst_vars; with_reducible (repeat cases ‹_ = _›))
+  `(tactic| ((with_reducible repeat cases ‹_ ∧ _›); subst_vars; (with_reducible repeat cases ‹_ = _›)))
 
 
 theorem existSR_zero_single_step {S : Type _} (rules : List (S → S → Prop)):
@@ -1056,7 +602,7 @@ lemma option_mb_eq_nand {a b: D} {ra rb: Bool} {i: ℕ}
   (h_b: option_mb_eq b[i]? rb)
   : option_mb_eq (nand a b)[i]? !(ra && rb)
   := by
-  simp only [nand, List.not, List.and, List.getElem?_map, List.getElem?_zipWith]
+  simp only [nand, Combinational.not, Combinational.and, List.getElem?_map, List.getElem?_zipWith]
   grind only [= Option.map_some, = Option.map_none]
 
 lemma option_mb_eq_nand3 {a b c: D} {ra rb rc: Bool} {i: ℕ}
@@ -1065,7 +611,7 @@ lemma option_mb_eq_nand3 {a b c: D} {ra rb rc: Bool} {i: ℕ}
   (h_c: option_mb_eq c[i]? rc)
   : option_mb_eq (nand3 a b c)[i]? !(ra && rb && rc)
   := by
-  simp only [nand3, List.not, List.and3, List.getElem?_map, List.getElem?_zipWith]
+  simp only [nand3, Combinational.not, and3, List.getElem?_map, List.getElem?_zipWith]
   grind only [= Option.map_some, = Option.map_none]
 
 -- Bit messy of a proof but w/e
@@ -1192,14 +738,14 @@ def no_rising_edge_in (clk : D) (lo hi : Nat) : Prop :=
 
 lemma delay_filter_characterization_raw (clk : D) (i cnt : Nat) (v: Bool)
   (hi : i < clk.length)
-  (H : (scanl_drop delay_filter_step (false, 0) clk)[i]'(by rw [List.length_scanl_drop]; assumption) = (v, cnt))
+  (H : (scanlOutputs delay_filter_step (false, 0) clk)[i]'(by rw [Combinational.length_scanlOutputs]; assumption) = (v, cnt))
   : cnt ≤ i + 1 ∧ clk[i] = v ∧ ∀ k, k ≤ i → i < k + cnt → ¬is_rising_edge clk k
   := by
   revert v cnt
   induction i with
   | zero =>
     intro cnt v H
-    rw [List.getElem_scanl_drop] at H
+    rw [Combinational.getElem_scanlOutputs] at H
     rcases clk with _ | ⟨hd, tl⟩
     . contradiction
     . simp [delay_filter_step] at H
@@ -1207,7 +753,7 @@ lemma delay_filter_characterization_raw (clk : D) (i cnt : Nat) (v: Bool)
   | succ i iH =>
     specialize iH (by omega)
     intro cnt v H
-    rw [List.getElem_succ_scanl_drop] at H
+    rw [Combinational.getElem_succ_scanlOutputs] at H
     simp [delay_filter_step] at H
     grind only [= getElem?_pos, is_rising_edge]
 
@@ -1217,11 +763,11 @@ When `delay_filter clk` is true at position `i`, then there's no rising edge wit
 lemma delay_filter_characterization (clk : D) (i : Nat)
     (hi : i < clk.length)
     (hd : (delay_filter clk)[i]'(by
-      unfold delay_filter; simp [List.length_map, length_scanl_drop]; assumption) = true)
+      unfold delay_filter; simp [List.length_map, length_scanlOutputs]; assumption) = true)
   : (∀ r, r ≤ i → is_rising_edge clk r → r + 4 ≤ i)
   := by
   unfold delay_filter at hd
-  let (eq := Heq) (v, cnt) := (scanl_drop delay_filter_step (false, 0) clk)[i]'(by rw [List.length_scanl_drop]; assumption)
+  let (eq := Heq) (v, cnt) := (scanlOutputs delay_filter_step (false, 0) clk)[i]'(by rw [Combinational.length_scanlOutputs]; assumption)
   rw [List.getElem_map] at hd
   rw [Heq, decide_eq_true_eq] at hd; dsimp at hd
   have ⟨Hcnt, Hv, H⟩ := delay_filter_characterization_raw clk i cnt v hi Heq
@@ -1229,15 +775,15 @@ lemma delay_filter_characterization (clk : D) (i : Nat)
 
 lemma error_filter_induct (clk : D) (i j : Nat)
   (hi : i < clk.length) (hj : j ≤ i)
-  (he : (error_filter clk)[i]'(by simp only [error_filter, List.length_map, List.length_scanl_drop];  omega) = true)
-  : (error_filter clk)[j]'(by simp only [error_filter, List.length_map, List.length_scanl_drop]; omega) = true
+  (he : (error_filter clk)[i]'(by simp only [error_filter, List.length_map, Combinational.length_scanlOutputs];  omega) = true)
+  : (error_filter clk)[j]'(by simp only [error_filter, List.length_map, Combinational.length_scanlOutputs]; omega) = true
   := by
   induction hj with
   | refl => exact he
   | @step i H iH =>
     apply iH (by omega)
     unfold error_filter at ⊢ he
-    rw [List.getElem_map, List.getElem_succ_scanl_drop] at he
+    rw [List.getElem_map, Combinational.getElem_succ_scanlOutputs] at he
     simp only [error_filter_step, List.get_eq_getElem, beq_iff_eq, ge_iff_le] at he
 
     by_contra
@@ -1245,25 +791,25 @@ lemma error_filter_induct (clk : D) (i j : Nat)
 
 lemma error_filter_characterization_raw (clk : D) (i cnt : Nat) (v: Bool)
   (hi : i < clk.length)
-  (H: (scanl_drop (error_filter_step 3) (false, some 0) clk)[i]'(by rw [List.length_scanl_drop]; assumption) = (v, some cnt))
+  (H: (scanlOutputs (error_filter_step 3) (false, some 0) clk)[i]'(by rw [Combinational.length_scanlOutputs]; assumption) = (v, some cnt))
   : 0 < cnt ∧ ∀ k, i + 1 - cnt ≤ k → k ≤ i → clk[k]? = some v
   := by
   revert v cnt
   induction i with
   | zero =>
     intro cnt v H
-    rw [List.getElem_scanl_drop] at H
+    rw [Combinational.getElem_scanlOutputs] at H
     rcases clk with _ | ⟨hd, tl⟩
     . contradiction
     . simp [error_filter_step] at H
       grind only [List.getElem?_cons_zero]
   | succ i iH =>
     intro cnt v H
-    rw [List.getElem_succ_scanl_drop] at H
+    rw [Combinational.getElem_succ_scanlOutputs] at H
     conv at H => enter [1, 0]; unfold error_filter_step
     simp only [List.get_eq_getElem, beq_iff_eq, ge_iff_le, Prod.mk.injEq] at H
     obtain ⟨clkV, H⟩ := H
-    rcases Hprev : (scanl_drop (error_filter_step 3) (false, some 0) clk)[i]'(by rw [List.length_scanl_drop]; omega)
+    rcases Hprev : (scanlOutputs (error_filter_step 3) (false, some 0) clk)[i]'(by rw [Combinational.length_scanlOutputs]; omega)
       with ⟨prevClk, _ | prevCnt⟩
     <;> simp only [Hprev, reduceCtorEq] at H
     split_ifs at H with Hb1 Hb2
@@ -1284,7 +830,7 @@ lemma error_filter_characterization_raw (clk : D) (i cnt : Nat) (v: Bool)
 lemma error_filter_characterization (clk : D) (i : Nat)
     (hi : i < clk.length)
     (he : (error_filter clk)[i]'(by
-      unfold error_filter; simp [List.length_map, length_scanl_drop]; assumption) = true)
+      unfold error_filter; simp [List.length_map, length_scanlOutputs]; assumption) = true)
   : ∀ t, 0 < t → t ≤ i →
       clk[t]? ≠ clk[t - 1]? →
       (∀ k, t - 3 ≤ k → k < t → clk[k]? = clk[t - 1]?)
@@ -1293,7 +839,7 @@ lemma error_filter_characterization (clk : D) (i : Nat)
   have Hpt := error_filter_induct _ _ (t-1) hi (by omega) he
   unfold error_filter at Hpt
   rw [List.getElem_map] at Hpt
-  rcases Hv : (scanl_drop (error_filter_step 3) (false, some 0) clk)[t-1]'(by rw [List.length_scanl_drop]; omega)
+  rcases Hv : (scanlOutputs (error_filter_step 3) (false, some 0) clk)[t-1]'(by rw [Combinational.length_scanlOutputs]; omega)
     with ⟨v, _ | cnt⟩
   <;> rw [Hv] at Hpt <;> simp only [Option.isSome_none, Option.isSome_some, Bool.false_eq_true] at Hpt
   clear Hpt
@@ -1304,7 +850,7 @@ lemma error_filter_characterization (clk : D) (i : Nat)
   have Ht := error_filter_induct _ _ t hi (by omega) he
   unfold error_filter at Ht
   conv at Ht => lhs; lhs; rw [←@Nat.sub_one_add_one t (by omega)]
-  rw [List.getElem_map, List.getElem_succ_scanl_drop, Hv] at Ht
+  rw [List.getElem_map, Combinational.getElem_succ_scanlOutputs, Hv] at Ht
   conv at Ht => enter [1, 1, 1, 3, 2]; rw [Nat.sub_one_add_one (by omega)]
   simp only [error_filter_step, beq_iff_eq, ge_iff_le] at Ht
 
@@ -1321,9 +867,9 @@ lemma error_filter_characterization (clk : D) (i : Nat)
 
 lemma sh_f_characterization_raw_1 (clk fd : D) (i : Nat)
   (hi_c : i < clk.length) (hi_d : i < fd.length)
-  : ((scanl_drop setup_hold_filter_step (false, false) (clk.zip fd))[i]'(by rw [List.length_scanl_drop, List.length_zip]; omega)).1 = clk[i]
+  : ((scanlOutputs setup_hold_filter_step (false, false) (clk.zip fd))[i]'(by rw [Combinational.length_scanlOutputs, List.length_zip]; omega)).1 = clk[i]
   := by
-  rw [List.getElem_scanl_drop]
+  rw [Combinational.getElem_scanlOutputs]
   unfold setup_hold_filter_step
   rw [List.take_add_one, List.foldl_append]
   rw [List.getElem?_eq_getElem (by rw [List.length_zip]; omega), Option.toList_some, List.foldl_cons, List.foldl_nil]
@@ -1332,35 +878,35 @@ lemma sh_f_characterization_raw_1 (clk fd : D) (i : Nat)
 
 
 /-- When `setup_hold_filter data clk` is true at position `i`, there is a most-recent rising edge
-  and the data was stable (filter_window 3) at it. -/
+  and the data was stable (stabilityMask 3) at it. -/
 lemma setup_hold_filter_characterization (clk data : D) (i : Nat)
     (hi_c : i < clk.length) (hi_d : i < data.length)
     (hs : (setup_hold_filter clk data)[i]'(by
-      unfold setup_hold_filter; simp [List.length_map, length_scanl_drop, List.length_zip,
-        List.length_filter_window]; omega) = true)
+      unfold setup_hold_filter; simp [List.length_map, length_scanlOutputs, List.length_zip,
+        Combinational.length_stabilityMask]; omega) = true)
   : ∃r, ∃(hr: r ≤ i), is_rising_edge clk r ∧ no_rising_edge_in clk r i ∧
-      (filter_window 3 data)[r]'(by rw [List.length_filter_window]; omega) = true
+      (stabilityMask 3 data)[r]'(by rw [Combinational.length_stabilityMask]; omega) = true
   := by
   induction i with
   | zero =>
     suffices False by trivial
     conv at hs =>
       unfold setup_hold_filter
-      rw [List.getElem_map, List.getElem_scanl_drop, List.take_add_one, List.take_zero, List.nil_append]
-      rw [List.getElem?_eq_getElem (by rw [List.length_zip, List.length_filter_window]; omega)]
+      rw [List.getElem_map, Combinational.getElem_scanlOutputs, List.take_add_one, List.take_zero, List.nil_append]
+      rw [List.getElem?_eq_getElem (by rw [List.length_zip, Combinational.length_stabilityMask]; omega)]
       rw [Option.toList_some, List.foldl_cons, List.foldl_nil]
       rw [List.getElem_zip]
       unfold setup_hold_filter_step
       dsimp
     simp at hs
-    have H := (List.filter_window_get_true 3 data 0 (by omega) hs.right).left
+    have H := (Combinational.stable_of_stabilityMask_eq_true 3 data 0 (by omega) hs.right).left
     contradiction
   | succ i iH =>
     specialize iH (by omega) (by omega)
     unfold setup_hold_filter at hs
-    rw [List.getElem_map, List.getElem_succ_scanl_drop, List.getElem_zip] at hs
+    rw [List.getElem_map, Combinational.getElem_succ_scanlOutputs, List.getElem_zip] at hs
     simp [setup_hold_filter_step] at hs
-    rw [sh_f_characterization_raw_1 _ _ _ (by omega) (by rw [List.length_filter_window]; omega)] at hs
+    rw [sh_f_characterization_raw_1 _ _ _ (by omega) (by rw [Combinational.length_stabilityMask]; omega)] at hs
     split_ifs at hs with H
     . use (i + 1)
       use (by omega)
@@ -1442,7 +988,7 @@ lemma dff_filter_implies_re_stable(clk data : D) (i : Nat)
   (h_filt : (dff_filter clk data)[i]'(by rw [length_dff_filter]; omega) = true)
   : ∀ r, is_rising_edge clk r → no_rising_edge_in clk r i →
       (hr : r < i) →
-      (filter_window 3 data)[r]'(by rw [List.length_filter_window]; omega) = true
+      (stabilityMask 3 data)[r]'(by rw [Combinational.length_stabilityMask]; omega) = true
   := by
   unfold dff_filter and3 at h_filt
   rw [List.getElem_zipWith, List.getElem_zipWith] at h_filt
@@ -1465,9 +1011,9 @@ lemma dff_filter_implies_re_stable(clk data : D) (i : Nat)
 
 lemma scanl_dff_step_clk (clk data : D) (init : Bool × Bool) (i: Nat)
   (h_i_c : i < clk.length) (h_i_d : i < data.length)
-  : ((scanl_drop dff_step init (List.zip clk data))[i]'(by rw [List.length_scanl_drop, List.length_zip]; omega)).2 = clk[i]
+  : ((scanlOutputs dff_step init (List.zip clk data))[i]'(by rw [Combinational.length_scanlOutputs, List.length_zip]; omega)).2 = clk[i]
   := by
-  rw [List.getElem_scanl_drop]
+  rw [Combinational.getElem_scanlOutputs]
   rw [List.take_add_one, List.foldl_append]
   rw [List.getElem?_eq_getElem (by rw [List.length_zip]; omega)]
   rw [Option.toList_some, List.foldl_cons, List.foldl_nil]
@@ -1489,7 +1035,7 @@ lemma dff_raw_at_rising_edge (clk data : D) (i r : Nat)
     cases r with
     | zero => have h_f := h_rise.1; contradiction
     | succ pr =>
-      simp [scanl_drop]
+      simp [scanlOutputs]
       repeat rw [List.take_add_one, List.foldl_append]
       repeat rw [List.getElem?_eq_getElem (by rw [List.length_zip]; omega)]
       repeat rw [List.getElem?_eq_getElem (by omega)] at h_rise
@@ -1499,11 +1045,11 @@ lemma dff_raw_at_rising_edge (clk data : D) (i r : Nat)
       simp only [dff_step, Bool.true_and, Bool.not_false, ↓reduceIte]
   | @step i hi ih =>
     unfold dff_raw
-    simp only [Nat.succ_eq_add_one, List.getElem_map, getElem_scanl_drop]
+    simp only [Nat.succ_eq_add_one, List.getElem_map, getElem_scanlOutputs]
     rw [List.take_add_one, List.foldl_append]
     rw [List.getElem?_eq_getElem (by rw [List.length_zip]; omega)]
     rw [Option.toList_some, List.foldl_cons, List.foldl_nil]
-    rw [←List.getElem_scanl_drop _ _ _ _ (by rw [List.length_scanl_drop, List.length_zip]; omega)]
+    rw [←Combinational.getElem_scanlOutputs _ _ _ _ (by rw [Combinational.length_scanlOutputs, List.length_zip]; omega)]
     rw [List.getElem_zip]
     conv => enter [1, 1, 0]; unfold dff_step
     dsimp
@@ -1663,8 +1209,8 @@ lemma sim_eq_dff_raw_when_filtered (clk data : D) (i : Nat)
   -- Apply `dff_filter_implies_re_stable` to get setup_hold_filter[i] = true.
   have h_filter_window := (dff_filter_implies_re_stable clk data i h_i_c h_i_d h_filt)
     r h_rising h_no_r (by omega) -- We only care about this rising edge.
-  -- Apply `filter_window_get_true` to get r ≥ 3 and data stability.
-  have ⟨hr_ge_3, hr_data_stable⟩ := filter_window_get_true _ data r ( by omega ) h_filter_window
+  -- Apply `stable_of_stabilityMask_eq_true` to get r ≥ 3 and data stability.
+  have ⟨hr_ge_3, hr_data_stable⟩ := stable_of_stabilityMask_eq_true _ data r ( by omega ) h_filter_window
 
   -- Clock is low before and high after the rising edge
   have hr_low_before := dff_filter_implies_low_before_rising clk data i r h_i_c h_i_d (by omega) h_filt h_rising
@@ -1720,7 +1266,7 @@ theorem lhs_wf_len (lhs: lhsModuleType) (h_wf: lhs_wf lhs)
   apply List.IsPrefix.length_le at HG
   apply List.IsPrefix.length_le at HH
 
-  simp only [delay, List.nand, List.nand3, List.not, List.and3, List.and, List.length_map, List.length_zipWith, List.length_cons] at *
+  simp only [delay, Combinational.nand, nand3, Combinational.not, and3, Combinational.and, List.length_map, List.length_zipWith, List.length_cons] at *
   omega
 
 lemma extension_length {α : Type _}
@@ -1736,36 +1282,36 @@ lemma extension_length {α : Type _}
 
 lemma delay_nand_prefix (a b a' b' : D)
   (h_a : a <+: a') (h_b : b <+: b')
-  : (delay false (List.nand a b)) <+: (delay false (List.nand a' b'))
+  : (delay false (Combinational.nand a b)) <+: (delay false (Combinational.nand a' b'))
   := by
-  unfold delay List.nand List.not List.and
+  unfold delay Combinational.nand Combinational.not Combinational.and
   rw [List.prefix_cons_inj, List.prefix_map_iff_of_injective]
-  apply List.zipWith_prefix _ _ _ _ _ h_a h_b
+  apply Combinational.zipWith_isPrefix _ _ _ _ _ h_a h_b
   unfold Function.Injective
   grind only
 
 lemma delay_nand3_prefix (a b c a' b' c' : D)
   (h_a : a <+: a') (h_b : b <+: b') (h_c : c <+: c')
-  : (delay false (List.nand3 a b c)) <+: (delay false (List.nand3 a' b' c'))
+  : (delay false (nand3 a b c)) <+: (delay false (nand3 a' b' c'))
   := by
-  unfold delay List.nand3 List.not List.and3
+  unfold delay nand3 Combinational.not and3
   rw [List.prefix_cons_inj, List.prefix_map_iff_of_injective]
-  apply List.zipWith_prefix _ _ _ _ _ h_a
-  apply List.zipWith_prefix _ _ _ _ _ h_b h_c
+  apply Combinational.zipWith_isPrefix _ _ _ _ _ h_a
+  apply Combinational.zipWith_isPrefix _ _ _ _ _ h_b h_c
   unfold Function.Injective
   grind only
 
 lemma delay_nand_prefix' (a b a' b' x : D)
   (h_a : a <+: a') (h_b : b <+: b')
-  (h_x : x <+: (delay false (List.nand a b)))
-  : x <+: (delay false (List.nand a' b'))
+  (h_x : x <+: (delay false (Combinational.nand a b)))
+  : x <+: (delay false (Combinational.nand a' b'))
   := by grind only [List.IsPrefix.trans, delay_nand_prefix]
 
 
 lemma delay_nand3_prefix' (a b c a' b' c' x : D)
   (h_a : a <+: a') (h_b : b <+: b') (h_c : c <+: c')
-  (h_x : x <+: (delay false (List.nand3 a b c)))
-  : x <+: (delay false (List.nand3 a' b' c'))
+  (h_x : x <+: (delay false (nand3 a b c)))
+  : x <+: (delay false (nand3 a' b' c'))
   := by grind only [List.IsPrefix.trans, delay_nand3_prefix]
 
 instance : MatchInterface lhsModule rhsModule := by
@@ -1823,7 +1369,7 @@ theorem refines' :
 
             -- Unwrap the basic consistency stuff
             unfold lhs_wf at ⊢ HlWF
-            grind only [List.strict_prefix_is_prefix, List.IsPrefix.trans]
+            grind only [Combinational.IsStrictPrefix.isPrefix, List.IsPrefix.trans]
         . -- data line
           destruct_ands_eqs
           rename_i Hstrict_less
@@ -1842,7 +1388,7 @@ theorem refines' :
 
             -- Unwrap the basic consistency stuff
             unfold lhs_wf at ⊢ HlWF
-            grind only [List.IsPrefix.trans, delay_nand_prefix, ← List.prefix_rfl, strict_prefix_is_prefix]
+            grind only [List.IsPrefix.trans, delay_nand_prefix, ← List.prefix_rfl, IsStrictPrefix.isPrefix]
       . exfalso; exact (PortMap.getIO_not_contained_false h HContains)
     . -- Outputs
       intro ident ⟨on5f, ⟨⟩, on1, on3, oclkf, on6f, ⟨on4_1, on4_2⟩, on3f, on4f, on5, on6, on2f, on2⟩ v h
@@ -1873,21 +1419,21 @@ theorem refines' :
               indexed_rule_or_rfl 3 (bclk_out = nClk)
               rename_i Hneq
               simp
-              grind only [strict_prefix_iff_prefix_neq, = List.prefix_take_iff, List.take_prefix]
+              grind only [isStrictPrefix_iff_isPrefix_and_ne, = List.prefix_take_iff, List.take_prefix]
             . -- Update the data line
               indexed_rule_or_rfl 2 (bd_out = nD)
               rename_i Hneq
               simp
               rw [and_comm, and_self_left]
-              grind only [strict_prefix_iff_prefix_neq, = List.prefix_take_iff, List.take_prefix]
+              grind only [isStrictPrefix_iff_isPrefix_and_ne, = List.prefix_take_iff, List.take_prefix]
             . -- Update the future-sight line
               indexed_rule_or_rfl 1 (fs = nFs)
               rename_i Hneq
               simp
-              unfold filtered_eq
+              unfold MaskedEq
 
               with_reducible split_ands
-              <;> try grind only [!length_dff_filter, !length_dff_raw, List.strict_prefix_iff_prefix_neq, List.prefix_iff_eq_take, = List.length_take, = List.take_take]
+              <;> try grind only [!length_dff_filter, !length_dff_raw, Combinational.isStrictPrefix_iff_isPrefix_and_ne, List.prefix_iff_eq_take, = List.length_take, = List.take_take]
 
               intro i H
               apply List.getElem_of_getElem? at H
@@ -1919,7 +1465,7 @@ theorem refines' :
       rw [List.mem_iff_getElem] at Hin
       obtain ⟨i, Hidx, Hin⟩ := Hin
       dsimp [lhsModule, nand_sm, nand_m, nand3_sm, nand3_m, fork_sm, fork_m, fork3_sm, fork3_m, sink_sm, sink_m,
-        NatModule.stringify, Module.mapIdent] at Hidx
+        NatModule.stringify, Module.mapIdent, List.map] at Hidx
 
       obtain ⟨n2_1, n2_2⟩ := n2; obtain ⟨n6_1, n6_2⟩ := n6;
       obtain ⟨n5_1, n5_2⟩ := n5; obtain ⟨n3_1, n3_2, n3_3⟩ := n3
@@ -1930,9 +1476,8 @@ theorem refines' :
       -- Split all 18 internal transitions
       rcases i with H | H | H | H | H | H | H | H | H | H | H | H | H | H | H | H | H | H | rest
       rotate_right
-      simp only [List.length_append, List.length_map, List.length_nil, List.length_cons,
+      simp +arith only [List.length_append, List.length_map, List.length_nil, List.length_cons,
         Nat.add_zero, Nat.zero_add] at Hidx
-      omega -- Eliminate an impossible case
 
       -- Simplify the internal transitions' meaning
       all_goals (
@@ -1968,7 +1513,7 @@ theorem refines' :
         clear * - HlWF Ha
         dsimp [lhs_wf] at ⊢ HlWF
         destruct_ands_eqs
-        rw [List.strict_prefix_iff_prefix_length] at ‹_ <<: _›
+        rw [Combinational.isStrictPrefix_iff_isPrefix_and_length_lt] at ‹_ <<: _›
         destruct_ands_eqs
         simp only [List.prefix_rfl, true_and]
         with_reducible split_ands
@@ -2067,8 +1612,8 @@ def full_adder_spec_m (s : String := "") : StringModule (Named s (D × D × D)) 
   { inputs := [(↑"a", ⟨ Named s!"{s}.a" D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩),
                (↑"b", ⟨ Named s!"{s}.b" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ⟩),
                (↑"cin", ⟨ Named s!"{s}.c" D, λ s tt s' => s.2.2 <<: tt ∧ s'.2.2 = tt ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ⟩)].toAssocList,
-    outputs := [ (↑"s", ⟨ Named s!"{s}.s" D, λ s tt s' => s = s' ∧ filtered_eq (filter_window3 3 s.1 s.2.1 s.2.2) (adcb s.1 s.2.1 s.2.2).2 tt ⟩)
-               , (↑"cout", ⟨ Named s!"{s}.c" D, λ s tt s' => s = s' ∧ filtered_eq (filter_window3 3 s.1 s.2.1 s.2.2) (adcb s.1 s.2.1 s.2.2).1 tt ⟩)].toAssocList
+    outputs := [ (↑"s", ⟨ Named s!"{s}.s" D, λ s tt s' => s = s' ∧ MaskedEq (stabilityMask3 3 s.1 s.2.1 s.2.2) (adcb s.1 s.2.1 s.2.2).2 tt ⟩)
+               , (↑"cout", ⟨ Named s!"{s}.c" D, λ s tt s' => s = s' ∧ MaskedEq (stabilityMask3 3 s.1 s.2.1 s.2.2) (adcb s.1 s.2.1 s.2.2).1 tt ⟩)].toAssocList
     init_state := λ s => s = default
   }
 
@@ -2210,7 +1755,7 @@ def φ (lhs: full_adder_imp_t) (rhs : full_adder_spec_t) : Prop :=
   let ((lA, lB), (), (lCin, ha1s), (ha1c, ha2c)) := lhs
   let (fs_s, (aA, aB, aC), (), (ba_in, ba_out), (bb_in, bb_out), (bc_in, bc_out), fs_c) := rhs
   let lenS := (delay false (xor lCin ha1s)).length
-  let filter := (filter_window3 3 aA aB aC)
+  let filter := (stabilityMask3 3 aA aB aC)
   -- Input states must be equivalent
   lA = ba_in ∧ lB = bb_in ∧ lCin = bc_in ∧
   -- Internal state of the impl is logical.
@@ -2218,7 +1763,7 @@ def φ (lhs: full_adder_imp_t) (rhs : full_adder_spec_t) : Prop :=
   -- Internal state of the spec is logical.
   aA = ba_out ∧ aB = bb_out ∧ aC = bc_out ∧
   ba_out <+: ba_in ∧ bb_out <+: bb_in ∧ bc_out <+: bc_in ∧
-  filtered_eq filter (adcb aA aB aC).2 fs_s ∧ -- Could be reduced to a simple length match
+  MaskedEq filter (adcb aA aB aC).2 fs_s ∧ -- Could be reduced to a simple length match
   -- Our spec doesn't move ahead of the impl
   aA.length <= lenS ∧ aB.length <= lenS ∧ aC.length <= lenS ∧
   fs_s <+: (delay false (xor lCin ha1s))
@@ -2231,27 +1776,27 @@ def φ (lhs: full_adder_imp_t) (rhs : full_adder_spec_t) : Prop :=
 -- this is because they really only exist as tools to prove refinement
 
 /-
-Extracts the componentwise conjunction from `filter_window3`.
+Extracts the componentwise conjunction from `stabilityMask3`.
 -/
 -- Maybe we could simplify those length proofs?
 lemma filter_window3_getElem_and (a b c : List Bool) (i : Nat)
-    (hi : i < (filter_window3 3 a b c).length) :
-    (filter_window3 3 a b c)[i] = true ↔
-    (filter_window 3 a)[i]'(by simp only [filter_window3, List.length_zipWith, length_filter_window, lt_inf_iff] at hi; rw [length_filter_window]; omega) = true ∧
-    (filter_window 3 b)[i]'(by simp only [filter_window3, List.length_zipWith, length_filter_window, lt_inf_iff] at hi; rw [length_filter_window]; omega) = true ∧
-    (filter_window 3 c)[i]'(by simp only [filter_window3, List.length_zipWith, length_filter_window, lt_inf_iff] at hi; rw [length_filter_window]; omega) = true := by
-      unfold filter_window3;
+    (hi : i < (stabilityMask3 3 a b c).length) :
+    (stabilityMask3 3 a b c)[i] = true ↔
+    (stabilityMask 3 a)[i]'(by simp only [stabilityMask3, List.length_zipWith, length_stabilityMask, lt_inf_iff] at hi; rw [length_stabilityMask]; omega) = true ∧
+    (stabilityMask 3 b)[i]'(by simp only [stabilityMask3, List.length_zipWith, length_stabilityMask, lt_inf_iff] at hi; rw [length_stabilityMask]; omega) = true ∧
+    (stabilityMask 3 c)[i]'(by simp only [stabilityMask3, List.length_zipWith, length_stabilityMask, lt_inf_iff] at hi; rw [length_stabilityMask]; omega) = true := by
+      unfold stabilityMask3;
       grind only [= List.getElem_zipWith]
 
 -- This def was given by Aristotle. It works and makes sense, but jeez.
 /-
-If `filter_window 3 a` is `true` at index `i` (with `i < a.length`), then `i ≥ 3`
+If `stabilityMask 3 a` is `true` at index `i` (with `i < a.length`), then `i ≥ 3`
     and elements at indices `i-1` and `i-2` equal the element at index `i`.
 -/
 lemma filter_window_3_stable (a : List Bool) (i : Nat) (hi : i < a.length) :
-    (filter_window 3 a)[i]'(by rw [length_filter_window]; exact hi) = true →
+    (stabilityMask 3 a)[i]'(by rw [length_stabilityMask]; exact hi) = true →
     i ≥ 3 ∧ a[i - 1]'(by omega) = a[i] ∧ a[i - 2]'(by omega) = a[i] := by
-      unfold filter_window
+      unfold stabilityMask
       rcases i with ( _ | _ | _ | i )
       <;> try (grind only [= List.getElem_map, = List.getElem_range])
       by_cases H : a[i + 1 + 1 + 1] <;>
@@ -2265,21 +1810,21 @@ lemma filter_window_3_stable (a : List Bool) (i : Nat) (hi : i < a.length) :
         grind only
       )
 /-
-At filter-true positions of `filter_window3 3 a b cin`, the carry (adcb sum)
+At filter-true positions of `stabilityMask3 3 a b cin`, the carry (adcb sum)
     agrees with the delayed XOR computation.
 -/
 lemma sum_pad_agree_at_stable (a b cin : List Bool)
     (i : Nat)
-    (hi_f : i < (filter_window3 3 a b cin).length)
+    (hi_f : i < (stabilityMask3 3 a b cin).length)
     (hi_c : i < ((adcb a b cin).2).length)
     (hi_p : i < (delay false (xor cin (delay false (xor a b)))).length)
-    (hfilter : (filter_window3 3 a b cin)[i] = true) :
+    (hfilter : (stabilityMask3 3 a b cin)[i] = true) :
     ((adcb a b cin).2)[i] = (delay false (xor cin (delay false (xor a b))))[i] := by
       -- Extract the stability conditions from `filter_window3_getElem_and` and `filter_window_3_stable`.
       obtain ⟨ha_w, hb_w, hc_w⟩ := (filter_window3_getElem_and a b cin i hi_f).mp hfilter
       unfold adcb at hi_c
       simp at hi_c
-      unfold delay List.xor at hi_p
+      unfold delay Combinational.xor at hi_p
       simp at hi_p
 
       obtain ⟨hi_m, ha_1, ha_2⟩ := filter_window_3_stable a i (by grind only) ha_w
@@ -2288,7 +1833,7 @@ lemma sum_pad_agree_at_stable (a b cin : List Bool)
       destruct_ands_eqs
       clear ha_w hb_w hc_w hfilter hi_f
 
-      unfold adcb delay List.xor BitVec.adcb
+      unfold adcb delay Combinational.xor BitVec.adcb
       rw [List.getElem_map, List.getElem_zip, List.getElem_zip]
       grind only [= List.getElem_cons, = List.getElem_zipWith]
 
@@ -2305,14 +1850,14 @@ lemma adcb_snd_agrees (a b c a' b' c' : D) (i: Nat)
 
 lemma getElem_delay_xor_agrees_r (a b l : D) (i: Nat)
   (h_mid : a <+: b)
-  (h_lhs : i < (delay false (List.xor l a)).length)
-  : (delay false (List.xor l a))[i] = (delay false (List.xor l b))[i]'
+  (h_lhs : i < (delay false (Combinational.xor l a)).length)
+  : (delay false (Combinational.xor l a))[i] = (delay false (Combinational.xor l b))[i]'
     (by
-      unfold List.xor delay at *
+      unfold Combinational.xor delay at *
       grind only [= List.length_cons, = List.length_zipWith, usr List.IsPrefix.length_le, = min_def]
     )
   := by
-  unfold delay List.xor
+  unfold delay Combinational.xor
   cases i with
   | zero => rfl
   | succ i =>
@@ -2323,39 +1868,39 @@ lemma getElem_delay_xor_agrees_r (a b l : D) (i: Nat)
 
 
 lemma delay_xor_prefix_l (l l' r : D)
-  : l <+: l' → (delay false (List.xor l r)) <+: (delay false (List.xor l' r))
+  : l <+: l' → (delay false (Combinational.xor l r)) <+: (delay false (Combinational.xor l' r))
   := by
   intro H
-  unfold List.xor delay
+  unfold Combinational.xor delay
   rw [List.prefix_cons_inj]
-  apply List.zipWith_prefix
+  apply Combinational.zipWith_isPrefix
   assumption; apply List.prefix_rfl
 
 lemma delay_xor_prefix_r (l r r' : D)
-  : r <+: r' → (delay false (List.xor l r)) <+: (delay false (List.xor l r'))
+  : r <+: r' → (delay false (Combinational.xor l r)) <+: (delay false (Combinational.xor l r'))
   := by
   intro H
-  unfold List.xor delay
+  unfold Combinational.xor delay
   rw [List.prefix_cons_inj]
-  apply List.zipWith_prefix
+  apply Combinational.zipWith_isPrefix
   apply List.prefix_rfl; assumption
 
 lemma filtered_eq_impl_out (a b c a' b' c' h h' : D)
   (Ha: a' <+: a) (Hb: b' <+: b) (Hc: c' <+: c)
-  (Hmid: h <+: delay false (List.xor a b))
-  (Hend: h' <+: (delay false (List.xor c h)))
+  (Hmid: h <+: delay false (Combinational.xor a b))
+  (Hend: h' <+: (delay false (Combinational.xor c h)))
   (Hlen_end: List.length (adcb a' b' c').2 = List.length h')
-  : filtered_eq (filter_window3 3 a' b' c') (adcb a' b' c').2 h'
+  : MaskedEq (stabilityMask3 3 a' b' c') (adcb a' b' c').2 h'
   := by
   split_ands
   . exact Hlen_end
-  . rw [List.length_filter_window3, length_adcb_2]
+  . rw [Combinational.length_stabilityMask3, length_adcb_2]
   . intros i Hf
     rw [getElem?_eq_some_iff] at Hf
     obtain ⟨Hi, Hf⟩ := Hf
 
     -- Simplify our i bounds
-    simp only [List.length_filter_window3, List.length_take, Nat.lt_min] at Hi
+    simp only [Combinational.length_stabilityMask3, List.length_take, Nat.lt_min] at Hi
     obtain ⟨Hia, Hib, Hic⟩ := Hi
     rw [length_adcb_2] at Hlen_end
 
@@ -2378,7 +1923,7 @@ lemma filtered_eq_impl_out (a b c a' b' c' h h' : D)
     ]
 
     -- Actually prove they match!
-    apply (sum_pad_agree_at_stable _ _ _ _ (by rw [length_filter_window3]; grind only [= min_def, usr List.IsPrefix.length_le]))
+    apply (sum_pad_agree_at_stable _ _ _ _ (by rw [length_stabilityMask3]; grind only [= min_def, usr List.IsPrefix.length_le]))
 
     -- Last condition: the filter must be true here for them to agree
     -- Just gotta prove our previous filter hypothesis transfers over!
@@ -2387,7 +1932,7 @@ lemma filtered_eq_impl_out (a b c a' b' c' h h' : D)
     rw [filter_window3_getElem_and]
 
     split_ands
-    <;> grind only [List.IsPrefix.getElem, filter_window_prefix, usr List.take_prefix]
+    <;> grind only [List.IsPrefix.getElem, stabilityMask_isPrefix, usr List.take_prefix]
 
 theorem move_buffer_forward_legal :
   ∀ old max : D, ∀ n,
@@ -2397,7 +1942,7 @@ theorem move_buffer_forward_legal :
     old <<: (List.take n max)
   := by
   intros old max n Hp Hlen Hneq
-  rw [List.strict_prefix_iff_prefix_neq]
+  rw [Combinational.isStrictPrefix_iff_isPrefix_and_ne]
   split_ands
   . eapply List.prefix_of_prefix_length_le
     . assumption
@@ -2452,9 +1997,9 @@ theorem refines' :
               | assumption
               . apply List.IsPrefix.trans Hl1s
                   (delay_xor_prefix_l _ _ _
-                    (List.strict_prefix_is_prefix _ _ accept)
+                    (Combinational.IsStrictPrefix.isPrefix _ _ accept)
                   )
-              . exact List.IsPrefix.trans HφBA (strict_prefix_is_prefix _ _ accept)
+              . exact List.IsPrefix.trans HφBA (IsStrictPrefix.isPrefix _ _ accept)
         . -- Input accepted: b.
           destruct_ands_eqs
           rename_i accept
@@ -2475,9 +2020,9 @@ theorem refines' :
               | assumption
               . apply List.IsPrefix.trans Hl1s
                   (delay_xor_prefix_r _ _ _
-                    (List.strict_prefix_is_prefix _ _ accept)
+                    (Combinational.IsStrictPrefix.isPrefix _ _ accept)
                   )
-              . exact List.IsPrefix.trans HφBB (strict_prefix_is_prefix _ _ accept)
+              . exact List.IsPrefix.trans HφBB (IsStrictPrefix.isPrefix _ _ accept)
         . -- Input accepted: cin
           destruct_ands_eqs
           rename_i accept
@@ -2494,20 +2039,20 @@ theorem refines' :
             apply And.intro
             . exact existSR_reflexive
             . unfold φ
-              unfold delay List.xor at HφAF HφBF HφCF
+              unfold delay Combinational.xor at HφAF HφBF HφCF
               rw [List.length_cons, List.length_zipWith] at HφAF HφBF HφCF
-              have Hlen := ((strict_prefix_iff_prefix_length _ _).mp accept).right
+              have Hlen := ((isStrictPrefix_iff_isPrefix_and_length_lt _ _).mp accept).right
 
               with_reducible split_ands <;> try rfl
               all_goals try solve
               | assumption
-              | unfold delay List.xor; rw [List.length_cons, List.length_zipWith]; omega
+              | unfold delay Combinational.xor; rw [List.length_cons, List.length_zipWith]; omega
 
               apply List.IsPrefix.trans HφBC
-                (strict_prefix_is_prefix _ _ accept)
+                (IsStrictPrefix.isPrefix _ _ accept)
               apply List.IsPrefix.trans HφFSD
                   (delay_xor_prefix_l _ _ _
-                    (List.strict_prefix_is_prefix _ _ accept)
+                    (Combinational.IsStrictPrefix.isPrefix _ _ accept)
                   )
       . exfalso; exact (PortMap.getIO_not_contained_false a HContains)
     . -- Outputs
@@ -2537,14 +2082,14 @@ theorem refines' :
           let intermediate_states : D → D → D → D → full_adder_spec_t :=
             fun a b c fs => ⟨fs, ⟨a, b, c⟩, ⟨⟩, ⟨oA, a⟩, ⟨oB, b⟩, ⟨lCin, c⟩, fs_c⟩
           use (intermediate_states naA naB naC new_fs_s)
-          have Hfs_feq : filtered_eq (filter_window3 3 naA naB naC) (adcb naA naB naC).2 new_fs_s
+          have Hfs_feq : MaskedEq (stabilityMask3 3 naA naB naC) (adcb naA naB naC).2 new_fs_s
           := by
             apply filtered_eq_impl_out
             all_goals try solve |apply List.take_prefix |assumption
 
             subst new_fs_s tlen naA naB naC
-            unfold delay List.xor
-            simp only [List.length_filter_window3, List.length_cons, length_adcb_2, List.length_take, List.length_zipWith, List.length_zip]
+            unfold delay Combinational.xor
+            simp only [Combinational.length_stabilityMask3, List.length_cons, length_adcb_2, List.length_take, List.length_zipWith, List.length_zip]
             grind only
 
           apply And.intro
@@ -2582,7 +2127,7 @@ theorem refines' :
               simp
               apply And.intro
               . assumption
-              . rw [List.strict_prefix_iff_prefix_neq]
+              . rw [Combinational.isStrictPrefix_iff_isPrefix_and_ne]
                 apply And.intro
                 . subst new_fs_s
                   rw [List.prefix_take_iff]
@@ -2602,7 +2147,7 @@ theorem refines' :
               apply extension_length
 
               have Hl1s := (List.IsPrefix.length_le Hl1s)
-              unfold List.xor delay at ⊢ Hl1s
+              unfold Combinational.xor delay at ⊢ Hl1s
               rw [List.length_cons, List.length_zipWith] at ⊢ Hl1s
               omega
             . unfold φ
@@ -2635,7 +2180,7 @@ theorem refines' :
 
         -- Length stuff for easier proofs later
         have Hlen1s := List.IsPrefix.length_le Hl1s
-        unfold List.xor delay at HφAF HφBF HφCF Hlen1s
+        unfold Combinational.xor delay at HφAF HφBF HφCF Hlen1s
         rw [List.length_cons, List.length_zipWith] at HφAF HφBF HφCF Hlen1s
 
         unfold φ
@@ -2653,7 +2198,7 @@ theorem refines' :
         assumption
 
         all_goals (
-          unfold List.xor delay
+          unfold Combinational.xor delay
           rw [List.length_cons, List.length_zipWith]
           rw [List.length_cons, List.length_zipWith]
           omega
@@ -2712,7 +2257,7 @@ theorem refines_init :
     dsimp
     split_ands
     . omega
-    . unfold filter_window3 filter_window
+    . unfold stabilityMask3 stabilityMask
       dsimp
     . intros
       rfl

@@ -202,6 +202,14 @@ theorem append_find_right_disjoint {α β} [DecidableEq α] {a b : AssocList α 
   intro hd hf
   grind [append_find_right, notkeysList_find2, keysList_find, Option.isSome_iff_exists]
 
+@[simp, drcompute] theorem replace_cons_eq {α β} [DecidableEq α] {a : AssocList α β} {ident val val'} :
+  ((a.cons ident val).replace ident val') = a.cons ident val' := by simp only [replace, BEq.rfl]
+
+@[simp, drcompute] theorem replace_cons_neq {α β} [DecidableEq α] {a : AssocList α β} {ident ident' val val'} :
+  ident' ≠ ident →
+  ((a.cons ident' val').replace ident val) = (a.replace ident val).cons ident' val' := by
+  simpa +contextual only [ne_eq, replace, not_false_eq_true, beq_false_of_ne, implies_true]
+
 -- @[simp] theorem erase_map_comm {α β γ} [DecidableEq α] {a : AssocList α β} ident (f : α → β → γ) :
 --   (a.erase ident).mapVal f = (a.mapVal f).erase ident := by sorry
 
@@ -277,6 +285,24 @@ theorem find?_ge : ∀ {α} [DecidableEq α] {β x},
   induction a with
   | nil => rfl
   | cons k v xs ih => by_cases h : k = ident <;> simp_all [mapVal, -find?_eq]
+
+@[simp] theorem find?_replace_eq {α β} [DecidableEq α]
+    (a : AssocList α β) k v :
+    (a.replace k v).find? k = (a.find? k).map (fun _ => v) := by
+  induction a with
+  | nil => rfl
+  | cons k' v' xs ih => by_cases h : k' = k <;> simp_all [replace_cons_eq, replace_cons_neq, find?_cons_eq, find?_cons_neq, -find?_eq, -replace]
+
+@[simp] theorem find?_replace_neq {α β} [DecidableEq α] {a : AssocList α β}
+    {i i' : α} {v : β}
+  : (i ≠ i') → (a.replace i' v).find? i = a.find? i
+  := by
+  intro neq
+  induction a with
+  | nil => rfl
+  | cons k v xs ih =>
+    by_cases h1 : k = i' <;> by_cases h2 : k = i <;>
+      grind [replace_cons_eq, replace_cons_neq, find?_cons_eq, find?_cons_neq]
 
 @[simp] theorem find?_eraseAll_eq {α β} [DecidableEq α] (a : AssocList α β) i :
   (a.eraseAll i).find? i = none := by
@@ -476,6 +502,12 @@ theorem find?_append {α β} [DecidableEq α] {l1 l2 : AssocList α β} {k}:
   induction l1 with
   | nil => simp [append]
   | cons k1 v1 l1 HR => by_cases h : k1 = k <;> simp_all
+
+theorem find?_append' {α β} [DecidableEq α]
+    {l1 l2 : AssocList α β} {k} :
+    (l1 ++ l2).find? k = (l1.find? k).or (l2.find? k) := by
+  rw [AssocList.find?_append]
+  cases l1.find? k <;> rfl
 
 @[drcompute]
 theorem filterId_cons_eq {α} [DecidableEq α] {a} {n : AssocList α α} :
@@ -867,6 +899,13 @@ theorem disjoint_keys_find_some {α β γ} [DecidableEq α] {a : AssocList α β
   b.find? i = none := by
   simp only [disjoint_keys, List.inter, decide_eq_true_eq, List.filter_eq_nil_iff, List.elem_eq_mem]
   grind [notkeysList_find2, keysList_find, Option.isSome_iff_exists]
+
+theorem disjoint_keys_contains {α β γ} [DecidableEq α]
+    {a : AssocList α β} {b : AssocList α γ}
+    (h : a.disjoint_keys b) {key : α}
+  : a.contains key → ¬b.contains key := by
+  simp only [disjoint_keys, List.inter, decide_eq_true_eq, List.filter_eq_nil_iff, List.elem_eq_mem] at h
+  grind only [keysList_contains_iff]
 
 @[simp] theorem eraseAllP_false {α β} (l : AssocList α β) :
     AssocList.eraseAllP (λ _ _ => false) l = l := by
