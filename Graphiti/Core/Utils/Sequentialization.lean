@@ -39,122 +39,7 @@ def edgePairs (clock : List Bool) : List (Nat × Option Nat) :=
   let rises := risingEdges clock
   rises.zip (rises.tail.map some ++ [none])
 
-inductive WindowEnd where
-  /-- Static: holds until `nextRise + contam`. -/
-  | nextEdge (contam : Nat := 0)
-  /-- Pulse: holds for `duration` ticks (`launch + after + duration`). -/
-  | duration (ticks : PNat)
-  /-- Dynamic: holds until whichever comes first. -/
-  | both (contam : Nat) (ticks : PNat)
-  deriving Repr, DecidableEq
 
-def WindowEnd.endTick (wend : WindowEnd) (begin : Nat) (nextRise : Nat ⊕ Nat) : Nat :=
-  match wend with
-  | nextEdge contam => nextRise.elim (· + contam) (·)
-  | duration dur => begin + (dur : Nat)
-  | both contam dur => min (nextRise.elim (· + contam) (·)) (begin + (dur : Nat))
-
-/-- A timing guarantee for an output. It *will* be stable `after` ticks after the previous rise, until `stop`. -/
-structure OutputGuarantee where
-  after : Nat
-  stop : WindowEnd
-  deriving Repr, DecidableEq
-
-def OutputGuarantee.sampleTick (guar : OutputGuarantee) (rise : Nat) : Nat :=
-  rise + guar.after
-
-def OutputGuarantee.endTick (guar : OutputGuarantee) (rise : Nat) := guar.stop.endTick (rise + guar.after)
-
-def OutputGuarantee.Stable {α : Type} (guar : OutputGuarantee) (clock : List Bool)
-  (raw : List α) : Prop :=
-    ∀ rn ∈ edgePairs clock,
-      ∃ val, ∀ t,
-        (guar.sampleTick rn.1) ≤ t →
-        t < min (guar.endTick rn.1 (rn.2.elim (.inr raw.length) .inl)) raw.length
-        → raw[t]? = some val
-
-def OutputGuarantee.Completed (guar : OutputGuarantee) (rise : Nat) (nextRise : Option Nat) (len : Nat)
-  : Bool := (guar.endTick rise (nextRise.elim (.inr len) .inl)) < len
-
-def OutputGuarantee.observe {α : Type} (guar : OutputGuarantee) (clock : List Bool)
-    (raw : List α) : Cycles α :=
-    ⟨((edgePairs clock).takeWhile (fun (rise, nextRise) =>
-      guar.Completed rise nextRise (min clock.length raw.length)
-    )).filterMap (fun (rise, _) => raw[guar.sampleTick rise]?)⟩
-
--- TODO: there's no way to encode a clock requirement for the clock itself,
--- e.g. "clock" doesn't *lower* back too quickly, like a DFF...
-/-- A timing requirement for an input. -/
-inductive InputRequirement where
-  /-- An edge-sampled input (e.g. DFF, pulsed latch): `[rise + offset, rise + offset + duration)`.
-    Allows for negative `offset`, for setups.
-
-    Setup/hold `(setup, hold)` is `offset = -setup`, `duration = setup + hold`.
-  -/
-  | aroundEdge (offset : Int) (duration : PNat)
-  /-- A cycle-held input (e.g. Mealy / combinational pass-through).
-
-  Any input that needs to be held for the entire cycle (to fulfill the output requirements), and potentially
-  slightly past the rising edge.completedPairs
-
-  TODO: this doesn't allow for `nextRise - N`, do we want that?
-  -/
-  | acrossCycle (after : Nat) (stop : WindowEnd)
-  deriving Repr, DecidableEq
-
-def Option.leftD {α β} (x : Option α) (d : β) : α ⊕ β := x.elim (.inr d) .inl
-
-def InputRequirement.endTick (req : InputRequirement) (rise : Nat) (nextRise : Sum Nat Nat) : Option Nat :=
-  match req with
-  | aroundEdge off dur => ((rise : Int) + off + (dur : Int)).toNat?
-  | acrossCycle after wend => wend.endTick (rise + after) nextRise
-
-def InputRequirement.sampleTick? (req : InputRequirement) (rise : Nat) : Option Nat :=
-  match req with
-  | .aroundEdge offset _ => ((rise : Int) + offset).toNat?
-  | .acrossCycle after _ => rise + after
-
-def InputRequirement.sampleTick (req : InputRequirement) (rise : Nat) : Nat :=
-  (req.sampleTick? rise).getD 0
-
-def InputRequirement.observe {α : Type} (req : InputRequirement) (clock : List Bool)
-  (raw : List α) : Cycles α :=
-    ⟨((edgePairs clock)).filterMap (fun (rise, _) => raw[req.sampleTick rise]?)⟩
-
-def InputRequirement.Stable {α : Type} (req : InputRequirement) (clock : List Bool)
-  (raw : List α) : Prop :=
-    ∀ rn ∈ edgePairs clock,
-      match req.sampleTick? rn.1 with
-      | some b =>
-        ∃ val, ∀ t,
-          b ≤ t →
-          t < min (req.endTick rn.1 (Option.leftD rn.2 raw.length)) raw.length
-          → raw[t]? = some val
-      | none => False
-
-/--
-Convert a sequential signal into the "canonical"/easiest combinational signal fulfilling
-the requirements.
-
-Essentially, it changes at the start of the requirement window of each clock rise,
-with an initialization period defaulting to a default value (this window is never observed).
-
-Note that it is possible for this signal to not be stable, if the clock has
-rising edges that are too close together.
--/
-def InputRequirement.cycleIdx (req : InputRequirement) (clock : List Bool) (t : Nat) : Nat :=
-  (risingEdges clock).tail.findIdx (fun r => decide (t < req.sampleTick r))
-
-def InputRequirement.setup (req : InputRequirement) : Nat :=
-  match req with
-  | .aroundEdge offset _ => (-offset).toNat
-  | .acrossCycle _ _ => 0
-
-def InputRequirement.canonical (req : InputRequirement) {α} (clock : List Bool)
-    (sig : Cycles α) : List α :=
-  (List.range (clock.length - req.setup)).filterMap (fun t => sig.values[req.cycleIdx clock t]?)
-
-/-== Appending one tick to a clock (`snoc` lemmas) ==-/
 /- A clock gains its behaviour at the end, so lemmas about `risingEdges`, `edgePairs`
 and (further below) `canonical`/`observe` are easiest by adding one tick to the right;
 `List.snocInduction` turns that direction into an induction principle. -/
@@ -231,27 +116,6 @@ private theorem risingEdges_sorted (clock : List Bool) :
         exact risingEdges_lt_length hs a ha
       · simp [hr, ih]
 
-private theorem sampleTick_strictMono (req : InputRequirement) {a b : Nat} (h : a < b)
-    (ha : (req.sampleTick? a).isSome) :
-    req.sampleTick a < req.sampleTick b := by
-  cases req with
-  | aroundEdge off dur =>
-    simp only [InputRequirement.sampleTick, InputRequirement.sampleTick?, Int.toNat?] at ha ⊢
-    split at ha <;> simp at ha
-    split <;> grind
-  | acrossCycle after stop =>
-    simp only [InputRequirement.sampleTick, InputRequirement.sampleTick?, Option.getD_some]
-    omega
-
-/-- Whether it is possible for this clock to be fulfilled. -/
-def InputRequirement.validClock (req : InputRequirement) (clock : List Bool) : Bool
-  := (edgePairs clock).all (fun (s, e) =>
-    (req.sampleTick? s).isSome &&
-    (e.bind (req.sampleTick ·)).all
-      (fun e₂ =>
-        (req.endTick s (Option.leftD e clock.length)).all (Nat.ble · e₂)
-      ))
-
 private theorem edgePairs_length (clock : List Bool) :
     (edgePairs clock).length = (risingEdges clock).length := by
   dsimp [edgePairs]
@@ -279,6 +143,232 @@ private theorem edgePairs_getElem? (clock : List Bool) (i : Nat) (hi : i < (risi
         rw [List.getElem_append_right (by simp)]
         simp
   exact haux (risingEdges clock) i hi
+
+inductive WindowEnd where
+  /-- Static: holds until `nextRise + contam`. -/
+  | nextEdge (contam : Nat := 0)
+  /-- Pulse: holds for `ticks` ticks (`launch + after + ticks`). -/
+  | duration (ticks : PNat)
+  /-- Dynamic: holds until whichever comes first. -/
+  | both (contam : Nat) (ticks : PNat)
+  deriving Repr, DecidableEq
+
+@[inline, reducible]
+def Option.leftD {α β} (x : Option α) (d : β) : α ⊕ β := x.elim (.inr d) .inl
+
+def WindowEnd.endTick (wend : WindowEnd) (begin : Nat) (nextRise : Nat ⊕ Nat) : Nat :=
+  match wend with
+  | nextEdge contam => nextRise.elim (· + contam) (·)
+  | duration dur => begin + (dur : Nat)
+  | both contam dur => min (nextRise.elim (· + contam) (·)) (begin + (dur : Nat))
+
+/-- A timing guarantee for an output. It *will* be stable `after` ticks after the previous rise, until `stop`. -/
+structure OutputGuarantee where
+  after : Nat
+  stop : WindowEnd
+  deriving Repr, DecidableEq
+
+def OutputGuarantee.sampleTick (guar : OutputGuarantee) (rise : Nat) : Nat :=
+  rise + guar.after
+
+def OutputGuarantee.endTick (guar : OutputGuarantee) (rise : Nat) := guar.stop.endTick (rise + guar.after)
+
+def OutputGuarantee.Stable {α : Type} (guar : OutputGuarantee) (clock : List Bool)
+  (raw : List α) : Prop :=
+    ∀ rn ∈ edgePairs clock,
+      ∃ val, ∀ t,
+        (guar.sampleTick rn.1) ≤ t →
+        t < min (guar.endTick rn.1 (Option.leftD rn.2 clock.length)) raw.length
+        → raw[t]? = some val
+
+def OutputGuarantee.Completed (guar : OutputGuarantee) (rise : Nat) (nextRise : Option Nat) (len : Nat)
+  : Bool := (guar.endTick rise (Option.leftD nextRise len)) < len
+
+def OutputGuarantee.observe {α : Type} (guar : OutputGuarantee) (clock : List Bool)
+    (raw : List α) : Cycles α :=
+    ⟨((edgePairs clock).takeWhile (fun (rise, nextRise) =>
+      guar.Completed rise nextRise (min clock.length raw.length)
+    )).filterMap (fun (rise, _) => raw[guar.sampleTick rise]?)⟩
+
+-- TODO: there's no way to encode a clock requirement for the clock itself,
+-- e.g. "clock" doesn't *lower* back too quickly, like a DFF...
+/-- A timing requirement for an input. -/
+inductive InputRequirement where
+  /-- An edge-sampled input (e.g. DFF, pulsed latch): `[rise + offset, rise + offset + duration)`.
+    Allows for negative `offset`, for setups.
+
+    Setup/hold `(setup, hold)` is `offset = -setup`, `duration = setup + hold`.
+  -/
+  | aroundEdge (offset : Int) (duration : PNat)
+  /-- A cycle-held input (e.g. Mealy / combinational pass-through).
+
+  Any input that needs to be held for the entire cycle (to fulfill the output requirements), and potentially
+  slightly past the rising edge.
+
+  TODO: this doesn't allow for `nextRise - N`, do we want that?
+  -/
+  | acrossCycle (after : Nat) (stop : WindowEnd)
+  deriving Repr, DecidableEq
+
+def InputRequirement.endTick (req : InputRequirement) (rise : Nat) (nextRise : Sum Nat Nat) : Option Nat :=
+  match req with
+  | aroundEdge off dur => ((rise : Int) + off + (dur : Int)).toNat?
+  | acrossCycle after wend => wend.endTick (rise + after) nextRise
+
+def InputRequirement.sampleTick? (req : InputRequirement) (rise : Nat) : Option Nat :=
+  match req with
+  | .aroundEdge offset _ => ((rise : Int) + offset).toNat?
+  | .acrossCycle after _ => rise + after
+
+def InputRequirement.sampleTick (req : InputRequirement) (rise : Nat) : Nat :=
+  (req.sampleTick? rise).getD 0
+
+theorem InputRequirement.endTick_isSome_of_sampleTick?_isSome (req : InputRequirement) (rise : Nat) (nextRise : Sum Nat Nat)
+  : (req.sampleTick? rise).isSome → (req.endTick rise nextRise).isSome
+  := by
+  cases req <;> dsimp [InputRequirement.sampleTick?, InputRequirement.endTick]
+  · rename_i dur
+    rw [Option.isSome_iff_exists, Option.isSome_iff_exists]
+    intro ⟨a, H⟩
+    exists (a + ↑dur)
+    rw [Int.mem_toNat?] at H
+    rw [H, Int.mem_toNat?]; omega
+  · trivial
+
+def InputRequirement.observe {α : Type} (req : InputRequirement) (clock : List Bool)
+  (raw : List α) : Cycles α :=
+    ⟨((risingEdges clock)).filterMap (fun rise => raw[req.sampleTick rise]?)⟩
+
+def InputRequirement.Stable {α : Type} (req : InputRequirement) (clock : List Bool)
+  (raw : List α) : Prop :=
+    ∀ rn ∈ edgePairs clock,
+      match req.sampleTick? rn.1 with
+      | some b => ∃ wend,
+        -- If the end tick is undefined, that means there was an underflow, which can never be stable
+        (req.endTick rn.1 (Option.leftD rn.2 clock.length)) = some wend ∧
+        ∃ val, ∀ t,
+          b ≤ t →
+          t < min wend raw.length
+          → raw[t]? = some val
+      | none => False
+
+/-- Whether it is possible for this clock to be fulfilled.
+
+False if any stability window overlaps with another, or if a stability window goes before time 0.
+-/
+def InputRequirement.validClock (req : InputRequirement) (clock : List Bool) : Bool
+  := (edgePairs clock).all (fun (s, e) =>
+    (req.sampleTick? s).isSome &&
+    (e.bind (req.sampleTick ·)).all
+      (fun e₂ =>
+        (req.endTick s (Option.leftD e clock.length)).all (Nat.ble · e₂)
+      ))
+
+theorem InputRequirement.defined_end_of_validClock (req : InputRequirement) (clk : List Bool)
+  (hv : req.validClock clk)
+  : ∀ r e, (r, e) ∈ (edgePairs clk) → (req.endTick r (Option.leftD e clk.length)).isSome
+  := by
+  intro r e Hin; dsimp [InputRequirement.endTick]
+  split
+  · rw [InputRequirement.validClock, List.all_eq_true] at hv
+    specialize hv (r, e) (by assumption)
+    clear * - hv
+    dsimp at hv
+    rw [InputRequirement.sampleTick?, Bool.and_eq_true] at hv
+    obtain ⟨hv, -⟩ := hv
+    rw [Option.isSome_iff_exists] at hv
+    obtain ⟨a, hv⟩ := hv
+    rw [Int.mem_toNat?] at hv
+    rw [hv]
+    rw [Option.isSome_iff_exists]
+    rename_i dur
+    exists  a + ↑dur
+  · dsimp
+
+/-- An output guarantee *fulfills* an input requirement at clock `clk` if
+ever waveform that's stable under the guarantee is stable under the requirement.
+
+This is defined via the guarantee windows being within the requirement windows.
+-/
+def OutputGuarantee.Fulfills (guar : OutputGuarantee) (req : InputRequirement)
+  (clk : List Bool) : Prop :=
+  req.validClock clk ∧
+  ∀e p, (e, p) ∈ edgePairs clk → guar.sampleTick e ≤ req.sampleTick e ∧ (req.endTick e (Option.leftD p clk.length)).getD 0 ≤ guar.endTick e (Option.leftD p clk.length)
+
+
+theorem OutputGuarantee.fulfills_stable {guar : OutputGuarantee} {req : InputRequirement} {clk : List Bool}
+  {α} (raw : List α) (hf : guar.Fulfills req clk)
+  : guar.Stable clk raw → req.Stable clk raw
+  := by
+  obtain ⟨Hrv, Hwf⟩ := hf
+  intro Hgs
+  dsimp [InputRequirement.Stable, OutputGuarantee.Stable, InputRequirement.validClock] at *
+  intro ⟨r, p⟩ Hep
+  specialize Hwf r p Hep
+  obtain ⟨H1, H2⟩ := Hwf
+
+  specialize Hgs (r, p) Hep
+  cases H  : req.sampleTick? r
+  · rw [List.all_eq_true] at Hrv
+    specialize Hrv (r, p) Hep
+    rw [Bool.and_eq_true, H, Option.isSome_none, Bool.false_eq_true, false_and] at Hrv
+    contradiction
+  rename_i s
+  have H : req.sampleTick r = s := by grind only [InputRequirement.sampleTick, = Option.getD_some]
+  subst s
+  clear H
+
+  dsimp at *
+  obtain ⟨val, Hgs⟩ := Hgs
+  have H := req.defined_end_of_validClock clk Hrv r p Hep
+  obtain ⟨wend, H⟩ := Option.isSome_iff_exists.mp H
+  exists wend
+  apply And.intro H _
+
+  exists val
+  intro t Hst Hte
+
+  apply Hgs
+  · omega
+  · rw [Nat.lt_min]
+    apply And.intro _ (by omega)
+    clear * - Hte H H1 H2
+    rw [H, Option.getD_some] at H2
+    omega
+
+/--
+Convert a sequential signal into the "canonical"/easiest combinational signal fulfilling
+the requirements.
+
+Essentially, it changes at the start of the requirement window of each clock rise,
+with an initialization period defaulting to a default value (this window is never observed).
+
+Note that it is possible for this signal to not be stable, if the clock has
+rising edges that are too close together.
+-/
+def InputRequirement.cycleIdx (req : InputRequirement) (clock : List Bool) (t : Nat) : Nat :=
+  (risingEdges clock).tail.findIdx (fun r => decide (t < req.sampleTick r))
+
+def InputRequirement.setup (req : InputRequirement) : Nat :=
+  match req with
+  | .aroundEdge offset _ => (-offset).toNat
+  | .acrossCycle _ _ => 0
+
+def InputRequirement.canonical (req : InputRequirement) {α} (clock : List Bool)
+    (sig : Cycles α) : List α :=
+  (List.range (clock.length - req.setup)).filterMap (fun t => sig.values[req.cycleIdx clock t]?)
+
+private theorem sampleTick_strictMono (req : InputRequirement) {a b : Nat} (h : a < b)
+    (ha : (req.sampleTick? a).isSome) :
+    req.sampleTick a < req.sampleTick b := by
+  cases req with
+  | aroundEdge off dur =>
+    simp only [InputRequirement.sampleTick, InputRequirement.sampleTick?, Int.toNat?] at ha ⊢
+    split at ha <;> simp at ha
+    split <;> grind
+  | acrossCycle after stop =>
+    simp only [InputRequirement.sampleTick, InputRequirement.sampleTick?, Option.getD_some]
+    omega
 
 private theorem filterMap_getElem?_of_prefix_some {α β : Type} (l : List β) (f : β → Option α)
     (hpre : l.Pairwise (fun a b => (f b).isSome → (f a).isSome)) :
@@ -401,24 +491,11 @@ private theorem cycleIdx_eq (req : InputRequirement) (clock : List Bool)
     have := hlo (by omega)
     omega
 
-private theorem observe_values (req : InputRequirement) {α : Type}
-    (clock : List Bool) (raw : List α) :
-    (req.observe clock raw).values =
-      (risingEdges clock).filterMap (fun r => raw[req.sampleTick r]?) := by
-  dsimp [InputRequirement.observe, edgePairs]
-  have hlen : (risingEdges clock).length ≤ ((risingEdges clock).tail.map some ++ [none]).length := by
-    cases h : risingEdges clock <;> simp
-  have hfst : ((risingEdges clock).zip ((risingEdges clock).tail.map some ++ [none])).map Prod.fst =
-      risingEdges clock := List.map_fst_zip hlen
-  conv => rhs; rw [← hfst]
-  rw [List.filterMap_map]
-  rfl
-
 private theorem observe_getElem? (req : InputRequirement) {α : Type}
     (clock : List Bool) (raw : List α) (hv : req.validClock clock)
     (i : Nat) (hi : i < (risingEdges clock).length) :
     (req.observe clock raw).values[i]? = raw[req.sampleTick (risingEdges clock)[i]]? := by
-  rw [observe_values]
+  rw [InputRequirement.observe]
   apply filterMap_getElem?_of_prefix_some
   rw [List.pairwise_iff_getElem]
   intro a b ha hb hab
@@ -451,12 +528,10 @@ private theorem option_lt_min_some {t n : Nat} {e : Option Nat}
 theorem InputRequirement.observe_canonical (req : InputRequirement) {α : Type} (clock : List Bool)
     (sig : List α) (hv : req.validClock clock) (hlen : sig.length ≤ clock.length) :
     req.observe clock (req.canonical clock (req.observe clock sig)) = req.observe clock sig := by
-  suffices h : (req.observe clock (req.canonical clock (req.observe clock sig))).values =
-      (req.observe clock sig).values by
-    cases h1 : req.observe clock (req.canonical clock (req.observe clock sig))
-    cases h2 : req.observe clock sig
-    simp_all
-  rw [observe_values, observe_values]
+  rw [Cycles.mk.injEq]
+  dsimp [InputRequirement.observe]
+
+  -- TODO: simplify
   have haux : ∀ (l : List Nat) (f g : Nat → Option α),
       (∀ i (hi : i < l.length), f l[i] = g l[i]) → l.filterMap f = l.filterMap g := by
     intro l f g hfg
@@ -482,7 +557,7 @@ theorem InputRequirement.observe_canonical (req : InputRequirement) {α : Type} 
     exact validClock_sampleTick_strictMono hv hi hi1 (by omega)
   rw [hidx]
   by_cases hlt : req.sampleTick (risingEdges clock)[i] < clock.length - req.setup
-  · simp [hlt]
+  · simp [hlt, InputRequirement.observe]
   · simp only [hlt, ↓reduceIte]
     rw [observe_getElem? req clock sig hv i hi]
     symm
@@ -502,61 +577,55 @@ theorem InputRequirement.observe_canonical (req : InputRequirement) {α : Type} 
 theorem InputRequirement.stable_canonical (req : InputRequirement) {α : Type} [Nonempty α]
     (clock : List Bool) (sig : Cycles α) (hv : req.validClock clock) :
     req.Stable clock (req.canonical clock sig) := by
-  intro rn hrn
+  intro ⟨r, n⟩ hrn
   obtain ⟨i, hi_eq⟩ := List.mem_iff_getElem?.mp hrn
   have hi_lt : i < (risingEdges clock).length := by
     by_contra hge
     rw [List.getElem?_eq_none (by rw [edgePairs_length]; omega)] at hi_eq
     simp at hi_eq
-  rw [edgePairs_getElem? clock i hi_lt, Option.some.injEq] at hi_eq
-  subst hi_eq
+  rw [edgePairs_getElem? clock i hi_lt, Option.some.injEq, Prod.mk.injEq] at hi_eq
+  obtain ⟨hi_eq_l, hi_eq_r⟩ := hi_eq
+  subst hi_eq_l hi_eq_r
+
   have hall := List.all_eq_true.mp hv _ hrn
   simp only [Bool.and_eq_true] at hall
+
   obtain ⟨hsome, hvalid⟩ := hall
   cases hb : req.sampleTick? (risingEdges clock)[i] with
   | none => simp [hb] at hsome
   | some b =>
-    dsimp only
+  dsimp only
+  have ⟨wend, Hend⟩ := Option.isSome_iff_exists.mp (req.defined_end_of_validClock clock hv (risingEdges clock)[i] (risingEdges clock)[i+1]?
+    (by rw [List.mem_iff_getElem?]; exists i; rw [edgePairs_getElem?]))
+  exists wend
+  apply And.intro Hend _
+
+  have hwin : ∀ t, b ≤ t →
+      t < min wend ((req.canonical clock sig).length) →
+      (req.canonical clock sig)[t]? = sig.values[i]? ∧ t < (req.canonical clock sig).length := by
+    intro t hbt ht
     have hb_eq : req.sampleTick (risingEdges clock)[i] = b := by simp [InputRequirement.sampleTick, hb]
-    have hwin : ∀ t, b ≤ t →
-        (some t : Option Nat) <
-          min (req.endTick (risingEdges clock)[i] (Option.leftD (risingEdges clock)[i + 1]? (req.canonical clock sig).length))
-            (some (req.canonical clock sig).length) →
-        (req.canonical clock sig)[t]? = sig.values[i]? ∧ t < (req.canonical clock sig).length := by
-      intro t hbt ht
-      have ⟨ht_can, ht_end⟩ := option_lt_min_some ht
-      have ht_clk : t < clock.length - req.setup := by
-        have hle : (req.canonical clock sig).length ≤ clock.length - req.setup := by
-          simpa [InputRequirement.canonical] using
-            List.length_filterMap_le (fun t => sig.values[req.cycleIdx clock t]?)
-              (List.range (clock.length - req.setup))
-        omega
-      have hidx : req.cycleIdx clock t = i := by
-        apply cycleIdx_eq req clock hv hi_lt (fun _ => by omega)
-        intro rnext hrnext
-        simp only [hrnext, Option.bind_some, Option.all_some, Option.leftD, Option.elim_some] at hvalid
-        cases hent : req.endTick (risingEdges clock)[i] (.inl rnext) with
-        | none =>
-          simp only [hrnext, Option.leftD, Option.elim_some, hent] at ht
-          have hmin : min (none : Option Nat) (some (req.canonical clock sig).length) = none := by simp [min_def]
-          rw [hmin] at ht
-          cases ht
-        | some et =>
-          simp only [hent, Option.all_some, Nat.ble_eq] at hvalid
-          have := ht_end et (by simp [hrnext, Option.leftD, hent])
-          omega
-      rw [canonical_getElem?, if_pos ht_clk, hidx]
-      exact ⟨rfl, ht_can⟩
-    cases hval : sig.values[i]? with
-    | some v =>
-      refine ⟨v, fun t hbt ht => ?_⟩
-      rw [(hwin t hbt ht).1, hval]
-    | none =>
-      obtain ⟨v⟩ := ‹Nonempty α›
-      refine ⟨v, fun t hbt ht => ?_⟩
-      have ⟨hcan_eq, ht_can⟩ := hwin t hbt ht
-      rw [List.getElem?_eq_getElem ht_can, hval] at hcan_eq
-      cases hcan_eq
+    rw [canonical_getElem?, if_pos ?_, cycleIdx_eq req clock hv hi_lt (by omega)]
+    apply And.intro rfl (by omega)
+    · intro rnext hrnext
+      simp only [hrnext, Option.bind_some, Option.all_some, Option.leftD, Option.elim_some] at hvalid
+      rw [hrnext, Option.leftD, Option.elim] at Hend
+      rw [Hend, Option.all_some, Nat.ble_eq] at hvalid
+      omega
+    · have hle : (req.canonical clock sig).length ≤ clock.length - req.setup := by
+        simpa [InputRequirement.canonical] using List.length_filterMap_le _ (List.range (clock.length - req.setup))
+      omega
+
+  cases hval : sig.values[i]? with
+  | some v =>
+    refine ⟨v, fun t hbt ht => ?_⟩
+    rw [(hwin t hbt ht).1, hval]
+  | none =>
+    obtain ⟨v⟩ := ‹Nonempty α›
+    refine ⟨v, fun t hbt ht => ?_⟩
+    have ⟨hcan_eq, ht_can⟩ := hwin t hbt ht
+    rw [List.getElem?_eq_getElem ht_can, hval] at hcan_eq
+    cases hcan_eq
 
 private theorem risingEdges_append_prefix (clock foo : List Bool) :
     ∃ extra, risingEdges (clock ++ foo) = risingEdges clock ++ extra ∧
@@ -1899,20 +1968,8 @@ private instance {S₁ S₂ : Type}
     simp only [AssocList.find?_mapVal]
     by_cases Hc₁ : key = (⟨.top, x₁.clock⟩ : InternalPort Ident)
     · subst Hc₁
-      -- the clock is found at the head of both merged input maps
-      have hL : ((product_constructed x₁ x₂).inputs.find?
-            (⟨.top, x₁.clock⟩ : InternalPort Ident)).map Sigma.fst
-          = some (List Bool) := by
-        dsimp [product_constructed, atomicMergeProduct]
-        rw [AssocList.find?_cons_eq]
-        rfl
-      have hR : (((x₁.clockedProduct x₂ hDisjoint).construct_module).inputs.find?
-            (⟨.top, x₁.clock⟩ : InternalPort Ident)).map Sigma.fst
-          = some (List Bool) := by
-        dsimp [Interface.clockedProduct, Interface.construct_module, add_clock_input]
-        rw [AssocList.find?_cons_eq]
-        rfl
-      rw [hL, hR]
+      dsimp [product_constructed, atomicMergeProduct, Interface.clockedProduct, Interface.construct_module, add_clock_input]
+      simp only [AssocList.find?_cons_eq, Option.map_some]
     · by_cases Hc₂ : key = (⟨.top, x₂.clock⟩ : InternalPort Ident)
       · subst Hc₂
         -- x₂'s clock is erased on the merge and never re-added by either side
@@ -1921,16 +1978,8 @@ private instance {S₁ S₂ : Type}
           apply Hc₁
           simp only [InternalPort.mk.injEq, true_and]
           exact hh
-        have hL : ((product_constructed x₁ x₂).inputs.find?
-              (⟨.top, x₂.clock⟩ : InternalPort Ident)).map Sigma.fst
-            = none := by
-          have hneL : (⟨.top, x₁.clock⟩ : InternalPort Ident) ≠ (⟨.top, x₂.clock⟩ : InternalPort Ident) := by
-            intro hcon
-            simp only [InternalPort.mk.injEq, true_and] at hcon
-            exact absurd hcon.symm hne
-          dsimp [product_constructed, atomicMergeProduct]
-          rw [AssocList.find?_cons_neq hneL, AssocList.find?_eraseAll_eq]
-          rfl
+        dsimp [product_constructed, atomicMergeProduct]
+        rw [AssocList.find?_cons_neq (by grind only), AssocList.find?_eraseAll_eq, Option.map_none]
         have hR : (((x₁.clockedProduct x₂ hDisjoint).construct_module).inputs.find?
               (⟨.top, x₂.clock⟩ : InternalPort Ident)).map Sigma.fst
             = none := by
@@ -1960,7 +2009,7 @@ private instance {S₁ S₂ : Type}
               (⟨.top, x₂.clock⟩ : InternalPort Ident) = none from by
             simp only [atomicMergeProduct, AssocList.find?_cons_neq hneL, AssocList.find?_eraseAll_eq]]
           rfl
-        rw [hL, hR]
+        rw [hR]
       · by_cases Hm₁ : key ∈ x₁.selectedInputs.map (·.port)
         · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp Hm₁
           have hcp : p ∈ (x₁.clockedProduct x₂ hDisjoint).selectedInputs := by
