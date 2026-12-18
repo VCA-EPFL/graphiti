@@ -64,7 +64,7 @@ abbrev Tok := List (Option (BitVec 32))     --  data tocken
 def buffer_spec_m (s : String := "") : StringModule (Named s (Tok × Tok)) :=
  {
   inputs := [(↑"in", ⟨ Named s!"{s}.in" Tok, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩)].toAssocList,
-  outputs := [(↑"out", ⟨ Named s!"{s}.out" Tok, λ s tt s' => s.2 <+: tt ∧ tt <+: s.1 ∧ s'.2 = tt ∧ s'.1 = s.1⟩)].toAssocList,
+  outputs := [(↑"out", ⟨ Named s!"{s}.out" Tok, λ s tt s' => s.2 <+: tt ∧ tt <+: s.1 ∧ s'.2 = tt ∧ s'.1 = s.1⟩)].toAssocList, -- can output the same thing TODO
   init_state := λ s => s = default
  }
 
@@ -572,24 +572,49 @@ instance : MatchInterface plus1_m plus1_buf_m := by
   dsimp [plus1_m, plus1_buf_m]
   solve_match_interface
 
+def someCount (l : Tok) : Nat := l.countP (·.isSome)
+
+-- stop right after the n-th `some` (keep no trailing `none`s past it)
+def takeUpToNthSome : Nat → Tok → Tok
+  | 0, _ => []
+  | _ + 1, [] => []
+  | n + 1, x :: xs => x :: (if x.isSome then takeUpToNthSome n xs else takeUpToNthSome (n + 1) xs)
+
+-- number of `none`s immediately following the n-th `some` in `l` (0 if `l` runs out first)
+def noneGapAfter (n : Nat) (l : Tok) : Nat :=
+  (l.drop (takeUpToNthSome n l).length).takeWhile (·.isNone) |>.length
+
 def φ (i : plus1_m_t) (s : plus1_buf_m_t) : Prop :=
   let ⟨ s_Di , ⟨ s_r , s_e⟩, ⟨ s_d1 , s_d2⟩ ⟩ := s
-  let ⟨⟨ i_1Di, i_1ro⟩, ⟨⟨ i_2di, ⟨ i_2vi, i_2ro⟩⟩,⟨ i_3di, i_3vi, i_3ri⟩⟩⟩ := i
+  let ⟨⟨ i_1Di, i_1ro, i_1do⟩, ⟨⟨ i_2di, ⟨ i_2vi, i_2ro⟩⟩,⟨ i_3di, i_3vi, i_3ri⟩⟩⟩ := i
+  let emittedCount := someCount (to_tokens i_3di i_3vi i_3ri)
+  let receivedPrefix := takeUpToNthSome emittedCount s_r
+  let receivedGap := noneGapAfter emittedCount s_r
+  let outputGap := noneGapAfter emittedCount (to_tokens i_3di i_3vi i_3ri)
 
   -- Input
   s_Di = i_1Di ∧
   -- Output
   s_d2 = to_tokens i_3di i_3vi i_3ri ∧ -- = or <+: ??
   -- Spec internals
-  s_r <+: i_1Di.map incTok ∧ --  = or <+: ?? <+: with no almostmid
+  s_r = i_1Di.map incTok ∧ --  = or <+: ?? <+: with no almostmid, i set to eq becuase recienve should have all the data in the input to be able to be as percise in getting the valid delays todo
   s_e <+: s_r ∧
   s_d1 = s_e ∧
   s_d1 ≲ s_d2 ∧
   -- Impl  internals
-  i_1ro <+: i_2ro ∧ i_2ro <+: i_3ri ∧
+  i_1ro <+: i_2ro ∧
+  i_2ro <+: i_3ri ∧
   i_2vi <+: token_valid ( token_to_stalled_token i_1Di i_1ro) ∧
-  i_3di <+: plus1 i_2di ∧ i_3vi <+: i_2vi ∧
-  ∃ i_2di', token_data ( token_to_stalled_token i_1Di i_1ro) i_2di' ∧ i_2di <+: i_2di'
+  i_3vi <+: i_2vi ∧
+  i_2di <+: i_1do ∧
+  i_3di <+: plus1 i_2di ∧
+
+  (∃ i_1do', token_data (token_to_stalled_token i_1Di i_1ro) i_1do' ∧ i_1do <+: i_1do') ∧
+
+  -- s_e matches s_r up to the circuit's emitted count, plus whichever trailing
+  -- `none` run is shorter: received's or the real output's
+  s_e = receivedPrefix ++ List.replicate (min receivedGap outputGap) none
+
 #print φ
 #print plus1_m_t
 theorem refines' : plus1_m ⊑_{φ} plus1_buf_m := by
@@ -757,7 +782,7 @@ def wire_m (s : String := "") : StringModule (Named s (DV × (D × D))) :=
             (↑"ro", ⟨ Named s!"{s}.ro" D, λ s tt s' => s.2.2 <<: tt ∧ s'.2.2 = tt ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ∧ dvr_stable s.1 s.2.1 tt⟩)].toAssocList, -- Note : added to match the T2H rule
   outputs := [(↑"dto", ⟨ Named s!"{s}.dto" DV, λ s tt s' => s = s' ∧ tt = s.1.take (min s.1.length (min s.2.1.length s.2.2.length)) ⟩),
               (↑"vo", ⟨ Named s!"{s}.vo" D, λ s tt s' => s = s' ∧ tt = s.2.1.take (min s.1.length (min s.2.1.length s.2.2.length)) ⟩),
-              (↑"ri", ⟨ Named s!"{s}.ri" D, λ s tt s' => s = s' ∧ tt = s.2.2.take (min s.1.length (min s.2.1.length s.2.2.length)) ⟩)].toAssocList
+              (↑"ri", ⟨ Named s!"{s}.ri" D, λ s tt s' => s = s' ∧ tt = s.2.2 ⟩)].toAssocList
   init_state := λ s => s = default
 }
 
