@@ -54,6 +54,85 @@ theorem similar_map {α β} (f : α → β) {s1 s2 : List (Option α)} (h : simi
 theorem similar_length_le  {s1 s2:  List (Option α) } (h1 : similarP s1 s2): s1.length ≤ s2.length := by
   induction h1 <;>grind
 
+theorem drop_none_left {xs : List (Option α)} : ∀ {ys}, similarP (none :: xs) ys → similarP xs ys := by
+  intro ys h
+  generalize hxs' : (none :: xs : List (Option α)) = xs' at h
+  induction h with
+  | empty => cases hxs'
+  | @sym xs0 ys0 a0 h0 _ih =>
+    injection hxs' with h1 h2
+    subst h1; subst h2
+    exact similarP.noneRight h0
+  | @noneRight xs0 ys0 _h0 ih =>
+    exact similarP.noneRight (ih hxs')
+
+-- `similar` (decision procedure) ↔  `similarP` (inductive relation)
+theorem similar_iff_similarP : ∀ (s1 s2 : List (Option α)), similar s1 s2 ↔ similarP s1 s2 := by
+  intro s1 s2
+  generalize hn : s1.length + s2.length = n
+  induction n using Nat.strongRecOn generalizing s1 s2 with
+  | ind n ih =>
+    match s1, s2 with
+    | [], [] => simp [similar]; exact similarP.empty
+    | [], none :: ys =>
+      have hlt : ([] : List (Option α)).length + ys.length < n := by simp_all; omega
+      rw [show similar ([] : List (Option α)) (none :: ys) ↔ similar ([] : List (Option α)) ys by
+        simp [similar]]
+      refine (ih _ hlt [] ys rfl).trans ⟨similarP.noneRight, ?_⟩
+      intro h; cases h with
+      | noneRight h' => exact h'
+    | [], some _ :: _ =>
+      simp only [similar]
+      exact ⟨False.elim, fun h => nomatch h⟩
+    | _ :: _, [] =>
+      simp only [similar]
+      exact ⟨False.elim, fun h => nomatch h⟩
+    | none :: xs, none :: ys =>
+      have hlt : xs.length + ys.length < n := by simp_all; omega
+      rw [show similar (none :: xs) (none :: ys) ↔ similar xs ys by simp [similar]]
+      refine (ih _ hlt xs ys rfl).trans ⟨similarP.sym, ?_⟩
+      intro h
+      cases h with
+      | sym h' => exact h'
+      | noneRight h' => exact drop_none_left h'
+    | none :: xs, some b :: ys =>
+      simp only [similar]
+      refine ⟨False.elim, fun h => ?_⟩
+      cases h
+    | some a :: xs, none :: ys =>
+      have hlt : (some a :: xs).length + ys.length < n := by simp_all; omega
+      rw [show similar (some a :: xs) (none :: ys) ↔ similar (some a :: xs) ys by simp [similar]]
+      refine (ih _ hlt (some a :: xs) ys rfl).trans ⟨similarP.noneRight, ?_⟩
+      intro h
+      cases h with
+      | noneRight h' => exact h'
+    | some a :: xs, some b :: ys =>
+      have hlt : xs.length + ys.length < n := by simp_all; omega
+      simp only [similar]
+      constructor
+      · rintro ⟨rfl, h⟩
+        exact similarP.sym ((ih _ hlt xs ys rfl).mp h)
+      · intro h
+        cases h with
+        | sym h' => exact ⟨rfl, (ih _ hlt xs ys rfl).mpr h'⟩
+
+-- same somes in the same order, but only comparing total none count
+def weakSimilar (s1 s2 : List (Option α)) : Prop :=
+  s1.reduceOption = s2.reduceOption ∧ s1.length ≤ s2.length
+
+infix:50 " ≲w " => weakSimilar
+
+theorem similar_imp_weakSimilar {s1 s2 : List (Option α)} (h : similarP s1 s2) : s1 ≲w s2 := by
+  induction h with
+  | empty => exact ⟨rfl, Nat.le_refl _⟩
+  | @sym xs ys a _ ih =>
+    refine ⟨?_, by simpa using ih.2⟩
+    cases a with
+    | none => simpa [List.reduceOption] using ih.1
+    | some v => simpa [List.reduceOption] using ih.1
+  | @noneRight xs ys _ ih =>
+    exact ⟨by simpa [List.reduceOption] using ih.1, Nat.le_succ_of_le ih.2⟩
+
 end Similarity
 
 -- abbrev D := List Bool
