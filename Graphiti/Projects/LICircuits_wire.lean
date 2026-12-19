@@ -49,6 +49,59 @@ theorem take_eq_of_prefix_of_le {α : Type _} (l1 l2 : List α) (h : l1 <+: l2) 
   obtain ⟨t, ht⟩ := h
   rw [← ht, List.take_append_of_le_length hn]
 
+-- `to_tokens` only depends on the first `n` elements of `d, v, r`: truncating all three to
+-- length `n` and running gives exactly the first `n` elements of the full run
+-- (ported from LICircuits_scratch.lean)
+theorem to_tokens_take (n : Nat) (d : DV) (v r : D) (v0 r0 : Bool)
+    (hd : n ≤ d.length) (hv : n ≤ v.length) (hr : n ≤ r.length) :
+    to_tokens (d.take n) (v.take n) (r.take n) v0 r0 = (to_tokens d v r v0 r0).take n := by
+  induction n generalizing d v r v0 r0 with
+  | zero => simp [to_tokens]
+  | succ n ih =>
+    cases d with
+    | nil => simp at hd
+    | cons d0 dt =>
+      cases v with
+      | nil => simp at hv
+      | cons vh vt =>
+        cases r with
+        | nil => simp at hr
+        | cons rh rt =>
+          show (if (¬vh ∨ (v0 ∧ ¬r0)) then (none : Option (BitVec 32)) else some d0) ::
+              to_tokens (dt.take n) (vt.take n) (rt.take n) vh rh
+            = ((if (¬vh ∨ (v0 ∧ ¬r0)) then (none : Option (BitVec 32)) else some d0) ::
+                to_tokens dt vt rt vh rh).take (n + 1)
+          rw [List.take_succ_cons]
+          congr 1
+          exact ih dt vt rt vh rh (by simpa using hd) (by simpa using hv) (by simpa using hr)
+
+-- if growing `r` (ready) doesn't change the `min(d,v,r)` bottleneck, `to_tokens d v r`
+-- itself doesn't change either: it only ever depends on the first `minLen` entries of `r`
+theorem to_tokens_eq_of_minLen_eq (d : DV) (v r_old r_new : D) (hr : r_old <+: r_new)
+    (hlen : min d.length (min v.length r_old.length) = min d.length (min v.length r_new.length)) :
+    to_tokens d v r_old = to_tokens d v r_new := by
+  set n := min d.length (min v.length r_old.length) with hn_def
+  have hd : n ≤ d.length := by rw [hn_def]; exact Nat.min_le_left _ _
+  have hv : n ≤ v.length := by
+    rw [hn_def]; exact le_trans (Nat.min_le_right _ _) (Nat.min_le_left _ _)
+  have hr_old : n ≤ r_old.length := by
+    rw [hn_def]; exact le_trans (Nat.min_le_right _ _) (Nat.min_le_right _ _)
+  have hr_new : n ≤ r_new.length := by
+    rw [hlen]; exact le_trans (Nat.min_le_right _ _) (Nat.min_le_right _ _)
+  have hlen_old : (to_tokens d v r_old).length = n := by
+    rw [to_tokens_length]
+  have hlen_new : (to_tokens d v r_new).length = n := by
+    rw [to_tokens_length, ← hlen]
+  have step_old : to_tokens (d.take n) (v.take n) (r_old.take n) false false = to_tokens d v r_old := by
+    rw [to_tokens_take n d v r_old false false hd hv hr_old, List.take_of_length_le (le_of_eq hlen_old)]
+  have step_new : to_tokens (d.take n) (v.take n) (r_new.take n) false false = to_tokens d v r_new := by
+    rw [to_tokens_take n d v r_new false false hd hv hr_new, List.take_of_length_le (le_of_eq hlen_new)]
+  calc to_tokens d v r_old
+      = to_tokens (d.take n) (v.take n) (r_old.take n) false false := step_old.symm
+    _ = to_tokens (d.take n) (v.take n) (r_new.take n) false false := by
+        rw [take_eq_of_prefix_of_le r_old r_new hr n hr_old]
+    _ = to_tokens d v r_new := step_new
+
 def token_to_stalled_token (data : Tok) (ready : D) (c : Nat := 0) : Tok :=
   match data, ready with
   | [], _ => []
@@ -58,6 +111,92 @@ def token_to_stalled_token (data : Tok) (ready : D) (c : Nat := 0) : Tok :=
     else  x ::
           (if r || x.isNone then token_to_stalled_token xs  rs       (c)       -- advance
           else                   token_to_stalled_token (x :: xs) rs (c+1))    -- stall
+
+-- every element `token_to_stalled_token` emits consumes exactly one `ready` element (a
+-- `skip` consumes none), so the output can never be longer than `ready`
+theorem token_to_stalled_token_length_le (data : Tok) (ready : D) (c : Nat) :
+    (token_to_stalled_token data ready c).length ≤ ready.length := by
+  induction data, ready, c using token_to_stalled_token.induct
+  · simp [token_to_stalled_token]
+  · simp [token_to_stalled_token]
+  · rename_i c x xs r rs hcond ih
+    simpa only [token_to_stalled_token, if_pos hcond] using ih
+  · rename_i c x xs r rs hcond ih1 ih2
+    simp only [token_to_stalled_token, if_neg hcond]
+    by_cases hr : r || x.isNone
+    · simp only [if_pos hr, List.length_cons]
+      omega
+    · simp only [if_neg hr, List.length_cons]
+      omega
+
+-- credit-conservation: a `skip` always needs banked credit from an earlier `stall`
+-- (`#stall ≥ #skip`), so as long as `data` isn't longer than `ready` can cover (given the
+-- starting credit `c`), the output is never *shorter* than `data`
+theorem token_to_stalled_token_length_ge (data : Tok) (ready : D) (c : Nat) :
+    data.length ≤ ready.length + c → (token_to_stalled_token data ready c).length + c ≥ data.length := by
+  induction data, ready, c using token_to_stalled_token.induct
+  · intro h
+    simp [token_to_stalled_token]
+  · rename_i data c hne
+    intro h
+    simp only [token_to_stalled_token, List.length_nil] at h ⊢
+    omega
+  · rename_i c x xs r rs hcond ih
+    intro h
+    have hc0 : c ≠ 0 := by
+      intro hc0; subst hc0; simp at hcond
+    simp only [token_to_stalled_token, if_pos hcond, List.length_cons]
+    simp only [List.length_cons] at h
+    have h' : xs.length ≤ (r :: rs).length + (c - 1) := by
+      simp only [List.length_cons]; omega
+    have := ih h'
+    omega
+  · rename_i c x xs r rs hcond ih1 ih2
+    intro h
+    simp only [token_to_stalled_token, if_neg hcond]
+    simp only [List.length_cons] at h
+    by_cases hr : r || x.isNone
+    · simp only [if_pos hr, List.length_cons]
+      have h' : xs.length ≤ rs.length + c := by omega
+      have := ih1 h'
+      omega
+    · simp only [if_neg hr, List.length_cons]
+      have h' : (x :: xs).length ≤ rs.length + (c + 1) := by
+        simp only [List.length_cons]; omega
+      have := ih2 h'
+      simp only [List.length_cons] at this
+      omega
+
+-- Direction B: if growing `r` (ready) actually changes `to_tokens d v r`, the resulting
+-- stalled token must also change -- equivalently, the stalled token staying the same
+-- forces `to_tokens` to have stayed the same too.
+theorem to_tokens_eq_of_stalled_eq (d : DV) (v r_old r_new : D) (hr : r_old <+: r_new)
+    (hg : token_to_stalled_token (to_tokens d v r_old) r_old
+        = token_to_stalled_token (to_tokens d v r_new) r_new) :
+    to_tokens d v r_old = to_tokens d v r_new := by
+  by_contra hne
+  obtain ⟨t, ht⟩ := hr
+  have hrlen : r_old.length ≤ r_new.length := by rw [← ht]; simp
+  have hmono : min d.length (min v.length r_old.length)
+      ≤ min d.length (min v.length r_new.length) := by omega
+  have hlt : min d.length (min v.length r_old.length)
+      < min d.length (min v.length r_new.length) := by
+    rcases hmono.lt_or_eq with h | h
+    · exact h
+    · exact absurd (to_tokens_eq_of_minLen_eq d v r_old r_new ⟨t, ht⟩ h) hne
+  have hbottleneck : min d.length (min v.length r_old.length) = r_old.length := by omega
+  have hg_old_len : (to_tokens d v r_old).length = r_old.length := by
+    rw [to_tokens_length, hbottleneck]
+  have hle_old := token_to_stalled_token_length_le (to_tokens d v r_old) r_old 0
+  have hge_old := token_to_stalled_token_length_ge (to_tokens d v r_old) r_old 0
+    (by rw [hg_old_len]; omega)
+  have hnew_len_le : (to_tokens d v r_new).length ≤ r_new.length := by
+    rw [to_tokens_length]; omega
+  have hge_new := token_to_stalled_token_length_ge (to_tokens d v r_new) r_new 0
+    (by omega)
+  rw [to_tokens_length] at hge_new
+  have hglen := congrArg List.length hg
+  omega
 
 def token_compact (s : Tok) : DV := s.reduceOption -- removes none from Tok
 def token_valid (s : Tok) : D := s.map Option.isSome
@@ -97,7 +236,8 @@ def handshake_to_token_m (s : String := "") : StringModule (Named s (DV × D × 
   { inputs := [(↑"di", ⟨ Named s!"{s}.di" DV, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ∧ dvr_stable tt s.2.1 s.2.2⟩),
                (↑"vi", ⟨ Named s!"{s}.vi" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ∧ dvr_stable s.1 tt s.2.2⟩)].toAssocList,
     outputs := [(↑"Do", ⟨ Named s!"{s}.Do" Tok, λ s tt s' => s = s' ∧ tt = to_tokens s.1 s.2.1 s.2.2⟩),
-                (↑"ri", ⟨ Named s!"{s}.ri" D, λ s tt s' => s.2.2 <+: s'.2.2 ∧ dvr_stable s'.1 s'.2.1 tt ∧ s'.2.2 = tt ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ⟩)].toAssocList
+                (↑"ri", ⟨ Named s!"{s}.ri" D, λ s tt s' => s = s' ∧ tt = s.2.2 ⟩)].toAssocList
+    internals := [λ s s' => s.2.2 <+: s'.2.2 ∧ dvr_stable s'.1 s'.2.1 s'.2.2 ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1]
     init_state := λ s => s = default
   }
 
@@ -312,7 +452,7 @@ def φ (i : wire_top_m_t) (s : h2t_t2h_buf_m_t) : Prop :=
 
 
 
-
+#eval token_to_stalled_token [some 1, some 2] [true,true]
 theorem refines_init : Module.refines_initial wire_top_m h2t_t2h_buf_m φ := by
   intro i hi
   obtain ⟨ d,v,r⟩ := i
@@ -413,11 +553,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
         -- ("we have 1 more rule for ready") and also leaves it as a `sorry` there.
         sorry
     · exfalso; exact PortMap.getIO_not_contained_false hi HContains
-  · -- Output: wire_top_m's three output rules never change its own state (`s = s'`), and
-    -- each emitted value is already *exactly* a current real register by φ (h5/h6 for
-    -- dto/vo, h1+h4 for ri) -- so in each case we fire the matching real output rule in
-    -- "stutter" mode (releasing/advancing nothing new) and the real state doesn't change
-    -- either; φ then continues to hold because nothing moved.
+  · -- Output
     intro ident mid_i v hi
     by_cases HContains : wire_top_m.outputs.contains ident
     · obtain ⟨ i_d , i_v , i_r⟩ := init_i
@@ -453,9 +589,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
           and_intros <;> first | rfl | exact h11' | exact List.prefix_refl _
         · simp only [φ]
           exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩
-      · -- ri output: h2t's own "ri" rule fires in stutter mode too -- it needs
-        -- `dvr_stable s_h_d s_h_v tt` for the *emitted* value `tt`, which here is just
-        -- `s_h_r` itself (= i_r by h4), so this is exactly φ's new h1 conjunct.
+      · -- ri output
         rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
         dsimp [reducePortMapgetIO] at v hi
         obtain ⟨ hmid, hv ⟩ := hi
@@ -465,8 +599,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
         refine ⟨existSR.done _, ?_, ?_⟩
         · dsimp [reducePortMapgetIO, Module.liftL, Module.liftR]
           rw [hv, h4]
-          have hdvr : dvr_stable s_h_d s_h_v i_r := by rw [h2, h3]; exact h1
-          and_intros <;> first | rfl | exact hdvr | exact List.prefix_refl _
+          and_intros <;> rfl
         · simp only [φ]
           exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩
     · exfalso; exact PortMap.getIO_not_contained_false hi HContains
