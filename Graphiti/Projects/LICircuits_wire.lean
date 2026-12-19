@@ -327,14 +327,16 @@ reduction_by
 def buffer_D_m (s : String := "") : StringModule (Named s (D × D)) :=
  {
   inputs := [(↑"in", ⟨ Named s!"{s}.in" D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩)].toAssocList,
-  outputs := [(↑"out", ⟨ Named s!"{s}.out" D, λ s tt s' => s.2 <+: tt ∧ tt <+: s.1 ∧ s'.2 = tt ∧ s'.1 = s.1⟩)].toAssocList,
+  outputs := [(↑"out", ⟨ Named s!"{s}.out" D, λ s tt s' => s = s' ∧ tt = s.2 ⟩)].toAssocList
+  internals := [λ s s' => s.2 <+: s'.2 ∧ s'.2 <+: s.1 ∧ s'.1 = s.1]
   init_state := λ s => s = default
  }
 
 def buffer_DV_m (s : String := "") : StringModule (Named s (DV × DV)) :=
  {
   inputs := [(↑"in", ⟨ Named s!"{s}.in" DV, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩)].toAssocList,
-  outputs := [(↑"out", ⟨ Named s!"{s}.out" DV, λ s tt s' => s.2 <+: tt ∧ tt <+: s.1 ∧ s'.2 = tt ∧ s'.1 = s.1⟩)].toAssocList,
+  outputs := [(↑"out", ⟨ Named s!"{s}.out" DV, λ s tt s' => s = s' ∧ tt = s.2 ⟩)].toAssocList
+  internals := [λ s s' => s.2 <+: s'.2 ∧ s'.2 <+: s.1 ∧ s'.1 = s.1]
   init_state := λ s => s = default
  }
 
@@ -571,8 +573,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
         refine ⟨existSR.done _, ?_, ?_⟩
         · dsimp [reducePortMapgetIO, Module.liftL, Module.liftR]
           rw [hv, h5]
-          have h9' : i_d.take (min i_d.length (min i_v.length i_r.length)) <+: s_bd_in := h5 ▸ h9
-          and_intros <;> first | rfl | exact h9' | exact List.prefix_refl _
+          and_intros <;> rfl
         · simp only [φ]
           exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩
       · -- vo output
@@ -585,8 +586,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
         refine ⟨existSR.done _, ?_, ?_⟩
         · dsimp [reducePortMapgetIO, Module.liftL, Module.liftR]
           rw [hv, h6]
-          have h11' : i_v.take (min i_d.length (min i_v.length i_r.length)) <+: s_bv_in := h6 ▸ h11
-          and_intros <;> first | rfl | exact h11' | exact List.prefix_refl _
+          and_intros <;> rfl
         · simp only [φ]
           exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩
       · -- ri output
