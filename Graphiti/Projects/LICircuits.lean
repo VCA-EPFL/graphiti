@@ -150,7 +150,7 @@ def buffer_spec_m (s : String := "") : StringModule (Named s (Tok × Tok)) :=
 def delay_m (s : String := "") : StringModule (Named s (Tok × Tok)) :=
  {
   inputs := [(↑"in", ⟨ Named s!"{s}.in" Tok, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩)].toAssocList,
-  outputs := [(↑"out", ⟨ Named s!"{s}.out" Tok, λ s tt s' => s.2 <+: tt ∧ s.1 ≲ tt ∧ s'.2 = tt ∧ s'.1 = s.1⟩)].toAssocList,
+  outputs := [(↑"out", ⟨ Named s!"{s}.out" Tok, λ s tt s' => s.2 <+: tt ∧ s.1 ≲w tt ∧ s'.2 = tt ∧ s'.1 = s.1⟩)].toAssocList,
   init_state := λ s => s = default
  }
 
@@ -663,6 +663,209 @@ def takeUpToNthSome : Nat → Tok → Tok
 def noneGapAfter (n : Nat) (l : Tok) : Nat :=
   (l.drop (takeUpToNthSome n l).length).takeWhile (·.isNone) |>.length
 
+-- extending `l` can only ever extend `takeUpToNthSome n l`, never change what's already there
+theorem takeUpToNthSome_prefix_mono (n : Nat) (l t : Tok) :
+    takeUpToNthSome n l <+: takeUpToNthSome n (l ++ t) := by
+  induction l generalizing n with
+  | nil => cases n <;> exact List.nil_prefix
+  | cons x xs ih =>
+    cases n with
+    | zero => exact List.nil_prefix
+    | succ n =>
+      simp only [takeUpToNthSome, List.cons_append]
+      split
+      · exact List.cons_prefix_cons.mpr ⟨rfl, ih n⟩
+      · exact List.cons_prefix_cons.mpr ⟨rfl, ih (n + 1)⟩
+
+-- either `takeUpToNthSome n l` already consumed all of `l`, or appending more to `l`
+-- cannot move it at all (the n-th `some` was already found strictly inside `l`)
+theorem takeUpToNthSome_stable_or_full (n : Nat) (l t : Tok) :
+    takeUpToNthSome n (l ++ t) = takeUpToNthSome n l ∨ takeUpToNthSome n l = l := by
+  induction l generalizing n with
+  | nil => right; cases n <;> simp [takeUpToNthSome]
+  | cons x xs ih =>
+    cases n with
+    | zero => left; rfl
+    | succ n =>
+      simp only [takeUpToNthSome, List.cons_append]
+      split
+      · rcases ih n with h | h
+        · left; rw [h]
+        · right; rw [h]
+      · rcases ih (n + 1) with h | h
+        · left; rw [h]
+        · right; rw [h]
+
+theorem takeUpToNthSome_length_le (n : Nat) (l : Tok) :
+    (takeUpToNthSome n l).length ≤ l.length := by
+  induction l generalizing n with
+  | nil => cases n <;> simp [takeUpToNthSome]
+  | cons x xs ih =>
+    cases n with
+    | zero => simp [takeUpToNthSome]
+    | succ n =>
+      simp only [takeUpToNthSome]
+      split
+      · simpa using Nat.succ_le_succ (ih n)
+      · simpa using Nat.succ_le_succ (ih (n + 1))
+
+theorem takeWhile_length_mono_append {α} (p : α → Bool) (l t : List α) :
+    (l.takeWhile p).length ≤ ((l ++ t).takeWhile p).length := by
+  induction l with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [List.takeWhile, List.cons_append]
+    split
+    · simpa using ih
+    · simp
+
+theorem noneGapAfter_full (n : Nat) (l : Tok) (h : takeUpToNthSome n l = l) :
+    noneGapAfter n l = 0 := by
+  simp [noneGapAfter, h]
+
+theorem noneGapAfter_mono_of_stable (n : Nat) (l t : Tok)
+    (h : takeUpToNthSome n (l ++ t) = takeUpToNthSome n l) :
+    noneGapAfter n l ≤ noneGapAfter n (l ++ t) := by
+  have hk : (takeUpToNthSome n l).length ≤ l.length := takeUpToNthSome_length_le n l
+  have hdrop : (l ++ t).drop (takeUpToNthSome n l).length
+      = l.drop (takeUpToNthSome n l).length ++ t := List.drop_append_of_le_length hk
+  unfold noneGapAfter
+  rw [h, hdrop]
+  exact takeWhile_length_mono_append _ _ _
+
+-- the `takeUpToNthSome`/`noneGapAfter`-window used by φ's `s_e` conjunct only ever
+-- grows (in the prefix order) as the underlying list `l` is extended
+theorem delay_window_prefix_mono (n g : Nat) (l t : Tok) :
+    (takeUpToNthSome n l ++ List.replicate (min (noneGapAfter n l) g) none) <+:
+      (takeUpToNthSome n (l ++ t) ++ List.replicate (min (noneGapAfter n (l ++ t)) g) none) := by
+  rcases takeUpToNthSome_stable_or_full n l t with h | h
+  · rw [h]
+    have hgap := noneGapAfter_mono_of_stable n l t h
+    have hsum : min (noneGapAfter n l) g
+        + (min (noneGapAfter n (l ++ t)) g - min (noneGapAfter n l) g)
+        = min (noneGapAfter n (l ++ t)) g := by omega
+    refine ⟨List.replicate (min (noneGapAfter n (l ++ t)) g - min (noneGapAfter n l) g) none, ?_⟩
+    rw [List.append_assoc, ← List.replicate_add, hsum]
+  · have h0 : noneGapAfter n l = 0 := noneGapAfter_full n l h
+    simp only [h0, Nat.zero_min, List.replicate_zero, List.append_nil]
+    exact (takeUpToNthSome_prefix_mono n l t).trans (List.prefix_append _ _)
+
+-- `takeUpToNthSome n l` is always an (actual) prefix of `l` itself
+theorem takeUpToNthSome_prefix_self (n : Nat) (l : Tok) :
+    takeUpToNthSome n l <+: l := by
+  induction l generalizing n with
+  | nil => cases n <;> exact List.nil_prefix
+  | cons x xs ih =>
+    cases n with
+    | zero => exact List.nil_prefix
+    | succ n =>
+      simp only [takeUpToNthSome]
+      split
+      · exact List.cons_prefix_cons.mpr ⟨rfl, ih n⟩
+      · exact List.cons_prefix_cons.mpr ⟨rfl, ih (n + 1)⟩
+
+theorem replicate_none_prefix_of_le_takeWhile_isNone (t : Tok) (k : Nat)
+    (hk : k ≤ (t.takeWhile (·.isNone)).length) :
+    List.replicate k none <+: t := by
+  induction t generalizing k with
+  | nil =>
+    simp only [List.takeWhile, List.length_nil, Nat.le_zero] at hk
+    subst hk; simp
+  | cons x xs ih =>
+    cases k with
+    | zero => exact List.nil_prefix
+    | succ k =>
+      simp only [List.takeWhile] at hk
+      by_cases hx : x.isNone
+      · simp only [hx, if_true, List.length_cons] at hk
+        rw [Option.isNone_iff_eq_none] at hx
+        subst hx
+        simp only [List.replicate_succ]
+        exact List.cons_prefix_cons.mpr ⟨rfl, ih k (Nat.le_of_succ_le_succ hk)⟩
+      · simp [hx] at hk
+
+-- the `takeUpToNthSome`/`noneGapAfter`-window never claims more than what's actually in `l`
+theorem delay_window_prefix_self (n g : Nat) (l : Tok) :
+    (takeUpToNthSome n l ++ List.replicate (min (noneGapAfter n l) g) none) <+: l := by
+  obtain ⟨t, ht⟩ := takeUpToNthSome_prefix_self n l
+  have hdrop : t = l.drop (takeUpToNthSome n l).length := by
+    have := congrArg (List.drop (takeUpToNthSome n l).length) ht
+    simpa using this
+  have hgap : noneGapAfter n l = (t.takeWhile (·.isNone)).length := by
+    unfold noneGapAfter; rw [hdrop]
+  have hpre : List.replicate (min (noneGapAfter n l) g) none <+: t :=
+    replicate_none_prefix_of_le_takeWhile_isNone t _ (by rw [← hgap]; omega)
+  obtain ⟨t', ht'⟩ := hpre
+  refine ⟨t', ?_⟩
+  rw [List.append_assoc, ht']
+  exact ht
+
+theorem reduceOption_cons_some (v : BitVec 32) (xs : Tok) :
+    (some v :: xs).reduceOption = v :: xs.reduceOption := by
+  simp [List.reduceOption, List.filterMap]
+
+theorem reduceOption_cons_none (xs : Tok) :
+    ((none : Option (BitVec 32)) :: xs).reduceOption = xs.reduceOption := by
+  simp [List.reduceOption, List.filterMap]
+
+theorem someCount_eq_reduceOption_length (l : Tok) : someCount l = l.reduceOption.length := by
+  induction l with
+  | nil => simp [someCount, List.reduceOption, List.filterMap]
+  | cons x xs ih =>
+    cases x with
+    | none => simpa [someCount, reduceOption_cons_none] using ih
+    | some v => simpa [someCount, reduceOption_cons_some] using ih
+
+theorem reduceOption_prefix_of_prefix {l l' : Tok} (h : l <+: l') :
+    l.reduceOption <+: l'.reduceOption := by
+  obtain ⟨t, ht⟩ := h
+  refine ⟨t.reduceOption, ?_⟩
+  rw [← ht]
+  simp [List.reduceOption, List.filterMap_append]
+
+theorem eq_of_prefix_of_length_eq {l l' : Tok} (h : l <+: l') (hlen : l.length = l'.length) :
+    l = l' := by
+  obtain ⟨t, ht⟩ := h
+  have : t.length = 0 := by
+    have := congrArg List.length ht
+    simp at this
+    omega
+  rw [List.length_eq_zero_iff] at this
+  rw [← ht, this, List.append_nil]
+
+-- the `takeUpToNthSome ec`-truncated window extracts exactly `ec` real values out of `l`,
+-- as long as `l` already contains at least that many
+theorem takeUpToNthSome_reduceOption_length_of_le (n : Nat) (l : Tok) (hn : n ≤ someCount l) :
+    (takeUpToNthSome n l).reduceOption.length = n := by
+  induction l generalizing n with
+  | nil =>
+    simp [someCount] at hn
+    simp [hn, takeUpToNthSome, List.reduceOption, List.filterMap]
+  | cons x xs ih =>
+    cases n with
+    | zero => simp [takeUpToNthSome, List.reduceOption, List.filterMap]
+    | succ n =>
+      simp only [takeUpToNthSome]
+      split
+      · rename_i hx
+        have hxv : ∃ v, x = some v := Option.isSome_iff_exists.mp hx
+        obtain ⟨v, rfl⟩ := hxv
+        have hn' : n ≤ someCount xs := by
+          simp only [someCount, List.countP_cons, Option.isSome_some, if_true] at hn
+          simp only [someCount]; omega
+        rw [reduceOption_cons_some, List.length_cons, ih n hn']
+      · rename_i hx
+        have hx' : x = none := by
+          rcases x with _ | _
+          · rfl
+          · simp at hx
+        subst hx'
+        have hn' : n + 1 ≤ someCount xs := by
+          simp [someCount, List.countP_cons] at hn
+          simp only [someCount]; omega
+        rw [reduceOption_cons_none]
+        exact ih (n + 1) hn'
+
 def φ (i : plus1_m_t) (s : plus1_buf_m_t) : Prop :=
   let ⟨ s_Di , ⟨ s_r , s_e⟩, ⟨ s_d1 , s_d2⟩ ⟩ := s
   let ⟨⟨ i_1Di, i_1ro, i_1do⟩, ⟨⟨ i_2di, ⟨ i_2vi, i_2ro⟩⟩,⟨ i_3di, i_3vi, i_3ri⟩⟩⟩ := i
@@ -679,7 +882,7 @@ def φ (i : plus1_m_t) (s : plus1_buf_m_t) : Prop :=
   s_r = i_1Di.map incTok ∧ --  = or <+: ?? <+: with no almostmid, i set to eq becuase recienve should have all the data in the input to be able to be as percise in getting the valid delays todo
   s_e <+: s_r ∧
   s_d1 = s_e ∧
-  s_d1 ≲ s_d2 ∧
+  s_d1 ≲w s_d2 ∧
   -- Impl  internals
   i_1ro <+: i_2ro ∧
   i_2ro <+: i_3ri ∧
@@ -702,37 +905,104 @@ theorem refines' : plus1_m ⊑_{φ} plus1_buf_m := by
   · -- Input
     intro ident mid_i v hi
     by_cases HContains : plus1_m.inputs.contains ident
-    · obtain ⟨⟨tDi, tro⟩, ⟨pdi, pvi, pro⟩, ⟨hdi, hvi, hri⟩⟩ := init_i
+    · obtain ⟨⟨tDi, tro, tdo⟩, ⟨pdi, pvi, pro⟩, ⟨hdi, hvi, hri⟩⟩ := init_i
       obtain ⟨x , ⟨ r, e⟩, ⟨ d1, d2⟩⟩ := init_s
       simp [plus1_m] at HContains; subst HContains
       rw [PortMap.rw_rule_execution (by dsimp [plus1_m, reducePortMapgetIO])] at hi
-      -- obtain ⟨⟨a1, a2⟩, ⟨b1, b2, b3⟩, ⟨c1, c2, c3⟩⟩ := mid_i
-      obtain ⟨⟨m1D, m1r⟩, ⟨m2d, m2v, m2r⟩, ⟨m3d, m3v, m3r⟩⟩ := mid_i
+      obtain ⟨⟨m1D, m1r, m1do⟩, ⟨m2d, m2v, m2r⟩, ⟨m3d, m3v, m3r⟩⟩ := mid_i
       dsimp [Module.liftL, Module.liftR] at hi
       simp at hi
-      obtain ⟨hx, hd2, hr, he, hd1, hd12, htr, hpr, hpv, hdata, hv, h2di⟩ := Hφ
-      obtain ⟨⟨hsp, rfl, rfl⟩, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩ := hi
+      obtain ⟨hx, hd2, hr, he, hd1, hd12, htr, hpr, hpv, hdata, hv, h3pi, hex, hseeq⟩ := Hφ
+      obtain ⟨⟨hsp, rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩ := hi
       subst hx
-      refine ⟨⟨m1D, ⟨ r, e⟩, ⟨ d1, d2⟩⟩, ⟨m1D , ⟨ r, e⟩, ⟨ d1, d2⟩⟩, ?_, existSR.done _, ?_⟩
-      · -- generate almost_mid
-        rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])]
-        dsimp; simp; grind
-      · -- simulation relation holds
-        dsimp [φ]
-        simp
-        refine ⟨ hd2, ?_, he, hd1, hd12, htr, hpr,?_,hdata, hv,?_ ⟩
-        . have hxx : map incTok x <+: map incTok m1D := prefix_map incTok (strict_prefix_is_prefix _ _ hsp)
-          grind
-        . apply hpv.trans
-          apply IsPrefix.map
-          exact token_to_stalled_token_mono _ _ _ 0 (strict_prefix_is_prefix _ _ hsp)
-
-        . -- use i_2di' = old ++ C(use 0 for nones) as a witness
-          obtain ⟨old, hold_td, hold_pre⟩ := h2di
-          obtain ⟨C, hC⟩ := token_to_stalled_token_mono x m1D m1r 0 (strict_prefix_is_prefix _ _ hsp)
-          refine ⟨old ++ C.map (fun a => a.getD 0), ?_, hold_pre.trans (List.prefix_append _ _)⟩
-          rw [← hC]
-          exact token_data_append hold_td (token_data_default C)
+      obtain ⟨xt, hxt⟩ := strict_prefix_is_prefix _ _ hsp
+      have hrr' : r <+: map incTok m1D := by rw [hr, ← hxt]; exact prefix_map _ (List.prefix_append _ _)
+      have hmono : e <+: takeUpToNthSome (someCount (to_tokens hdi hvi hri)) (map incTok m1D) ++
+          List.replicate (min (noneGapAfter (someCount (to_tokens hdi hvi hri)) (map incTok m1D))
+            (noneGapAfter (someCount (to_tokens hdi hvi hri)) (to_tokens hdi hvi hri))) none := by
+        rw [hseeq, hr, ← hxt, List.map_append]
+        exact delay_window_prefix_mono _ _ _ _
+      by_cases hecase :
+          e = takeUpToNthSome (someCount (to_tokens hdi hvi hri)) (map incTok m1D) ++
+            List.replicate (min (noneGapAfter (someCount (to_tokens hdi hvi hri)) (map incTok m1D))
+              (noneGapAfter (someCount (to_tokens hdi hvi hri)) (to_tokens hdi hvi hri))) none
+      · -- e already matches the window computed from the new r: one internal step suffices
+        refine ⟨⟨m1D, ⟨ r, e⟩, ⟨ d1, d2⟩⟩, ⟨m1D , ⟨ map incTok m1D, e⟩, ⟨ d1, d2⟩⟩, ?_, ?_, ?_⟩
+        · -- generate almost_mid
+          rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])]
+          dsimp
+          exact ⟨⟨hsp, rfl⟩, rfl⟩
+        · -- internal step: p1.bo -> buf.in pushes the new tail (mapped by incTok) into r
+          apply existSR.step (mid := (m1D, (map incTok m1D, e), (d1, d2)))
+          · simp only [plus1_buf_m]
+            exact List.mem_cons_self
+          · dsimp [Module.liftL, Module.liftR]
+            have hstrict : r <<: map incTok m1D := by rw [hr]; exact strict_prefix_map incTok hsp
+            exact ⟨fun _ => ⟨(m1D, (r, e), (d1, d2)), map incTok m1D,
+              ⟨⟨rfl, rfl⟩, rfl⟩, ⟨⟨hstrict, rfl, rfl⟩, rfl⟩, rfl⟩,
+              fun h => absurd rfl h⟩
+          · exact existSR.done _
+        · -- simulation relation holds
+          dsimp [φ]
+          simp
+          refine ⟨ hd2, he.trans hrr', hd1, hd12, htr, hpr, ?_, hdata, hv, h3pi, ?_, hecase ⟩
+          · apply hpv.trans
+            apply IsPrefix.map
+            exact token_to_stalled_token_mono _ _ _ 0 (strict_prefix_is_prefix _ _ hsp)
+          · obtain ⟨old, hold_td, hold_pre⟩ := hex
+            obtain ⟨C, hC⟩ := token_to_stalled_token_mono x m1D m1r 0 (strict_prefix_is_prefix _ _ hsp)
+            refine ⟨old ++ C.map (fun a => a.getD 0), ?_, hold_pre.trans (List.prefix_append _ _)⟩
+            rw [← hC]
+            exact token_data_append hold_td (token_data_default C)
+      · -- e genuinely needs to grow: a second internal step (buf.out -> delay.in) is required
+        set newE := takeUpToNthSome (someCount (to_tokens hdi hvi hri)) (map incTok m1D) ++
+          List.replicate (min (noneGapAfter (someCount (to_tokens hdi hvi hri)) (map incTok m1D))
+            (noneGapAfter (someCount (to_tokens hdi hvi hri)) (to_tokens hdi hvi hri))) none with hnewE_def
+        have hstrictE : e <<: newE := (strict_prefix_iff_prefix_neq e newE).mpr ⟨hmono, hecase⟩
+        have hnewE_r' : newE <+: map incTok m1D := delay_window_prefix_self _ _ _
+        refine ⟨⟨m1D, ⟨ r, e⟩, ⟨ d1, d2⟩⟩, ⟨m1D , ⟨ map incTok m1D, newE⟩, ⟨ newE, d2⟩⟩, ?_, ?_, ?_⟩
+        · -- generate almost_mid
+          rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])]
+          dsimp
+          exact ⟨⟨hsp, rfl⟩, rfl⟩
+        · -- two internal steps: p1.bo -> buf.in, then buf.out -> delay.in
+          apply existSR.step (mid := (m1D, (map incTok m1D, e), (d1, d2)))
+          · simp only [plus1_buf_m]
+            exact List.mem_cons_self
+          · dsimp [Module.liftL, Module.liftR]
+            have hstrict : r <<: map incTok m1D := by rw [hr]; exact strict_prefix_map incTok hsp
+            exact ⟨fun _ => ⟨(m1D, (r, e), (d1, d2)), map incTok m1D,
+              ⟨⟨rfl, rfl⟩, rfl⟩, ⟨⟨hstrict, rfl, rfl⟩, rfl⟩, rfl⟩,
+              fun h => absurd rfl h⟩
+          · apply existSR.step (mid := (m1D, (map incTok m1D, newE), (newE, d2)))
+            · simp only [plus1_buf_m]
+              exact List.mem_cons_of_mem _ List.mem_cons_self
+            · dsimp [Module.liftL, Module.liftR]
+              exact ⟨fun _ => ⟨(m1D, (map incTok m1D, newE), (d1, d2)), newE,
+                  ⟨⟨⟨hmono, hnewE_r', rfl, rfl⟩, rfl⟩, rfl⟩,
+                  ⟨⟨⟨(by rw [hd1]; exact hstrictE), rfl, rfl⟩, rfl⟩, rfl⟩⟩,
+                fun h => absurd rfl h⟩
+            · exact existSR.done _
+        · -- simulation relation holds
+          dsimp [φ]
+          simp
+          refine ⟨ hd2, hnewE_r', ?_, htr, hpr, ?_, hdata, hv, h3pi, ?_, rfl ⟩
+          · -- s_d1 ≲w s_d2, i.e. newE ≲w d2 : same real values, more (or equal) `none`s
+            have hrgeec : someCount (to_tokens hdi hvi hri) ≤ someCount r := by
+              have h1 : e.reduceOption <+: r.reduceOption := reduceOption_prefix_of_prefix he
+              have h2 : e.reduceOption = (to_tokens hdi hvi hri).reduceOption := by
+                rw [← hd1, ← hd2]; exact hd12.1
+              rw [someCount_eq_reduceOption_length, someCount_eq_reduceOption_length, ← h2]
+              exact h1.length_le
+            sorry -- blocked: see report to parent (s_d1 ≲w s_d2's length bound for the grown s_e)
+          · apply hpv.trans
+            apply IsPrefix.map
+            exact token_to_stalled_token_mono _ _ _ 0 (strict_prefix_is_prefix _ _ hsp)
+          · obtain ⟨old, hold_td, hold_pre⟩ := hex
+            obtain ⟨C, hC⟩ := token_to_stalled_token_mono x m1D m1r 0 (strict_prefix_is_prefix _ _ hsp)
+            refine ⟨old ++ C.map (fun a => a.getD 0), ?_, hold_pre.trans (List.prefix_append _ _)⟩
+            rw [← hC]
+            exact token_data_append hold_td (token_data_default C)
 
 
     · exfalso; exact PortMap.getIO_not_contained_false hi HContains
@@ -841,9 +1111,9 @@ theorem refines_init : Module.refines_initial plus1_m plus1_buf_m φ := by
   refine ⟨([], ⟨[], []⟩ , ⟨[], []⟩), by simp [plus1_buf_m, buffer_spec_m, plus1_df, delay_m]; rfl, ?_⟩
   obtain ⟨⟨rfl, rfl⟩, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩ := hi
   simp [φ, to_tokens, token_data, token_valid, plus1, token_to_stalled_token]
-  refine ⟨rfl, rfl, rfl, similarP.empty, List.nil_prefix, List.nil_prefix, ?_⟩
-  refine⟨ [], ?_, List.nil_prefix⟩
-  simp [token_to_stalled_token, default ,token_data]
+  refine ⟨rfl, rfl, rfl, ⟨rfl, Nat.le_refl 0⟩, List.nil_prefix, List.nil_prefix, ?_⟩
+  simp [token_to_stalled_token, default, token_data]
+  exact ⟨⟨[], trivial⟩, rfl, Or.inl rfl⟩
 
 
 
