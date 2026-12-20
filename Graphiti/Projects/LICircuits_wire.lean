@@ -281,6 +281,1070 @@ def vr_stable (v r: D) (vstay : Bool := false ) (rstay: Bool := false): Prop:=
       else vr_stable vs rs true false  -- r0 = false ∧ v0 = true
       )
 
+-- `vr_stable v r` only ever inspects `r` up to `v`'s own length (the recursion stops as soon
+-- as either list runs out), so extending `r` further (while `r` stays long enough for `v`)
+-- can't break it
+theorem vr_stable_extend_r (v : D) : ∀ (r r' : D) (vstay rstay : Bool),
+    v.length ≤ r.length → r <+: r' → vr_stable v r vstay rstay → vr_stable v r' vstay rstay := by
+  induction v with
+  | nil => intro r r' vstay rstay _ _ _; trivial
+  | cons v0 vs ih =>
+    intro r r' vstay rstay hvr hpre hstable
+    cases r with
+    | nil => simp only [List.length_nil, List.length_cons] at hvr; omega
+    | cons r0 rs =>
+      obtain ⟨c, hc⟩ := hpre
+      have hr'_eq : r' = r0 :: (rs ++ c) := by rw [← hc, List.cons_append]
+      rw [hr'_eq]
+      simp only [vr_stable] at hstable ⊢
+      obtain ⟨hv0, hr0, hrest⟩ := hstable
+      refine ⟨hv0, hr0, ?_⟩
+      have hvs : vs.length ≤ rs.length := by
+        simp only [List.length_cons] at hvr; omega
+      have hrspre : rs <+: (rs ++ c) := ⟨c, rfl⟩
+      split_ifs at hrest ⊢ with h1 h2
+      · exact ih rs (rs ++ c) false false hvs hrspre hrest
+      · exact ih rs (rs ++ c) false true hvs hrspre hrest
+      · exact ih rs (rs ++ c) true false hvs hrspre hrest
+
+-- ===========================================================================
+-- the generalized round-trip theorem `vr_stable_round_trip_aux`, ported verbatim from
+-- `LICircuits_scratch.lean` (dropping the `v.length = r.length` hypothesis needed by the
+-- original `main_dichotomy_aux`-style reconstruction, since `v`/`r` grow independently here)
+-- ===========================================================================
+
+-- same recursion as `token_to_stalled_token`, but additionally returns the final skip-credit
+-- `c` and whether the recursion ended because `data` ran out (`true`) or `ready` ran out (`false`)
+def token_to_stalled_token' (data : Tok) (ready : D) (c : Nat := 0) : Tok × Nat × Bool :=
+  match data, ready with
+  | [], _ => ([], c, true)
+  | _, [] => ([], c, false)
+  | x :: xs, r :: rs =>
+    if (x.isNone && c ≠ 0) then token_to_stalled_token' xs (r :: rs) (c - 1)
+    else
+      let (rest, c', done) :=
+        if r || x.isNone then token_to_stalled_token' xs rs c
+        else token_to_stalled_token' (x :: xs) rs (c + 1)
+      (x :: rest, c', done)
+
+theorem token_to_stalled_token'_fst (data : Tok) (ready : D) (c : Nat) :
+    (token_to_stalled_token' data ready c).1 = token_to_stalled_token data ready c := by
+  induction data, ready, c using token_to_stalled_token.induct
+  · simp [token_to_stalled_token, token_to_stalled_token']
+  · rename_i data c hne
+    cases data with
+    | nil => exact absurd rfl hne
+    | cons x xs => simp [token_to_stalled_token, token_to_stalled_token']
+  · rename_i c x xs r rs hcond ih
+    simp only [token_to_stalled_token, token_to_stalled_token', if_pos hcond]
+    exact ih
+  · rename_i c x xs r rs hcond ih1 ih2
+    simp only [token_to_stalled_token, token_to_stalled_token', if_neg hcond]
+    by_cases hr : r || x.isNone
+    · simp only [if_pos hr]
+      rw [← ih1]
+    · simp only [if_neg hr]
+      rw [← ih2]
+
+-- while stalling on a non-`none` head, each of `n` leading `false`s in `ready` outputs one more
+-- copy of `x` and banks one more unit of credit into `c`
+theorem stall_phase (n : Nat) (x : Option (BitVec 32)) (xs : Tok) (r' : D) (c : Nat)
+    (hx : x ≠ none) :
+    token_to_stalled_token' (x :: xs) (List.replicate n false ++ r') c
+    = (List.replicate n x ++ (token_to_stalled_token' (x :: xs) r' (c + n)).1,
+       (token_to_stalled_token' (x :: xs) r' (c + n)).2) := by
+  have hxnone : x.isNone = false := by cases x with | none => exact absurd rfl hx | some _ => rfl
+  induction n generalizing c with
+  | zero => simp
+  | succ n ih =>
+    rw [List.replicate_succ, List.cons_append]
+    conv_lhs => unfold token_to_stalled_token'
+    simp only [hxnone, Bool.and_false, Bool.false_and, Bool.false_or, if_false,
+      Bool.false_eq_true]
+    rw [ih]
+    have heq : c + 1 + n = c + (n + 1) := by omega
+    rw [heq, List.replicate_succ, List.cons_append]
+
+-- while skipping `n` leading `none`s with enough credit, `ready` is untouched and `c` drains by `n`
+theorem skip_phase (n c : Nat) (hc : n ≤ c) (rest : Tok) (ready : D) (hready : ready ≠ []) :
+    token_to_stalled_token' (List.replicate n none ++ rest) ready c
+    = token_to_stalled_token' rest ready (c - n) := by
+  induction n generalizing c with
+  | zero => simp
+  | succ n ih =>
+    cases ready with
+    | nil => exact absurd rfl hready
+    | cons r rs =>
+      have hc' : c ≠ 0 := by omega
+      have step : token_to_stalled_token' (List.replicate (n+1) none ++ rest) (r :: rs) c
+          = token_to_stalled_token' (List.replicate n none ++ rest) (r :: rs) (c - 1) := by
+        rw [List.replicate_succ, List.cons_append]
+        conv_lhs => unfold token_to_stalled_token'
+        simp [hc']
+      rw [step, ih (c - 1) (by omega)]
+      congr 1
+      omega
+
+theorem advance_step (x : BitVec 32) (xs : Tok) (rs : D) (c : Nat) :
+    token_to_stalled_token' (some x :: xs) (true :: rs) c
+    = (some x :: (token_to_stalled_token' xs rs c).1, (token_to_stalled_token' xs rs c).2) := by
+  conv_lhs => unfold token_to_stalled_token'
+  simp
+
+-- processing one complete "hold": `x` held for `n` extra cycles (ready false, false, ..., true)
+-- followed by `n` trailing `none`s, exactly consumes those `n+1` ready bits, nets `c` back to
+-- its starting value, and outputs `n+1` copies of `x`, then continues cleanly on `rest`/`r'`
+theorem segment_phase (n : Nat) (x : BitVec 32) (rest : Tok) (r' : D) (c : Nat)
+    (hr' : r' ≠ []) :
+    token_to_stalled_token' (some x :: (List.replicate n none ++ rest))
+        (List.replicate n false ++ [true] ++ r') c
+    = (List.replicate (n + 1) (some x) ++ (token_to_stalled_token' rest r' c).1,
+       (token_to_stalled_token' rest r' c).2) := by
+  rw [show List.replicate n false ++ [true] ++ r' = List.replicate n false ++ (true :: r') by
+    simp]
+  rw [stall_phase n (some x) (List.replicate n none ++ rest) (true :: r') c (by simp)]
+  rw [advance_step x (List.replicate n none ++ rest) r' (c + n)]
+  have hskip := skip_phase n (c + n) (by omega) rest r' hr'
+  rw [show c + n - n = c from by omega] at hskip
+  rw [hskip]
+  simp only [List.replicate_succ' ]
+  simp [List.append_assoc]
+
+-- counts how many leading `(true,false)` pairs `v,r` share before either list runs out
+-- or the pair stops matching `(true,false)` (i.e. the length of a maximal "hold run")
+def hold_run : D → D → Nat
+  | v0 :: vs, r0 :: rs => if v0 = true ∧ r0 = false then (hold_run vs rs) + 1 else 0
+  | _, _ => 0
+
+theorem hold_run_le_left (v r : D) : hold_run v r ≤ v.length := by
+  induction v, r using hold_run.induct with
+  | case1 v0 vs r0 rs h ih => simp only [hold_run, if_pos h]; simp; omega
+  | case2 v0 vs r0 rs h => simp only [hold_run, if_neg h]; simp
+  | case3 => simp [hold_run]
+
+theorem hold_run_le_right (v r : D) : hold_run v r ≤ r.length := by
+  induction v, r using hold_run.induct with
+  | case1 v0 vs r0 rs h ih => simp only [hold_run, if_pos h]; simp; omega
+  | case2 v0 vs r0 rs h => simp only [hold_run, if_neg h]; simp
+  | case3 => simp [hold_run]
+
+-- the defining property of `hold_run`: under a hold (`vr_stable v r true false`),
+-- either `r` is entirely consumed as `false`s (length exactly `n`), or at position `n`
+-- both lists have a further element and it is `(true,true)` (the hold cleanly resolves)
+theorem hold_run_spec (v r : D) (hv : v ≠ []) (hr : r ≠ [])
+    (hstable : vr_stable v r true false) :
+    let n := hold_run v r
+    (v.length ≤ n) ∨
+    (v.length > n ∧ r = List.replicate n false) ∨
+    (∃ v' r', v = List.replicate n true ++ true :: v' ∧
+              r = List.replicate n false ++ true :: r') := by
+  induction v, r using hold_run.induct with
+  | case1 v0 vs r0 rs h ih =>
+    simp only [vr_stable] at hstable
+    obtain ⟨hv0, hr0, hrest⟩ := hstable
+    have hv0' : v0 = true := hv0 trivial
+    subst hv0'
+    have hr0' : r0 = false := by
+      rcases h with ⟨_, hr0f⟩; exact hr0f
+    subst hr0'
+    have hn : hold_run (true :: vs) (false :: rs) = hold_run vs rs + 1 := by
+      simp [hold_run, h]
+    rw [hn]
+    have heq : (false == true) = false := by decide
+    rw [heq] at hrest
+    simp only [if_neg (by decide : ¬ (false = true ∧ true = false))] at hrest
+    by_cases hvs : vs = []
+    · subst hvs
+      have h0 : hold_run ([] : D) rs = 0 := Nat.le_zero.mp (hold_run_le_left [] rs)
+      rw [h0]
+      left; simp
+    · by_cases hrs : rs = []
+      · subst hrs
+        have h0 : hold_run vs ([] : D) = 0 := Nat.le_zero.mp (hold_run_le_right vs [])
+        rw [h0]
+        right; left
+        have hvsl : vs.length > 0 := by
+          cases vs with
+          | nil => exact absurd rfl hvs
+          | cons _ _ => simp
+        refine ⟨?_, by simp⟩
+        simp only [List.length_cons]
+        omega
+      · obtain hA | ⟨hB1, hB2⟩ | ⟨v', r', hveq, hreq⟩ := ih hvs hrs hrest
+        · left; simp; omega
+        · right; left
+          refine ⟨by simp; omega, ?_⟩
+          rw [List.replicate_succ]
+          exact congrArg (false :: ·) hB2
+        · right; right
+          refine ⟨v', r', ?_, ?_⟩
+          · rw [List.replicate_succ, List.cons_append]
+            exact congrArg (true :: ·) hveq
+          · rw [List.replicate_succ, List.cons_append]
+            exact congrArg (false :: ·) hreq
+  | case2 v0 vs r0 rs h =>
+    simp only [hold_run, if_neg h]
+    simp only [vr_stable] at hstable
+    obtain ⟨hv0, hr0, hrest⟩ := hstable
+    have hv0' : v0 = true := hv0 trivial
+    subst hv0'
+    by_cases hr0' : r0 = true
+    · subst hr0'
+      right; right
+      exact ⟨vs, rs, by simp, by simp⟩
+    · exfalso; apply h; exact ⟨rfl, by cases r0 <;> simp_all⟩
+  | case3 v r =>
+    exfalso
+    rcases v with _ | ⟨v0, vs⟩
+    · exact hv rfl
+    · rcases r with _ | ⟨r0, rs⟩
+      · exact hr rfl
+      · rename_i hx
+        exact hx v0 vs r0 rs rfl rfl
+
+-- a carry of `(true, false)` is the only one that forces every subsequent token to `none`;
+-- any other carry value behaves exactly like the "fresh" carry `(false, false)`
+theorem to_tokens_carry_irrelevant (d : DV) (v r : D) (v0 r0 : Bool)
+    (h : ¬ (v0 = true ∧ r0 = false)) :
+    to_tokens d v r v0 r0 = to_tokens d v r false false := by
+  cases d with
+  | nil => simp [to_tokens]
+  | cons dh dt =>
+    cases v with
+    | nil => simp [to_tokens]
+    | cons vh vt =>
+      cases r with
+      | nil => simp [to_tokens]
+      | cons rh rt =>
+        simp only [to_tokens]
+        congr 2
+        cases v0 <;> cases r0 <;> simp_all
+
+-- while a hold persists (`n` leading `(true,false)` pairs in `v,r`), `to_tokens` just stutters
+-- `n` `none`s and the carry stays `(true,false)` throughout
+theorem to_tokens_stall (n : Nat) (d : DV) (v' r' : D) (hd : n ≤ d.length) :
+    to_tokens d (List.replicate n true ++ v') (List.replicate n false ++ r') true false
+    = List.replicate n none ++ to_tokens (d.drop n) v' r' true false := by
+  induction n generalizing d with
+  | zero => simp
+  | succ n ih =>
+    cases d with
+    | nil => simp at hd
+    | cons dh dt =>
+      rw [List.replicate_succ, List.replicate_succ, List.cons_append, List.cons_append]
+      show (if (¬ true ∨ (true ∧ ¬ false)) then none else some dh) ::
+          to_tokens dt (List.replicate n true ++ v') (List.replicate n false ++ r') true false
+        = none :: (List.replicate n none ++ to_tokens (dt.drop n) v' r' true false)
+      rw [if_pos (show (¬ true ∨ (true ∧ ¬ false)) by decide)]
+      congr 1
+      exact ih dt (by simpa using hd)
+
+-- once a hold (`vr_stable v r true false`) cleanly resolves (the `(true,true)` pair at
+-- `hold_run v r`), `vr_stable` continues completely fresh on what follows
+theorem vr_stable_hold_resolve (n : Nat) (v' r' : D)
+    (hstable : vr_stable (List.replicate n true ++ true :: v') (List.replicate n false ++ true :: r') true false) :
+    vr_stable v' r' false false := by
+  induction n with
+  | zero =>
+    simp only [List.replicate_zero, List.nil_append] at hstable
+    simp only [vr_stable] at hstable
+    obtain ⟨_, _, hrest⟩ := hstable
+    simpa using hrest
+  | succ n ih =>
+    rw [List.replicate_succ, List.replicate_succ, List.cons_append, List.cons_append] at hstable
+    simp only [vr_stable] at hstable
+    obtain ⟨_, _, hrest⟩ := hstable
+    have heq : (false == true) = false := by decide
+    rw [heq] at hrest
+    simp only [if_neg (by decide : ¬ (false = true ∧ true = false))] at hrest
+    exact ih hrest
+
+-- the full "hold assembly" for `to_tokens`: a run of `n` extra `(true,false)` pairs after the
+-- entry step, resolved by a `(true,true)` pair, produces `n+1` leading `none`s and then
+-- continues completely fresh (carry `(false,false)`) on `v'`, `r'`
+-- we have this assumption that data is stable, so `dt.drop (n + 1)` doesn't loose valid new data
+theorem to_tokens_hold (n : Nat) (d0 : BitVec 32) (dt : DV) (v' r' : D)
+    (hd : n + 1 ≤ dt.length) :
+    to_tokens (d0 :: dt) (true :: (List.replicate n true ++ true :: v'))
+        (false :: (List.replicate n false ++ true :: r')) false false
+    = some d0 :: (List.replicate (n + 1) none ++ to_tokens (dt.drop (n + 1)) v' r' false false) := by
+  show (if (¬ true ∨ (false ∧ ¬ false)) then (none : Option (BitVec 32)) else some d0) ::
+      to_tokens dt (List.replicate n true ++ true :: v') (List.replicate n false ++ true :: r') true false
+    = some d0 :: (List.replicate (n + 1) none ++ to_tokens (dt.drop (n + 1)) v' r' false false)
+  rw [if_neg (show ¬ (¬ true ∨ (false ∧ ¬ false)) by decide)]
+  have hinner : to_tokens dt (List.replicate n true ++ true :: v') (List.replicate n false ++ true :: r') true false
+      = List.replicate (n + 1) none ++ to_tokens (dt.drop (n + 1)) v' r' false false := by
+    rw [to_tokens_stall n dt (true :: v') (true :: r') (by omega)]
+    have hdtlen : n < dt.length := by omega
+    obtain ⟨dh, dt', hdt_eq⟩ := List.exists_cons_of_ne_nil
+      (show dt.drop n ≠ [] by
+        simp only [ne_eq, List.drop_eq_nil_iff]
+        omega)
+    have hdrop : dt.drop (n + 1) = dt' := by
+      have h1 : List.drop 1 (List.drop n dt) = List.drop (n + 1) dt := by rw [List.drop_drop]
+      rw [hdt_eq] at h1
+      simpa using h1.symm
+    rw [hdt_eq, hdrop]
+    show List.replicate n none ++
+        ((if (¬ true ∨ (true ∧ ¬ false)) then (none : Option (BitVec 32)) else some dh) ::
+          to_tokens dt' v' r' true true)
+      = List.replicate (n + 1) none ++ to_tokens dt' v' r' false false
+    rw [if_pos (show (¬ true ∨ (true ∧ ¬ false)) by decide)]
+    rw [to_tokens_carry_irrelevant dt' v' r' true true (by decide)]
+    simp [List.replicate_succ', List.append_assoc]
+  rw [hinner]
+
+-- one-step unfolding of plain `token_to_stalled_token` (credit `c = 0`) for the two
+-- "non-hold" shapes it can face: a ready advance on a present token, or any step on `none`
+theorem advance_step_tv (x : Option (BitVec 32)) (xs : Tok) (rs : D) (hx : x ≠ none) :
+    token_to_stalled_token (x :: xs) (true :: rs) = x :: token_to_stalled_token xs rs := by
+  have hxnone : x.isNone = false := by cases x with | none => exact absurd rfl hx | some _ => rfl
+  conv_lhs => unfold token_to_stalled_token
+  simp [hxnone]
+
+theorem none_step_tv (xs : Tok) (r0 : Bool) (rs : D) :
+    token_to_stalled_token (none :: xs) (r0 :: rs) = none :: token_to_stalled_token xs rs := by
+  conv_lhs => unfold token_to_stalled_token
+  simp
+
+-- the "trivial advance" lemma: for any non-hold head (`¬(v0 = true ∧ r0 = false)`), one step of
+-- `to_tokens`+`token_to_stalled_token` emits exactly `v0`'s validity and continues completely
+-- fresh (carry `(false,false)`) on the tail
+theorem step_valid_eq (d0 : BitVec 32) (dt : DV) (v0 r0 : Bool) (vt rt : D)
+    (hnh : ¬ (v0 = true ∧ r0 = false)) :
+    token_valid (token_to_stalled_token
+        (to_tokens (d0 :: dt) (v0 :: vt) (r0 :: rt) false false) (r0 :: rt))
+    = v0 :: token_valid (token_to_stalled_token (to_tokens dt vt rt false false) rt) := by
+  have step1 : to_tokens (d0 :: dt) (v0 :: vt) (r0 :: rt) false false
+      = (if v0 then some d0 else none) :: to_tokens dt vt rt false false := by
+    show (if (¬v0 ∨ (false ∧ ¬false)) then (none : Option (BitVec 32)) else some d0) ::
+        to_tokens dt vt rt v0 r0
+      = (if v0 then some d0 else none) :: to_tokens dt vt rt false false
+    rw [to_tokens_carry_irrelevant dt vt rt v0 r0 hnh]
+    congr 1
+    cases v0 <;> simp
+  rw [step1]
+  cases v0 with
+  | true =>
+    have hr0 : r0 = true := by
+      cases r0 with
+      | true => rfl
+      | false => exact absurd ⟨rfl, rfl⟩ hnh
+    subst hr0
+    rw [show (if true then some d0 else none) = some d0 from rfl]
+    rw [advance_step_tv (some d0) (to_tokens dt vt rt false false) rt (by simp)]
+    simp [token_valid]
+  | false =>
+    rw [show (if false then some d0 else none) = none from rfl]
+    rw [none_step_tv (to_tokens dt vt rt false false) r0 rt]
+    simp [token_valid]
+
+-- the "hold exhausted" terminal case: `v` is entirely a run of `k+1` `true`s and `r` is
+-- exactly `k+1` matching `false`s (case A of `hold_run_spec` under equal lengths) — the whole
+-- computation collapses to `k+1` copies of the one data value, i.e. `v` exactly
+theorem hold_exhausted_valid (k : Nat) (d0 : BitVec 32) (dt : DV) (hd : k ≤ dt.length) :
+    token_valid (token_to_stalled_token
+        (to_tokens (d0 :: dt) (List.replicate (k+1) true) (List.replicate (k+1) false) false false)
+        (List.replicate (k+1) false))
+    = List.replicate (k+1) true := by
+  have htok : to_tokens (d0 :: dt) (List.replicate (k+1) true) (List.replicate (k+1) false) false false
+      = some d0 :: List.replicate k none := by
+    rw [List.replicate_succ, List.replicate_succ]
+    show (if (¬ true ∨ (false ∧ ¬ false)) then (none : Option (BitVec 32)) else some d0) ::
+        to_tokens dt (List.replicate k true) (List.replicate k false) true false
+      = some d0 :: List.replicate k none
+    rw [if_neg (show ¬(¬ true ∨ (false ∧ ¬ false)) by decide)]
+    congr 1
+    rw [show List.replicate k true = List.replicate k true ++ ([] : D) from (List.append_nil _).symm,
+        show List.replicate k false = List.replicate k false ++ ([] : D) from (List.append_nil _).symm]
+    rw [to_tokens_stall k dt [] [] hd]
+    have : to_tokens (List.drop k dt) ([] : D) ([] : D) true = [] := by
+      cases List.drop k dt with
+      | nil => rfl
+      | cons dh dt' => rfl
+    rw [this]
+    simp
+  rw [htok]
+  have hfst : token_to_stalled_token (some d0 :: List.replicate k none) (List.replicate (k+1) false)
+      = (token_to_stalled_token' (some d0 :: List.replicate k none) (List.replicate (k+1) false) 0).1 :=
+    (token_to_stalled_token'_fst _ _ 0).symm
+  rw [hfst]
+  have hstall := stall_phase (k+1) (some d0) (List.replicate k none) [] 0 (by simp)
+  simp only [List.append_nil] at hstall
+  rw [hstall]
+  simp [token_to_stalled_token', token_valid]
+
+-- the "hold resolves" composition: a clean hold (`n` extra `(true,false)` pairs, resolved by a
+-- `(true,true)` pair) contributes exactly `n+2` leading `true`s to the output and then continues
+-- fresh (`v'`, `r'`), combining `to_tokens_hold` with `segment_phase`
+theorem hold_resolve_valid (n : Nat) (d0 : BitVec 32) (dt : DV) (v' r' : D)
+    (hd : n + 1 ≤ dt.length) :
+    token_valid (token_to_stalled_token
+        (to_tokens (d0 :: dt) (true :: (List.replicate n true ++ true :: v'))
+            (false :: (List.replicate n false ++ true :: r')) false false)
+        (false :: (List.replicate n false ++ true :: r')))
+    = List.replicate (n+2) true ++
+      token_valid (token_to_stalled_token (to_tokens (dt.drop (n+1)) v' r' false false) r') := by
+  rw [to_tokens_hold n d0 dt v' r' hd]
+  have hready : (false :: (List.replicate n false ++ true :: r') : D)
+      = List.replicate (n+1) false ++ [true] ++ r' := by
+    simp [List.replicate_succ]
+  rw [hready]
+  have hfst : token_to_stalled_token
+        (some d0 :: (List.replicate (n+1) none ++ to_tokens (dt.drop (n+1)) v' r' false false))
+        (List.replicate (n+1) false ++ [true] ++ r')
+      = (token_to_stalled_token'
+          (some d0 :: (List.replicate (n+1) none ++ to_tokens (dt.drop (n+1)) v' r' false false))
+          (List.replicate (n+1) false ++ [true] ++ r') 0).1 :=
+    (token_to_stalled_token'_fst _ _ 0).symm
+  rw [hfst]
+  by_cases hr' : r' = []
+  · subst hr'
+    have hrest : to_tokens (dt.drop (n+1)) v' ([] : D) false false = [] := by
+      cases (dt.drop (n+1)) with
+      | nil => cases v' with | nil => rfl | cons _ _ => rfl
+      | cons dh dt' => cases v' with | nil => rfl | cons _ _ => rfl
+    rw [hrest]
+    simp only [List.append_nil]
+    have hstall := stall_phase (n+1) (some d0) (List.replicate (n+1) none) [true] 0 (by simp)
+    rw [hstall]
+    have hlast : (token_to_stalled_token' (some d0 :: List.replicate (n+1) none) [true] (0 + (n+1))).1
+        = [some d0] := by
+      show (token_to_stalled_token' (some d0 :: List.replicate (n+1) none) (true :: []) (0 + (n+1))).1
+        = [some d0]
+      rw [advance_step (d0) (List.replicate (n+1) none) [] (0 + (n+1))]
+      simp [token_to_stalled_token']
+    rw [hlast]
+    simp [token_valid, token_to_stalled_token, List.replicate_succ']
+  · rw [segment_phase (n+1) d0 (to_tokens (dt.drop (n+1)) v' r' false false) r' 0 hr']
+    rw [show (token_to_stalled_token' (to_tokens (dt.drop (n+1)) v' r' false false) r' 0).1
+        = token_to_stalled_token (to_tokens (dt.drop (n+1)) v' r' false false) r'
+        from token_to_stalled_token'_fst _ _ 0]
+    simp [token_valid, List.replicate_succ']
+
+-- `vr_stable`'s "stay" flags only ever add constraints on the current head; dropping to the
+-- default `(false,false)` flags always weakens a `vr_stable` fact
+theorem vr_stable_weaken (v r : D) (vstay rstay : Bool) (h : vr_stable v r vstay rstay) :
+    vr_stable v r false false := by
+  cases v with
+  | nil => trivial
+  | cons v0 vs =>
+    cases r with
+    | nil => trivial
+    | cons r0 rs =>
+      simp only [vr_stable] at h ⊢
+      obtain ⟨_, _, h3⟩ := h
+      exact ⟨by simp, by simp, h3⟩
+
+-- `vr_stable` is trivially `True` once `r` is empty, regardless of `v`'s shape or the flags --
+-- stated as its own lemma since `v` is often an opaque/stuck expression in practice, so `trivial`
+-- alone can't force the match to fire without first destructing `v`
+theorem vr_stable_right_nil (v : D) (vstay rstay : Bool) : vr_stable v [] vstay rstay := by
+  cases v <;> trivial
+
+-- the converse of `vr_stable_weaken`: a default `vr_stable` fact upgrades to any flags whose
+-- "stay" obligations are already known to hold of the current heads
+theorem vr_stable_strengthen (v r : D) (vstay rstay : Bool) (h : vr_stable v r false false)
+    (hv0 : ∀ v0 vs, v = v0 :: vs → vstay → v0 = true)
+    (hr0 : ∀ r0 rs, r = r0 :: rs → rstay → r0 = true) :
+    vr_stable v r vstay rstay := by
+  cases v with
+  | nil => trivial
+  | cons v0 vs =>
+    cases r with
+    | nil => trivial
+    | cons r0 rs =>
+      simp only [vr_stable] at h ⊢
+      obtain ⟨_, _, h3⟩ := h
+      exact ⟨hv0 v0 vs rfl, hr0 r0 rs rfl, h3⟩
+
+-- any `Bool` list is either all-`false`, or has a leading run of `false`s followed by a `true`
+theorem leading_false_dichotomy (r : D) :
+    r = List.replicate r.length false ∨ ∃ k r', r = List.replicate k false ++ true :: r' := by
+  induction r with
+  | nil => left; simp
+  | cons r0 rs ih =>
+    cases r0 with
+    | true => right; exact ⟨0, rs, by simp⟩
+    | false =>
+      rcases ih with h | ⟨k, r', hr'⟩
+      · left
+        rw [List.length_cons, List.replicate_succ]
+        exact congrArg (false :: ·) h
+      · right
+        exact ⟨k + 1, r', by rw [List.replicate_succ]; exact congrArg (false :: ·) hr'⟩
+
+-- a pure stall (`true`s against matching `false`s, same length) always satisfies `vr_stable`
+theorem vr_stable_replicate_hold (m : Nat) (vstay : Bool) :
+    vr_stable (List.replicate m true) (List.replicate m false) vstay false := by
+  induction m generalizing vstay with
+  | zero => simp [vr_stable]
+  | succ m ih =>
+    rw [List.replicate_succ, List.replicate_succ]
+    simp only [vr_stable]
+    refine ⟨by simp, by simp, ?_⟩
+    have heq : (false == true) = false := by decide
+    rw [heq, if_neg (by decide : ¬ (false = true ∧ true = false))]
+    exact ih true
+
+-- a stall that resolves after `k` `false`s (one more `true` than `false`s seen): `vr_stable`
+-- holds no matter what follows the resolving `true`, since `v` (the `k+1` `true`s) runs out
+-- exactly there
+theorem vr_stable_replicate_hold_resolve (k : Nat) (tail : D) (vstay : Bool) :
+    vr_stable (List.replicate (k + 1) true) (List.replicate k false ++ true :: tail) vstay false := by
+  induction k generalizing vstay with
+  | zero =>
+    simp only [List.replicate_succ, List.replicate_zero, List.nil_append]
+    simp only [vr_stable]
+    refine ⟨by simp, by simp, ?_⟩
+    simp
+  | succ k ih =>
+    rw [List.replicate_succ,
+      show List.replicate (k + 1) false ++ true :: tail
+        = false :: (List.replicate k false ++ true :: tail) from by
+          rw [List.replicate_succ, List.cons_append]]
+    simp only [vr_stable]
+    refine ⟨by simp, by simp, ?_⟩
+    have heq : (false == true) = false := by decide
+    rw [heq, if_neg (by decide : ¬ (false = true ∧ true = false))]
+    exact ih true
+
+-- stalling a single present token `some d0` against an arbitrary `ready` list `r` (no length
+-- constraint with `v`/`r`): either `r` is all-`false` and the output is `r.length` copies of
+-- `some d0`, or `r` resolves after `k` leading `false`s and the output is exactly `k+1` copies
+theorem token_to_stalled_token_single_stall (d0 : BitVec 32) (r : D) :
+    (r = List.replicate r.length false ∧
+      token_to_stalled_token ([some d0] : Tok) r = List.replicate r.length (some d0)) ∨
+    (∃ k tail, r = List.replicate k false ++ true :: tail ∧
+      token_to_stalled_token ([some d0] : Tok) r = List.replicate (k + 1) (some d0)) := by
+  have hfst : token_to_stalled_token ([some d0] : Tok) r
+      = (token_to_stalled_token' ([some d0] : Tok) r 0).1 := (token_to_stalled_token'_fst _ _ 0).symm
+  rcases leading_false_dichotomy r with hall | ⟨k, tail, hr⟩
+  · left
+    refine ⟨hall, ?_⟩
+    rw [hfst, hall]
+    have hstall := stall_phase r.length (some d0) [] ([] : D) 0 (by simp)
+    simp only [List.append_nil] at hstall
+    rw [hstall]
+    simp [token_to_stalled_token']
+  · right
+    refine ⟨k, tail, hr, ?_⟩
+    rw [hfst, hr]
+    have hstall := stall_phase k (some d0) [] (true :: tail) 0 (by simp)
+    rw [hstall]
+    rw [advance_step d0 [] tail (0 + k)]
+    simp [token_to_stalled_token', List.replicate_succ']
+
+-- the full "single hold" step: `v = [true]` against any `ready` list `r` always leaves the
+-- round-tripped validity pattern `vr_stable`-compatible with `r`, regardless of how `r`
+-- compares in length to `v`/`d`
+theorem hold_single_valid (d0 : BitVec 32) (dt : DV) (r : D) :
+    vr_stable (token_valid (token_to_stalled_token
+        (to_tokens (d0 :: dt) [true] r false false) r)) r := by
+  rcases r with _ | ⟨r0, rs⟩
+  · simp [to_tokens, token_to_stalled_token, token_valid, vr_stable]
+  · have htok : to_tokens (d0 :: dt) [true] (r0 :: rs) false false = [some d0] := by
+      show (if (¬ true ∨ (false ∧ ¬ false)) then (none : Option (BitVec 32)) else some d0) ::
+          to_tokens dt ([] : D) rs true r0 = [some d0]
+      rw [if_neg (by decide : ¬ (¬ true ∨ (false ∧ ¬ false)))]
+      have htail : to_tokens dt ([] : D) rs true r0 = [] := by
+        cases dt <;> rfl
+      rw [htail]
+    rw [htok]
+    rcases token_to_stalled_token_single_stall d0 (r0 :: rs) with ⟨hshape, heqtok⟩ | ⟨k, tail, hr, heqtok⟩
+    · rw [heqtok]
+      have hval : token_valid (List.replicate (r0 :: rs).length (some d0))
+          = List.replicate (r0 :: rs).length true := by simp [token_valid]
+      rw [hval]
+      have hgen := vr_stable_replicate_hold (r0 :: rs).length false
+      rw [← hshape] at hgen
+      exact hgen
+    · rw [heqtok]
+      have hval : token_valid (List.replicate (k + 1) (some d0))
+          = List.replicate (k + 1) true := by simp [token_valid]
+      rw [hval, hr]
+      exact vr_stable_replicate_hold_resolve k tail false
+
+-- the nested sub-problem inside `hold_full_valid`: stalling `some d0` (with `k` trailing
+-- `none`s already queued and `k+1` banked skip-credit) against an arbitrary `rest` always
+-- lands on exactly the same two shapes as `token_to_stalled_token_single_stall`
+theorem token_to_stalled_token_single_stall_credit (d0 : BitVec 32) (k : Nat) (rest : D) :
+    (rest = List.replicate rest.length false ∧
+      (token_to_stalled_token' (some d0 :: List.replicate k none : Tok) rest (k + 1)).1
+        = List.replicate rest.length (some d0)) ∨
+    (∃ j tail, rest = List.replicate j false ++ true :: tail ∧
+      (token_to_stalled_token' (some d0 :: List.replicate k none : Tok) rest (k + 1)).1
+        = List.replicate (j + 1) (some d0)) := by
+  rcases leading_false_dichotomy rest with hall | ⟨j, tail, hr⟩
+  · left
+    refine ⟨hall, ?_⟩
+    rw [hall]
+    have hstall := stall_phase rest.length (some d0) (List.replicate k none) ([] : D) (k + 1) (by simp)
+    simp only [List.append_nil] at hstall
+    rw [hstall]
+    simp [token_to_stalled_token']
+  · right
+    refine ⟨j, tail, hr, ?_⟩
+    rw [hr]
+    have hstall := stall_phase j (some d0) (List.replicate k none) (true :: tail) (k + 1) (by simp)
+    rw [hstall]
+    rw [advance_step d0 (List.replicate k none) tail (k + 1 + j)]
+    by_cases htail : tail = []
+    · subst htail
+      have : (token_to_stalled_token' (List.replicate k none : Tok) ([] : D) (k + 1 + j)).1 = [] := by
+        rcases (List.replicate k none : Tok) with _ | ⟨a, as⟩ <;> simp [token_to_stalled_token']
+      rw [this]
+      simp [List.replicate_succ']
+    · have hskip := skip_phase k (k + 1 + j) (by omega) ([] : Tok) tail htail
+      simp only [List.append_nil] at hskip
+      rw [hskip]
+      have : (token_to_stalled_token' ([] : Tok) tail (k + 1 + j - k)).1 = [] := by
+        simp [token_to_stalled_token']
+      rw [this]
+      simp [List.replicate_succ']
+
+-- the full generalization of `hold_exhausted_valid`/`hold_resolve_valid`'s "pure hold" shape:
+-- `v = replicate (k+1) true` against ANY `ready = replicate (k+1) false ++ rest` (no constraint
+-- relating `rest`'s length to anything) always leaves the round-tripped validity pattern
+-- `vr_stable`-compatible with the full ready list
+theorem hold_full_valid (k : Nat) (d0 : BitVec 32) (dt : DV) (rest : D) (hd : k ≤ dt.length) :
+    vr_stable (token_valid (token_to_stalled_token
+        (to_tokens (d0 :: dt) (List.replicate (k + 1) true) (List.replicate (k + 1) false ++ rest) false false)
+        (List.replicate (k + 1) false ++ rest)))
+      (List.replicate (k + 1) false ++ rest) := by
+  have htok : to_tokens (d0 :: dt) (List.replicate (k + 1) true) (List.replicate (k + 1) false ++ rest) false false
+      = some d0 :: List.replicate k none := by
+    rw [List.replicate_succ, List.replicate_succ]
+    show (if (¬ true ∨ (false ∧ ¬ false)) then (none : Option (BitVec 32)) else some d0) ::
+        to_tokens dt (List.replicate k true) (List.replicate k false ++ rest) true false
+      = some d0 :: List.replicate k none
+    rw [if_neg (show ¬ (¬ true ∨ (false ∧ ¬ false)) by decide)]
+    congr 1
+    rw [show List.replicate k true = List.replicate k true ++ ([] : D) from (List.append_nil _).symm]
+    rw [to_tokens_stall k dt [] rest hd]
+    have hv'nil : to_tokens (dt.drop k) ([] : D) rest true false = [] := by
+      cases dt.drop k <;> rfl
+    rw [hv'nil]
+    simp
+  rw [htok]
+  have hfst : token_to_stalled_token (some d0 :: List.replicate k none : Tok) (List.replicate (k + 1) false ++ rest)
+      = (token_to_stalled_token' (some d0 :: List.replicate k none : Tok)
+          (List.replicate (k + 1) false ++ rest) 0).1 :=
+    (token_to_stalled_token'_fst _ _ 0).symm
+  rw [hfst]
+  have hstall1 := stall_phase (k + 1) (some d0) (List.replicate k none) rest 0 (by simp)
+  simp only [Nat.zero_add] at hstall1
+  rw [hstall1]
+  simp only [List.append_right_inj]
+  rcases token_to_stalled_token_single_stall_credit d0 k rest with ⟨hshape, heqtok⟩ | ⟨j, tail, hr, heqtok⟩
+  · rw [heqtok]
+    have hval : token_valid (List.replicate (k + 1) (some d0) ++ List.replicate rest.length (some d0))
+        = List.replicate (k + 1 + rest.length) true := by
+      simp [token_valid, ← List.replicate_add]
+    rw [hval]
+    have hgen := vr_stable_replicate_hold (k + 1 + rest.length) false
+    rw [show List.replicate (k + 1 + rest.length) false
+        = List.replicate (k + 1) false ++ List.replicate rest.length false from
+        (List.replicate_add _ _ _)] at hgen
+    rw [← hshape] at hgen
+    exact hgen
+  · rw [heqtok]
+    have hval : token_valid (List.replicate (k + 1) (some d0) ++ List.replicate (j + 1) (some d0))
+        = List.replicate (k + 1 + (j + 1)) true := by
+      simp [token_valid, ← List.replicate_add]
+    rw [hval]
+    have hgen := vr_stable_replicate_hold_resolve (k + j + 1) tail false
+    rw [show List.replicate (k + 1 + (j + 1)) true = List.replicate (k + j + 1 + 1) true from by
+        congr 1; omega]
+    rw [show List.replicate (k + j + 1) false ++ true :: tail
+        = List.replicate (k + 1) false ++ List.replicate j false ++ true :: tail from by
+        rw [← List.replicate_add]; congr 2; omega] at hgen
+    rw [hr, ← List.append_assoc]
+    exact hgen
+
+-- a weaker version of `hold_run_eq_length_forces` dropping the length-match hypothesis: if a
+-- hold run covers the whole of `v` (`hold_run v r = v.length`), `v` is entirely `true` and
+-- `r`'s matching PREFIX (of the same length) is entirely `false` -- `r` may continue arbitrarily
+-- beyond that, unlike the original lemma which forced `r` to end exactly there
+theorem hold_run_eq_length_forces_prefix (v r : D) (heq : hold_run v r = v.length) :
+    v = List.replicate v.length true ∧ r.take v.length = List.replicate v.length false := by
+  induction v, r using hold_run.induct with
+  | case1 v0 vs r0 rs h ih =>
+    obtain ⟨hv0, hr0⟩ := h
+    subst hv0
+    subst hr0
+    have hn : hold_run (true :: vs) (false :: rs) = hold_run vs rs + 1 := by simp [hold_run]
+    rw [hn] at heq
+    simp only [List.length_cons] at heq
+    have heq' : hold_run vs rs = vs.length := by omega
+    obtain ⟨hvs, hrs⟩ := ih heq'
+    refine ⟨?_, ?_⟩
+    · rw [List.length_cons, List.replicate_succ]
+      exact congrArg (true :: ·) hvs
+    · rw [List.length_cons, List.replicate_succ, List.take_succ_cons]
+      exact congrArg (false :: ·) hrs
+  | case2 v0 vs r0 rs h =>
+    exfalso
+    have h0 : hold_run (v0 :: vs) (r0 :: rs) = 0 := by simp [hold_run, h]
+    rw [h0] at heq
+    simp only [List.length_cons] at heq
+    omega
+  | case3 v r =>
+    rcases v with _ | ⟨v0, vs⟩
+    · simp
+    · exfalso
+      rcases r with _ | ⟨r0, rs⟩
+      · have h0 : hold_run (v0 :: vs) ([] : D) = 0 := by simp [hold_run]
+        rw [h0] at heq
+        simp only [List.length_cons] at heq
+        omega
+      · rename_i hx
+        exact hx v0 vs r0 rs rfl rfl
+
+-- the mirror image of `hold_full_valid`: `r` is exactly `replicate (n+1) false` (fully consumed,
+-- nothing after), while `v` continues past `n+1` with an arbitrary `vtail` -- the extra tail of
+-- `v` is never reached by `to_tokens` since `r` is the bottleneck, so the round trip is exactly
+-- as if `v` had stopped at `n+1`
+theorem hold_full_valid_ready_capped (n : Nat) (d0 : BitVec 32) (dt : DV) (vtail : D)
+    (hd : n ≤ dt.length) :
+    vr_stable (token_valid (token_to_stalled_token
+        (to_tokens (d0 :: dt) (List.replicate (n + 1) true ++ vtail) (List.replicate (n + 1) false)
+          false false)
+        (List.replicate (n + 1) false)))
+      (List.replicate (n + 1) false) := by
+  have heq : to_tokens (d0 :: dt) (List.replicate (n + 1) true ++ vtail) (List.replicate (n + 1) false)
+      false false
+      = to_tokens (d0 :: dt) (List.replicate (n + 1) true) (List.replicate (n + 1) false) false false := by
+    rw [List.replicate_succ, List.replicate_succ, List.cons_append]
+    show (if (¬ true ∨ (false ∧ ¬ false)) then (none : Option (BitVec 32)) else some d0) ::
+        to_tokens dt (List.replicate n true ++ vtail) (List.replicate n false) true false
+      = (if (¬ true ∨ (false ∧ ¬ false)) then (none : Option (BitVec 32)) else some d0) ::
+        to_tokens dt (List.replicate n true) (List.replicate n false) true false
+    congr 1
+    rw [show (List.replicate n false : D) = List.replicate n false ++ ([] : D) from
+      (List.append_nil _).symm]
+    rw [to_tokens_stall n dt vtail ([] : D) hd]
+    conv_rhs => rw [show List.replicate n true = List.replicate n true ++ ([] : D) from
+        (List.append_nil _).symm,
+      to_tokens_stall n dt ([] : D) ([] : D) hd]
+    have h1 : to_tokens (dt.drop n) vtail ([] : D) true false = [] := by
+      cases dt.drop n <;> cases vtail <;> rfl
+    have h2 : to_tokens (dt.drop n) ([] : D) ([] : D) true false = [] := by
+      cases dt.drop n <;> rfl
+    rw [h1, h2]
+  rw [heq, hold_exhausted_valid n d0 dt hd]
+  exact vr_stable_replicate_hold (n + 1) false
+
+-- a hold of `n+1` `(true,false)` pairs followed by `vr_stable X r'` on whatever comes next is
+-- itself `vr_stable` as a whole -- the companion of `vr_stable_hold_resolve`, concluding
+-- `vr_stable` of the combined lists rather than requiring an exact hold shape as input
+theorem vr_stable_chain_hold_resolve (n : Nat) (X r' : D) (h : vr_stable X r') :
+    vr_stable (List.replicate (n + 1) true ++ X) (List.replicate n false ++ true :: r') := by
+  induction n with
+  | zero =>
+    have hvshape : List.replicate (0 + 1) true ++ X = true :: X := by
+      rw [List.replicate_succ, List.replicate_zero, List.cons_append, List.nil_append]
+    have hrshape : List.replicate 0 false ++ true :: r' = true :: r' := by
+      rw [List.replicate_zero, List.nil_append]
+    rw [hvshape, hrshape]
+    simp only [vr_stable]
+    refine ⟨by simp, by simp, ?_⟩
+    have heq : ((true : Bool) == true) = true := by decide
+    simp only [heq]
+    exact h
+  | succ n ih =>
+    have hvshape : List.replicate (n + 1 + 1) true ++ X
+        = true :: (List.replicate (n + 1) true ++ X) := by
+      rw [List.replicate_succ, List.cons_append]
+    have hrshape : List.replicate (n + 1) false ++ true :: r'
+        = false :: (List.replicate n false ++ true :: r') := by
+      rw [List.replicate_succ, List.cons_append]
+    rw [hvshape, hrshape]
+    simp only [vr_stable]
+    refine ⟨by simp, by simp, ?_⟩
+    have heq : ((false : Bool) == true) = false := by decide
+    simp only [heq, if_neg (by decide : ¬ (false = true ∧ true = false))]
+    apply vr_stable_strengthen (List.replicate (n + 1) true ++ X)
+      (List.replicate n false ++ true :: r') true false ih
+    · intro v0 vs hv0eq _
+      have hh : (List.replicate (n + 1) true ++ X).head? = some true := by
+        rw [List.replicate_succ, List.cons_append]; rfl
+      rw [hv0eq] at hh
+      simpa using hh
+    · intro r0 rs _ hfa
+      exact absurd hfa (by decide)
+
+-- the mirror image of `hold_run_eq_length_forces_prefix`: if a hold run exactly exhausts all
+-- of `r` (`hold_run v r = r.length`), `r` is entirely `false` and `v`'s matching PREFIX (of the
+-- same length) is entirely `true` -- `v` may continue arbitrarily beyond that
+theorem hold_run_eq_rlength_forces_prefix (v r : D) (heq : hold_run v r = r.length) :
+    r = List.replicate r.length false ∧ v.take r.length = List.replicate r.length true := by
+  induction v, r using hold_run.induct with
+  | case1 v0 vs r0 rs h ih =>
+    obtain ⟨hv0, hr0⟩ := h
+    subst hv0
+    subst hr0
+    have hn : hold_run (true :: vs) (false :: rs) = hold_run vs rs + 1 := by simp [hold_run]
+    rw [hn] at heq
+    simp only [List.length_cons] at heq
+    have heq' : hold_run vs rs = rs.length := by omega
+    obtain ⟨hrs, hvs⟩ := ih heq'
+    refine ⟨?_, ?_⟩
+    · rw [List.length_cons, List.replicate_succ]
+      exact congrArg (false :: ·) hrs
+    · rw [List.length_cons, List.replicate_succ, List.take_succ_cons]
+      exact congrArg (true :: ·) hvs
+  | case2 v0 vs r0 rs h =>
+    exfalso
+    have h0 : hold_run (v0 :: vs) (r0 :: rs) = 0 := by simp [hold_run, h]
+    rw [h0] at heq
+    simp only [List.length_cons] at heq
+    omega
+  | case3 v r =>
+    rcases r with _ | ⟨r0, rs⟩
+    · simp
+    · exfalso
+      rcases v with _ | ⟨v0, vs⟩
+      · have h0 : hold_run ([] : D) (r0 :: rs) = 0 := by simp [hold_run]
+        rw [h0] at heq
+        simp only [List.length_cons] at heq
+        omega
+      · rename_i hx
+        exact hx v0 vs r0 rs rfl rfl
+
+-- the generalized round-trip theorem, dropping the `v.length = r.length` hypothesis of
+-- `main_dichotomy_aux`: `v` and `r` may grow at independent rates, and the round-trip
+-- validity pattern is only guaranteed to stay `vr_stable` with `r`, not exactly equal to `v`
+theorem vr_stable_round_trip_aux : ∀ n : Nat, ∀ (v r : D) (d : DV),
+    v.length = n → v.length ≤ d.length → vr_stable v r →
+    vr_stable (token_valid (token_to_stalled_token (to_tokens d v r) r)) r := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    intro v r d hvn hvd hstable
+    cases v with
+    | nil =>
+      have h1 : to_tokens d ([] : D) r = [] := by cases d <;> rfl
+      rw [h1]
+      simp [token_to_stalled_token, token_valid, vr_stable]
+    | cons v0 vs =>
+      cases r with
+      | nil =>
+        have h1 : to_tokens d (v0 :: vs) ([] : D) = [] := by cases d <;> rfl
+        rw [h1]
+        simp [token_to_stalled_token, token_valid, vr_stable]
+      | cons r0 rs =>
+        cases d with
+        | nil =>
+          simp only [List.length_cons, List.length_nil] at hvd
+          omega
+        | cons d0 dt =>
+          simp only [List.length_cons] at hvn
+          simp only [vr_stable] at hstable
+          obtain ⟨_, _, hrest⟩ := hstable
+          have hlend : vs.length ≤ dt.length := by
+            simp only [List.length_cons] at hvd
+            omega
+          by_cases hhold : v0 = true ∧ r0 = false
+          · obtain ⟨hv0, hr0⟩ := hhold
+            subst hv0
+            subst hr0
+            have heq1 : (false == true) = false := by decide
+            simp only [heq1, if_neg (by decide : ¬ (false = true ∧ true = false))] at hrest
+            by_cases hvs : vs = []
+            · subst hvs
+              have hres := hold_single_valid d0 dt (false :: rs)
+              simpa using hres
+            · by_cases hrs : rs = []
+              · subst hrs
+                have htok_eq : to_tokens (d0 :: dt) (true :: vs) (false :: ([] : D))
+                    = to_tokens (d0 :: dt) ([true] : D) (false :: ([] : D)) := by
+                  show (if (¬ true ∨ (false ∧ ¬ false)) then (none : Option (BitVec 32))
+                      else some d0) :: to_tokens dt vs ([] : D) true false
+                    = (if (¬ true ∨ (false ∧ ¬ false)) then (none : Option (BitVec 32))
+                      else some d0) :: to_tokens dt ([] : D) ([] : D) true false
+                  congr 1
+                  rw [show to_tokens dt vs ([] : D) true false = [] from
+                    by cases dt <;> cases vs <;> rfl]
+                  rw [show to_tokens dt ([] : D) ([] : D) true false = [] from
+                    by cases dt <;> rfl]
+                rw [htok_eq]
+                exact hold_single_valid d0 dt (false :: [])
+              · obtain hA | ⟨_hB1, hB2⟩ | ⟨v', r', hveq, hreq⟩ :=
+                  hold_run_spec vs rs hvs hrs hrest
+                · -- case A: `vs` exhausted entirely within the hold, `rs` possibly longer
+                  have hle : hold_run vs rs ≤ vs.length := hold_run_le_left vs rs
+                  have heqlen : hold_run vs rs = vs.length := le_antisymm hle hA
+                  obtain ⟨hvseq, hrpre⟩ := hold_run_eq_length_forces_prefix vs rs heqlen
+                  have hrseq : rs = List.replicate vs.length false ++ rs.drop vs.length := by
+                    conv_lhs => rw [← List.take_append_drop vs.length rs]
+                    rw [hrpre]
+                  have hv_eq : (true :: vs : D) = List.replicate (vs.length + 1) true := by
+                    rw [List.replicate_succ]
+                    exact congrArg (true :: ·) hvseq
+                  have hr_eq : (false :: rs : D)
+                      = List.replicate (vs.length + 1) false ++ rs.drop vs.length := by
+                    conv_lhs => rw [hrseq]
+                    rw [List.replicate_succ, List.cons_append]
+                  rw [hv_eq, hr_eq]
+                  exact hold_full_valid vs.length d0 dt (rs.drop vs.length) hlend
+                · -- case B: `rs` runs out mid-hold while `vs` continues
+                  have hm_le : hold_run vs rs ≤ vs.length := hold_run_le_left vs rs
+                  have heqlen : hold_run vs rs = rs.length := by
+                    conv_rhs => rw [hB2]
+                    rw [List.length_replicate]
+                  rw [heqlen] at hB2
+                  obtain ⟨_, hvpre⟩ := hold_run_eq_rlength_forces_prefix vs rs heqlen
+                  have hvseq : vs = List.replicate rs.length true ++ vs.drop rs.length := by
+                    conv_lhs => rw [← List.take_append_drop rs.length vs]
+                    rw [hvpre]
+                  have hmdt : rs.length ≤ dt.length := by omega
+                  have hv_eq : (true :: vs : D)
+                      = List.replicate (rs.length + 1) true ++ vs.drop rs.length := by
+                    conv_lhs => rw [hvseq]
+                    rw [List.replicate_succ, List.cons_append]
+                  have hr_eq : (false :: rs : D) = List.replicate (rs.length + 1) false := by
+                    conv_lhs => rw [hB2]
+                    rw [List.replicate_succ]
+                  rw [hv_eq, hr_eq]
+                  exact hold_full_valid_ready_capped rs.length d0 dt (vs.drop rs.length) hmdt
+                · -- case C: the hold cleanly resolves
+                  have hvlen : vs.length = hold_run vs rs + 1 + v'.length := by
+                    conv_lhs => rw [hveq]
+                    simp only [List.length_append, List.length_replicate, List.length_cons]
+                    omega
+                  have hdm : hold_run vs rs + 1 ≤ dt.length := by omega
+                  have hv_eq : (true :: vs : D)
+                      = true :: (List.replicate (hold_run vs rs) true ++ true :: v') :=
+                    congrArg (true :: ·) hveq
+                  have hr_eq : (false :: rs : D)
+                      = false :: (List.replicate (hold_run vs rs) false ++ true :: r') :=
+                    congrArg (false :: ·) hreq
+                  rw [hv_eq, hr_eq, hold_resolve_valid (hold_run vs rs) d0 dt v' r' hdm]
+                  have hstable' : vr_stable v' r' := by
+                    apply vr_stable_hold_resolve (hold_run vs rs) v' r'
+                    rw [← hveq, ← hreq]
+                    exact hrest
+                  have hdroplen : v'.length ≤ (dt.drop (hold_run vs rs + 1)).length := by
+                    rw [List.length_drop]
+                    omega
+                  have hihlt : v'.length < n := by omega
+                  have hres := ih v'.length hihlt v' r' (dt.drop (hold_run vs rs + 1)) rfl
+                    hdroplen hstable'
+                  have hr_conv : (false :: (List.replicate (hold_run vs rs) false ++ true :: r')
+                      : D) = List.replicate (hold_run vs rs + 1) false ++ true :: r' := by
+                    rw [List.replicate_succ, List.cons_append]
+                  rw [hr_conv]
+                  exact vr_stable_chain_hold_resolve (hold_run vs rs + 1)
+                    (token_valid (token_to_stalled_token
+                      (to_tokens (dt.drop (hold_run vs rs + 1)) v' r' false false) r')) r' hres
+          · -- non-hold branch: idle or ready-waiting
+            rw [step_valid_eq d0 dt v0 r0 vs rs hhold]
+            have hihlt : vs.length < n := by omega
+            cases vs with
+            | nil =>
+              have hvs0 : to_tokens dt ([] : D) rs = [] := by cases dt <;> rfl
+              have hihout0 : token_valid (token_to_stalled_token
+                  (to_tokens dt ([] : D) rs) rs) = [] := by
+                rw [hvs0]; simp [token_to_stalled_token, token_valid]
+              rw [hihout0]
+              simp [vr_stable]
+            | cons v0' vs' =>
+              by_cases hcond : (r0 == v0) = true
+              · have hvrs : vr_stable (v0' :: vs') rs := by
+                  rw [if_pos hcond] at hrest; exact hrest
+                have hres := ih (v0' :: vs').length hihlt (v0' :: vs') rs dt rfl hlend hvrs
+                simp only [vr_stable]
+                refine ⟨by simp, by simp, ?_⟩
+                rw [if_pos hcond]
+                exact hres
+              · by_cases hcond2 : r0 = true ∧ v0 = false
+                · have hrest' : vr_stable (v0' :: vs') rs false true := by
+                    rw [if_neg hcond, if_pos hcond2] at hrest; exact hrest
+                  have hvrs : vr_stable (v0' :: vs') rs :=
+                    vr_stable_weaken (v0' :: vs') rs false true hrest'
+                  have hres := ih (v0' :: vs').length hihlt (v0' :: vs') rs dt rfl hlend hvrs
+                  simp only [vr_stable]
+                  refine ⟨by simp, by simp, ?_⟩
+                  rw [if_neg hcond, if_pos hcond2]
+                  cases rs with
+                  | nil => exact vr_stable_right_nil _ false true
+                  | cons r0' rs' =>
+                    have hr0' : r0' = true := by
+                      simp only [vr_stable] at hrest'
+                      exact hrest'.2.1 trivial
+                    apply vr_stable_strengthen _ _ false true hres
+                    · intro _ _ _ hfalse
+                      exact absurd hfalse (by decide)
+                    · intro r0'' rs'' hreq _
+                      injection hreq with h1 _
+                      rw [← h1]
+                      exact hr0'
+                · exfalso
+                  apply hhold
+                  cases v0 <;> cases r0 <;> simp_all
+
+-- `to_tokens` only ever consumes `d.length` elements of `v` (and of `r`) once `d` is the
+-- bottleneck: truncating `v` down to `d`'s own length changes nothing
+theorem to_tokens_take_v (d : DV) (v r : D) (cv cr : Bool) (h : d.length ≤ v.length) :
+    to_tokens d v r cv cr = to_tokens d (v.take d.length) r cv cr := by
+  induction d generalizing v r cv cr with
+  | nil => simp [to_tokens]
+  | cons d0 dt ih =>
+    cases v with
+    | nil => simp only [List.length_nil, List.length_cons] at h; omega
+    | cons v0 vt =>
+      have hvt : dt.length ≤ vt.length := by simp only [List.length_cons] at h; omega
+      rw [List.length_cons, List.take_succ_cons]
+      cases r with
+      | nil => simp [to_tokens]
+      | cons r0 rt =>
+        simp only [to_tokens]
+        congr 1
+        exact ih vt rt v0 r0 hvt
+
+-- truncating just `v` (not `r`) still preserves `vr_stable`: the recursion only ever needs `v`
+-- to run out somewhere, and cutting it short early is no different from it being short to
+-- begin with
+theorem vr_stable_take_v (v r : D) (n : Nat) (vstay rstay : Bool) (h : vr_stable v r vstay rstay) :
+    vr_stable (v.take n) r vstay rstay := by
+  induction v generalizing r n vstay rstay with
+  | nil => simp only [List.take_nil]; trivial
+  | cons v0 vs ih =>
+    cases r with
+    | nil => exact vr_stable_right_nil _ vstay rstay
+    | cons r0 rs =>
+      cases n with
+      | zero => simp only [List.take_zero]; trivial
+      | succ n =>
+        rw [List.take_succ_cons]
+        simp only [vr_stable] at h ⊢
+        obtain ⟨hv0, hr0, hrest⟩ := h
+        refine ⟨hv0, hr0, ?_⟩
+        split_ifs at hrest ⊢ with h1 h2
+        · exact ih rs n false false hrest
+        · exact ih rs n false true hrest
+        · exact ih rs n true false hrest
+
+-- the fully general round-trip theorem: no relationship between `v`, `r`, `d`'s lengths is
+-- needed at all. When `d` is the bottleneck (shorter than `v`), truncate `v` down to `d`'s
+-- length first (`to_tokens` doesn't see the rest anyway), apply the length-bounded version,
+-- then nothing further is needed since the conclusion is already stated against the full `r`
+theorem vr_stable_round_trip_free (v r : D) (d : DV) (hstable : vr_stable v r) :
+    vr_stable (token_valid (token_to_stalled_token (to_tokens d v r) r)) r := by
+  by_cases hdv : v.length ≤ d.length
+  · exact vr_stable_round_trip_aux v.length v r d rfl hdv hstable
+  · push Not at hdv
+    rw [to_tokens_take_v d v r false false (le_of_lt hdv)]
+    have hv'len : (v.take d.length).length ≤ d.length := by
+      rw [List.length_take]; exact Nat.min_le_left _ _
+    have hv'stable : vr_stable (v.take d.length) r := vr_stable_take_v v r d.length false false hstable
+    exact vr_stable_round_trip_aux (v.take d.length).length (v.take d.length) r d rfl hv'len hv'stable
+
+-- ===========================================================================
+-- end of `vr_stable_round_trip_aux` port
+-- ===========================================================================
+
 def dvr_stable (d : DV) (v r: D) (d0 : BitVec 32:= 0) (vstay : Bool := false ) (rstay: Bool := false) : Prop:=
   match d, v, r with
   | [], _, _              => True
@@ -380,19 +1444,322 @@ theorem dvr_stable_step (d1 : BitVec 32) (ds : DV) (v0 r0 : Bool) (vs rs : D)
       if_neg (show ¬((false = true) ∧ (true = false)) by decide)] at hrest
   exact hrest
 
+----------------------------------------------------------------------------
+-- ported from LICircuits_scratch.lean: the equal-length round-trip theorem
+-- (`main_dichotomy`) and its "first n elements" generalization
+-- (`to_tokens_token_valid_round_trip2`), needed for `hv_eq`
+----------------------------------------------------------------------------
+
+theorem hold_run_eq_length_forces (v r : D) (hlen : v.length = r.length)
+    (heq : hold_run v r = v.length) :
+    v = List.replicate v.length true ∧ r = List.replicate v.length false := by
+  induction v, r using hold_run.induct with
+  | case1 v0 vs r0 rs h ih =>
+    obtain ⟨hv0, hr0⟩ := h
+    subst hv0
+    subst hr0
+    have hn : hold_run (true :: vs) (false :: rs) = hold_run vs rs + 1 := by simp [hold_run]
+    rw [hn] at heq
+    simp only [List.length_cons] at heq hlen
+    have heq' : hold_run vs rs = vs.length := by omega
+    have hlen' : vs.length = rs.length := by omega
+    obtain ⟨hvs, hrs⟩ := ih hlen' heq'
+    have hvlen : (true :: vs : D).length = vs.length + 1 := by simp
+    constructor
+    · rw [hvlen, List.replicate_succ]
+      exact congrArg (true :: ·) hvs
+    · rw [hvlen, List.replicate_succ]
+      exact congrArg (false :: ·) hrs
+  | case2 v0 vs r0 rs h =>
+    exfalso
+    have h0 : hold_run (v0 :: vs) (r0 :: rs) = 0 := by simp [hold_run, h]
+    rw [h0] at heq
+    simp only [List.length_cons] at heq
+    omega
+  | case3 v r =>
+    rcases v with _ | ⟨v0, vs⟩
+    · have hr : r = [] := by
+        simp only [List.length_nil] at hlen
+        exact List.length_eq_zero_iff.mp hlen.symm
+      subst hr
+      simp
+    · exfalso
+      rcases r with _ | ⟨r0, rs⟩
+      · simp only [List.length_cons, List.length_nil] at hlen
+        omega
+      · rename_i hx
+        exact hx v0 vs r0 rs rfl rfl
+
+theorem to_tokens_length_le (d : DV) (v r : D) (cv cr : Bool) :
+    (to_tokens d v r cv cr).length ≤ d.length ∧
+    (to_tokens d v r cv cr).length ≤ v.length ∧
+    (to_tokens d v r cv cr).length ≤ r.length := by
+  induction d generalizing v r cv cr with
+  | nil => simp [to_tokens]
+  | cons d0 dt ihd =>
+    cases v with
+    | nil => simp [to_tokens]
+    | cons vh vt =>
+      cases r with
+      | nil => simp [to_tokens]
+      | cons rh rt =>
+        obtain ⟨ih1, ih2, ih3⟩ := ihd vt rt vh rh
+        simp only [to_tokens, List.length_cons]
+        omega
+
+theorem vr_stable_take (v r : D) (n : Nat) (vstay rstay : Bool) (h : vr_stable v r vstay rstay) :
+    vr_stable (v.take n) (r.take n) vstay rstay := by
+  induction v generalizing r n vstay rstay with
+  | nil => simp [vr_stable]
+  | cons v0 vs ihv =>
+    cases r with
+    | nil =>
+      cases n with
+      | zero => simp [vr_stable]
+      | succ n => simp [vr_stable, List.take_succ_cons]
+    | cons r0 rs =>
+      cases n with
+      | zero => simp [vr_stable]
+      | succ n =>
+        rw [List.take_succ_cons, List.take_succ_cons]
+        simp only [vr_stable] at h ⊢
+        obtain ⟨hv0, hr0, hrest⟩ := h
+        refine ⟨hv0, hr0, ?_⟩
+        by_cases hcond : (r0 == v0)
+        · rw [if_pos hcond] at hrest
+          rw [if_pos hcond]
+          exact ihv rs n false false hrest
+        · rw [if_neg hcond] at hrest
+          rw [if_neg hcond]
+          by_cases hcond2 : (r0 = true ∧ v0 = false)
+          · rw [if_pos hcond2] at hrest
+            rw [if_pos hcond2]
+            exact ihv rs n false true hrest
+          · rw [if_neg hcond2] at hrest
+            rw [if_neg hcond2]
+            exact ihv rs n true false hrest
+
+theorem token_to_stalled_token_take_ready (T : Tok) (r : D) (c : Nat) :
+    ∀ n, n ≤ r.length → token_to_stalled_token T (r.take n) c <+: token_to_stalled_token T r c := by
+  induction T, r, c using token_to_stalled_token.induct
+  · intro n hn
+    simp [token_to_stalled_token]
+  · rename_i data c hne
+    intro n hn
+    simp [token_to_stalled_token]
+  · rename_i c x xs r rs hcond ih
+    intro n hn
+    cases n with
+    | zero => simp [token_to_stalled_token]
+    | succ m =>
+      have hm : m + 1 ≤ (r :: rs).length := hn
+      rw [List.take_succ_cons]
+      simp only [token_to_stalled_token, if_pos hcond]
+      exact ih (m + 1) hm
+  · rename_i c x xs r rs hcond ih1 ih2
+    intro n hn
+    cases n with
+    | zero => simp [token_to_stalled_token]
+    | succ m =>
+      have hm : m ≤ rs.length := by
+        simp only [List.length_cons] at hn
+        omega
+      rw [List.take_succ_cons]
+      simp only [token_to_stalled_token, if_neg hcond]
+      by_cases hr : r || x.isNone
+      · simp only [if_pos hr]
+        exact List.cons_prefix_cons.mpr ⟨rfl, ih1 m hm⟩
+      · simp only [if_neg hr]
+        exact List.cons_prefix_cons.mpr ⟨rfl, ih2 m hm⟩
+
+theorem token_valid_take (l : Tok) (n : Nat) :
+    token_valid (l.take n) = (token_valid l).take n := by
+  simp [token_valid, List.map_take]
+
+theorem main_dichotomy_aux : ∀ n : Nat, ∀ (v r : D) (d : DV),
+    v.length = n → v.length ≤ d.length → v.length = r.length → vr_stable v r →
+    token_valid (token_to_stalled_token (to_tokens d v r) r) = v := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    intro v r d hvn hvd hvr hstable
+    cases v with
+    | nil =>
+      have hr : r = [] := by
+        simp only [List.length_nil] at hvr
+        exact List.length_eq_zero_iff.mp hvr.symm
+      subst hr
+      have h1 : to_tokens d ([] : D) ([] : D) = [] := by cases d <;> rfl
+      rw [h1]
+      simp [token_to_stalled_token, token_valid]
+    | cons v0 vs =>
+      cases r with
+      | nil =>
+        simp only [List.length_cons, List.length_nil] at hvr
+        omega
+      | cons r0 rs =>
+        cases d with
+        | nil =>
+          simp only [List.length_cons, List.length_nil] at hvd
+          omega
+        | cons d0 dt =>
+          simp only [List.length_cons] at hvn
+          simp only [vr_stable] at hstable
+          obtain ⟨_, _, hrest⟩ := hstable
+          have hlenvr : vs.length = rs.length := by
+            simp only [List.length_cons] at hvr
+            omega
+          have hlend : vs.length ≤ dt.length := by
+            simp only [List.length_cons] at hvd
+            omega
+          by_cases hhold : v0 = true ∧ r0 = false
+          · obtain ⟨hv0, hr0⟩ := hhold
+            subst hv0
+            subst hr0
+            have heq1 : (false == true) = false := by decide
+            rw [heq1] at hrest
+            rw [if_neg (by decide : ¬ (false = true ∧ true = false))] at hrest
+            by_cases hvs : vs = []
+            · subst hvs
+              have hrs : rs = [] := by
+                simp only [List.length_nil] at hlenvr
+                exact List.length_eq_zero_iff.mp hlenvr.symm
+              subst hrs
+              have hres := hold_exhausted_valid 0 d0 dt (Nat.zero_le _)
+              simpa using hres
+            · have hrs : rs ≠ [] := by
+                intro hrsnil
+                apply hvs
+                have : vs.length = 0 := by
+                  rw [hrsnil] at hlenvr
+                  simpa using hlenvr
+                exact List.length_eq_zero_iff.mp this
+              obtain hA | ⟨hB1, hB2⟩ | ⟨v', r', hveq, hreq⟩ := hold_run_spec vs rs hvs hrs hrest
+              · -- case A: vs exhausted entirely within the hold
+                have hle : hold_run vs rs ≤ vs.length := hold_run_le_left vs rs
+                have heqlen : hold_run vs rs = vs.length := le_antisymm hle hA
+                obtain ⟨hvseq, hrseq⟩ := hold_run_eq_length_forces vs rs hlenvr heqlen
+                have hv_eq : (true :: vs : D) = List.replicate (vs.length + 1) true := by
+                  rw [List.replicate_succ]
+                  exact congrArg (true :: ·) hvseq
+                have hr_eq : (false :: rs : D) = List.replicate (vs.length + 1) false := by
+                  rw [List.replicate_succ]
+                  exact congrArg (false :: ·) hrseq
+                rw [hv_eq, hr_eq]
+                exact hold_exhausted_valid vs.length d0 dt hlend
+              · -- case B: vacuous under the equal-length invariant
+                exfalso
+                have hlenrs : rs.length = hold_run vs rs := by
+                  conv_lhs => rw [hB2]
+                  simp
+                omega
+              · -- case C: the hold cleanly resolves
+                have hvlen : vs.length = hold_run vs rs + 1 + v'.length := by
+                  conv_lhs => rw [hveq]
+                  simp only [List.length_append, List.length_replicate, List.length_cons]
+                  omega
+                have hrlen : rs.length = hold_run vs rs + 1 + r'.length := by
+                  conv_lhs => rw [hreq]
+                  simp only [List.length_append, List.length_replicate, List.length_cons]
+                  omega
+                have hv'r' : v'.length = r'.length := by omega
+                have hdm : hold_run vs rs + 1 ≤ dt.length := by omega
+                have hv_eq : (true :: vs : D)
+                    = true :: (List.replicate (hold_run vs rs) true ++ true :: v') :=
+                  congrArg (true :: ·) hveq
+                have hr_eq : (false :: rs : D)
+                    = false :: (List.replicate (hold_run vs rs) false ++ true :: r') :=
+                  congrArg (false :: ·) hreq
+                rw [hv_eq, hr_eq]
+                rw [hold_resolve_valid (hold_run vs rs) d0 dt v' r' hdm]
+                have hstable' : vr_stable v' r' false false := by
+                  apply vr_stable_hold_resolve (hold_run vs rs) v' r'
+                  rw [← hveq, ← hreq]
+                  exact hrest
+                have hdroplen : v'.length ≤ (dt.drop (hold_run vs rs + 1)).length := by
+                  rw [List.length_drop]
+                  omega
+                have hihlt : v'.length < n := by omega
+                have hres := ih v'.length hihlt v' r' (dt.drop (hold_run vs rs + 1)) rfl
+                  hdroplen hv'r' hstable'
+                rw [hres]
+                have hcomb : (true :: (List.replicate (hold_run vs rs) true ++ true :: v') : D)
+                    = List.replicate (hold_run vs rs + 2) true ++ v' := by
+                  rw [← List.cons_append, ← List.replicate_succ]
+                  rw [show (true :: v' : D) = [true] ++ v' from rfl]
+                  rw [← List.append_assoc]
+                  rw [← List.replicate_succ']
+                exact hcomb.symm
+          · -- non-hold branch: idle or ready-waiting
+            have hvrs : vr_stable vs rs := by
+              split_ifs at hrest
+              all_goals exact vr_stable_weaken vs rs _ _ hrest
+            rw [step_valid_eq d0 dt v0 r0 vs rs hhold]
+            have hihlt : vs.length < n := by omega
+            have hres := ih vs.length hihlt vs rs dt rfl hlend hlenvr hvrs
+            rw [hres]
+
+theorem main_dichotomy (v r : D) (d : DV)
+    (hvd : v.length ≤ d.length) (hvr : v.length = r.length) (hstable : vr_stable v r) :
+    token_valid (token_to_stalled_token (to_tokens d v r) r) = v :=
+  main_dichotomy_aux v.length v r d rfl hvd hvr hstable
+
+theorem to_tokens_token_valid_round_trip2 (d : DV) (v r : D)
+     (hstable : vr_stable v r) :
+    List.take (min v.length (min d.length r.length)) v
+      = List.take (min v.length (min d.length r.length))
+          (token_valid (token_to_stalled_token (to_tokens d v r) r)) := by
+  set n := min (min v.length d.length) r.length with hn_def
+  have hn_eq : min v.length (min d.length r.length) = n := by rw [hn_def]; omega
+  rw [hn_eq]
+  have hv : n ≤ v.length := by
+    rw [hn_def]; exact le_trans (Nat.min_le_left _ _) (Nat.min_le_left _ _)
+  have hd : n ≤ d.length := by
+    rw [hn_def]; exact le_trans (Nat.min_le_left _ _) (Nat.min_le_right _ _)
+  have hr : n ≤ r.length := by
+    rw [hn_def]; exact Nat.min_le_right _ _
+  have hstable' : vr_stable (v.take n) (r.take n) := vr_stable_take v r n false false hstable
+  have hTlen : (to_tokens d v r).length ≤ n := by
+    obtain ⟨h1, h2, h3⟩ := to_tokens_length_le d v r false false
+    rw [hn_def]
+    omega
+  have step1 := to_tokens_take n d v r false false hd hv hr
+  have step2 : (to_tokens d v r).take n = to_tokens d v r := List.take_of_length_le hTlen
+  have htok_eq : to_tokens (d.take n) (v.take n) (r.take n) = to_tokens d v r := by
+    rw [step1, step2]
+  have hmain := main_dichotomy (v.take n) (r.take n) (d.take n)
+    (by rw [List.length_take, List.length_take]; omega)
+    (by rw [List.length_take, List.length_take]; omega)
+    hstable'
+  rw [htok_eq] at hmain
+  have hprefix := token_to_stalled_token_take_ready (to_tokens d v r) r 0 n hr
+  have hlen' : (token_to_stalled_token (to_tokens d v r) (r.take n) 0).length = n := by
+    have h1 : (token_valid (token_to_stalled_token (to_tokens d v r) (r.take n) 0)).length = n := by
+      rw [hmain, List.length_take]
+      omega
+    simpa [token_valid] using h1
+  have heq2 : token_to_stalled_token (to_tokens d v r) (r.take n) 0
+      = (token_to_stalled_token (to_tokens d v r) r 0).take n := by
+    rw [List.prefix_iff_eq_take.mp hprefix, hlen']
+  calc v.take n = token_valid (token_to_stalled_token (to_tokens d v r) (r.take n) 0) := hmain.symm
+    _ = token_valid ((token_to_stalled_token (to_tokens d v r) r 0).take n) := by rw [heq2]
+    _ = (token_valid (token_to_stalled_token (to_tokens d v r) r 0)).take n :=
+        token_valid_take _ n
+
 def handshake_to_token_m (s : String := "") : StringModule (Named s (DV × D × D)) := -- (d, v, r)
   { inputs := [(↑"di", ⟨ Named s!"{s}.di" DV, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ∧ dvr_stable tt s.2.1 s.2.2⟩),
-               (↑"vi", ⟨ Named s!"{s}.vi" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ∧ dvr_stable s.1 tt s.2.2⟩)].toAssocList,
+               (↑"vi", ⟨ Named s!"{s}.vi" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ∧ dvr_stable s.1 tt s.2.2 ∧ vr_stable tt s.2.2⟩)].toAssocList,
     outputs := [(↑"Do", ⟨ Named s!"{s}.Do" Tok, λ s tt s' => s = s' ∧ tt = to_tokens s.1 s.2.1 s.2.2⟩),
                 (↑"ri", ⟨ Named s!"{s}.ri" D, λ s tt s' => s = s' ∧ tt = s.2.2 ⟩)].toAssocList
-    internals := [λ s s' => s.2.2 <+: s'.2.2 ∧ dvr_stable s'.1 s'.2.1 s'.2.2 ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1]
+    internals := [λ s s' => s.2.2 <+: s'.2.2 ∧ dvr_stable s'.1 s'.2.1 s'.2.2 ∧ vr_stable s'.2.1 s'.2.2 ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1]
     init_state := λ s => s = default
   }
 
 def token_to_handshake_m (s : String := "") : StringModule (Named s (Tok × D × DV)) := -- (Di , r, d)
   { inputs := [(↑"Di", ⟨ Named s!"{s}.Di" Tok, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2.1 = s.2.1 ∧ s'.2.2 = s.2.2⟩),
                (↑"ro", ⟨ Named s!"{s}.ro" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ∧
-                          dvr_stable s.2.2 (token_valid (token_to_stalled_token s.1 tt)) tt⟩)].toAssocList, -- vr_stable of outputed valid and the ready in the input
+                          dvr_stable s.2.2 (token_valid (token_to_stalled_token s.1 tt)) tt ∧
+                          vr_stable (token_valid (token_to_stalled_token s.1 tt)) tt⟩)].toAssocList, -- vr_stable of outputed valid and the ready in the input
     outputs := [(↑"do", ⟨ Named s!"{s}.do" DV, λ s tt s' => s.1 = s'.1 ∧ s.2.1 = s'.2.1 ∧ s.2.2 <<: tt ∧ token_data (token_to_stalled_token s.1 s.2.1) s'.2.2 ∧  s'.2.2 = tt ⟩),
                 (↑"vo", ⟨ Named s!"{s}.vo" D, λ s tt s' => s = s' ∧ tt = token_valid (token_to_stalled_token s.1 s.2.1)⟩)].toAssocList
     init_state := λ s => s = default
@@ -406,8 +1773,8 @@ def token_to_handshake_m (s : String := "") : StringModule (Named s (Tok × D ×
 
 def wire_m (s : String := "") : StringModule (Named s (DV × (D × D))) :=
 { inputs := [(↑"di", ⟨ Named s!"{s}.di" DV, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2.1 = s.2.1 ∧ s'.2.2 = s.2.2 ∧ dvr_stable tt s.2.1 s.2.2⟩),
-            (↑"vi", ⟨ Named s!"{s}.vi" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ∧ dvr_stable s.1 tt s.2.2⟩),
-            (↑"ro", ⟨ Named s!"{s}.ro" D, λ s tt s' => s.2.2 <<: tt ∧ s'.2.2 = tt ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ∧ dvr_stable s.1 s.2.1 tt⟩)].toAssocList, -- Note : added to match the T2H rule
+            (↑"vi", ⟨ Named s!"{s}.vi" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ∧ dvr_stable s.1 tt s.2.2 ∧ vr_stable tt s.2.2⟩),
+            (↑"ro", ⟨ Named s!"{s}.ro" D, λ s tt s' => s.2.2 <<: tt ∧ s'.2.2 = tt ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ∧ dvr_stable s.1 s.2.1 tt ∧ vr_stable s.2.1 tt⟩)].toAssocList, -- Note : added to match the T2H rule
   outputs := [(↑"dto", ⟨ Named s!"{s}.dto" DV, λ s tt s' => s = s' ∧ tt = s.1.take (min s.1.length (min s.2.1.length s.2.2.length)) ⟩),
               (↑"vo", ⟨ Named s!"{s}.vo" D, λ s tt s' => s = s' ∧ tt = s.2.1.take (min s.1.length (min s.2.1.length s.2.2.length)) ⟩),
               (↑"ri", ⟨ Named s!"{s}.ri" D, λ s tt s' => s = s' ∧ tt = s.2.2 ⟩)].toAssocList
@@ -598,7 +1965,12 @@ def φ (i : wire_top_m_t) (s : h2t_t2h_buf_m_t) : Prop :=
   s_t_Di = to_tokens i_d i_v s_h_r ∧
   token_data (token_to_stalled_token s_t_Di s_t_ro) s_t_do ∧
   s_t_do = i_d.take minLen ++ List.replicate (s_t_do.length - minLen) ((i_d.take minLen).getLastD default) ∧
-  s_bv_in = i_v.take minLen ++ List.replicate (s_bv_in.length - minLen) (true)
+  s_bv_in = i_v.take minLen ++ List.replicate (s_bv_in.length - minLen) (true) ∧
+
+  -- handshake-level v/r hold-state, independent of how short d currently is
+  vr_stable i_v i_r ∧
+  -- token-level valid/ready hold-state, independent of how short s_t_do currently is
+  vr_stable (token_valid (token_to_stalled_token s_t_Di s_t_ro)) s_t_ro
 
 
 
@@ -611,7 +1983,7 @@ theorem refines_init : Module.refines_initial wire_top_m h2t_t2h_buf_m φ := by
   <;> obtain ⟨ rfl, rfl, rfl⟩ := hi
   · simp [h2t_t2h_buf_m, handshake_to_token_m, token_to_handshake_m, buffer_D_m, buffer_DV_m, default]
   · simp only [φ, show (default : DV) = [] from rfl, show (default : D) = [] from rfl,
-      dvr_stable, to_tokens, token_to_stalled_token, token_valid, List.nil_prefix, and_true,
+      dvr_stable, vr_stable, to_tokens, token_to_stalled_token, token_valid, List.nil_prefix, and_true,
       true_and, List.map_nil, token_data, List.length_nil, Nat.min_self, Nat.sub_self,
       List.replicate_zero, List.append_nil, List.take_nil]
 
@@ -626,7 +1998,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
     · obtain ⟨ i_d , i_v , i_r⟩ := init_i
       obtain ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, s_h_v, s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩ := init_s
       simp [wire_top_m] at HContains
-      obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩ := Hφ
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩ := Hφ
       obtain ⟨ mi_d , mi_v , mi_r⟩ := mid_i
       rcases HContains with rfl | rfl | rfl
       · -- di input
@@ -660,7 +2032,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
             rw [hminEq] at h5 h6 h14 h15
             rw [htake] at h5 h14
             exact ⟨(show dvr_stable mi_d mi_v mi_r by rw [hb]; exact he),
-                   True.intro, h3, h4, h5, h6, h7, h8, h9, h10, h11, heq, h13, h14, h15⟩
+                   True.intro, h3, h4, h5, h6, h7, h8, h9, h10, h11, heq, h13, h14, h15, h16, h17⟩
         · -- di input, genuinely grows: mirrors "vi" case's split on hcap, with d/v roles swapped
           by_cases hcap : (token_to_stalled_token s_t_Di s_t_ro).length = s_t_ro.length
           · -- 2.1: ready already capped -> stalled token unchanged; buffers just release more
@@ -749,11 +2121,12 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
             · -- final state matches φ
               simp only [φ]
               refine ⟨(show dvr_stable mi_d mi_v mi_r by rw [hb]; exact he),
-                trivial, h3, h4, rfl, rfl, h7, h8, ?_, ?_, ?_, rfl, ?_, hd_eq, hv_eq⟩
+                trivial, h3, h4, rfl, rfl, h7, h8, ?_, ?_, ?_, rfl, ?_, hd_eq, hv_eq, h16, ?_⟩
               · rw [h8, hd_eq]; exact List.prefix_append _ _
               · rw [h10, hg_eq]
               · rw [hv_eq]; exact List.prefix_append _ _
               · rw [← hg_eq]; exact h13
+              · rw [← hg_eq]; exact h17
           · -- 2.2: chain (a)(b)(c)(d)(e), stalled token also grows
             have hdd : i_d <<: mi_d := by rw [hb]; exact ha
             set Di_new := to_tokens mi_d mi_v s_h_r with hDi_new_def
@@ -784,6 +2157,10 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
                   List.replicate (s_bv_in_new.length - minLen_new) true := by
               sorry
             obtain ⟨s_t_do_new, s_bv_in_new, hgrow1, hgrow3, hgrow2, hgrow4, hd_eq2, hv_eq2⟩ := hgrow
+            -- data (d) grew, v/r fixed: h17's token-level invariant for the new, longer Di
+            have hgrow5 : vr_stable (token_valid (token_to_stalled_token Di_new s_t_ro)) s_t_ro := by
+              rw [hDi_new_def, h7]
+              exact vr_stable_round_trip_free mi_v s_h_r mi_d (by rw [h4]; exact h16)
             have hgrow_bd_pre : mi_d.take minLen_new <+: s_t_do_new := by
               rw [hd_eq2]; exact List.prefix_append _ _
             have hgrow_bv_pre : mi_v.take minLen_new <+: s_bv_in_new := by
@@ -854,7 +2231,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
                     (existSR_transitive _ _ _ _ step_d step_e)))
             · -- final state matches φ
               simp only [φ]
-              refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+              refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
               · rw [hb]; exact he
               · trivial
               · exact h3
@@ -870,6 +2247,8 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
               · exact hgrow2
               · exact hd_eq2
               · exact hv_eq2
+              · exact h16
+              · exact hgrow5
       -- vi input: 3 cases on how far growing v affects to_tokens
       --   1. heq true  (Di unchanged)              -> no internal step (existSR.done)
       --   2. heq false (Di changes), split on hcap (stalled token capped at ready.length):
@@ -886,7 +2265,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
       · -- vi input
         rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
         dsimp [reducePortMapgetIO] at v hi
-        obtain ⟨ ha, hb, hc, hd, he⟩ := hi
+        obtain ⟨ ha, hb, hc, hd, he, hevr⟩ := hi
         subst hc; subst hd
         by_cases heq : s_t_Di = to_tokens mi_d mi_v s_h_r
         · -- v grew, but the token stream didn't: no internal step needed
@@ -910,25 +2289,29 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
           · dsimp [Module.liftL, Module.liftR]
             have ha' : s_h_v <<: v := by rw [h3]; exact ha
             have hdvr : dvr_stable s_h_d v s_h_r 0#32 := by rw [h2, h4]; exact he
-            exact ⟨⟨⟨⟨ha', hb, rfl, rfl, hdvr⟩, rfl⟩, rfl⟩, rfl⟩
+            exact ⟨⟨⟨⟨ha', hb, rfl, rfl, hdvr, (by rw [h4]; exact hevr)⟩, rfl⟩, rfl⟩, rfl⟩
           · simp only [φ]
             rw [hminEq] at h5 h6 h14 h15
             rw [htake] at h6 h15
             exact ⟨(show dvr_stable mi_d mi_v mi_r by rw [hb]; exact he),
-                   h2, True.intro, h4, h5, h6, h7, h8, h9, h10, h11, heq, h13, h14, h15⟩
-        · -- to_tokens changed: connect Do->Di to get Di_new, split on stalled token
-          by_cases hcap : (token_to_stalled_token s_t_Di s_t_ro).length = s_t_ro.length
-          · -- 2.1: ready already capped -> stalled token unchanged; buffers just release more
-            have hvv : i_v <<: mi_v := by rw [hb]; exact ha
-            set Di_new := to_tokens mi_d mi_v s_h_r with hDi_new_def
-            set minLen_new := min mi_d.length (min mi_v.length mi_r.length) with hminLen_new_def
-            have hDi_mono : s_t_Di <+: Di_new := by
-              rw [h12, hDi_new_def]
-              exact to_tokens_mono mi_d mi_d i_v mi_v s_h_r s_h_r
-                (List.prefix_refl _) (strict_prefix_is_prefix _ _ hvv) (List.prefix_refl _)
-            have hg_eq : token_to_stalled_token s_t_Di s_t_ro
-                = token_to_stalled_token Di_new s_t_ro :=
-              token_to_stalled_token_eq_of_capped s_t_Di Di_new s_t_ro 0 hDi_mono hcap
+                   h2, True.intro, h4, h5, h6, h7, h8, h9, h10, h11, heq, h13, h14, h15,
+                   (show vr_stable mi_v mi_r by rw [hb]; exact hevr), h17⟩
+        · -- to_tokens changed: connect Do->Di to get Di_new, split directly on whether the
+          -- stalled token itself changed (not on the length-based "capped" proxy)
+          have hvv : i_v <<: mi_v := by rw [hb]; exact ha
+          set Di_new := to_tokens mi_d mi_v s_h_r with hDi_new_def
+          set minLen_new := min mi_d.length (min mi_v.length mi_r.length) with hminLen_new_def
+          have hDi_mono : s_t_Di <+: Di_new := by
+            rw [h12, hDi_new_def]
+            exact to_tokens_mono mi_d mi_d i_v mi_v s_h_r s_h_r
+              (List.prefix_refl _) (strict_prefix_is_prefix _ _ hvv) (List.prefix_refl _)
+          by_cases hg_eq : token_to_stalled_token s_t_Di s_t_ro
+              = token_to_stalled_token Di_new s_t_ro
+          · -- 2.1: stalled token unchanged
+            let almost_mid : h2t_t2h_buf_m_t := ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩
+            let mid1 : h2t_t2h_buf_m_t :=  ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ to_tokens s_h_d mi_v s_h_r, s_t_ro, s_t_do ⟩⟩
+            let mid2 : h2t_t2h_buf_m_t :=  ⟨⟨ s_bv_in, take (min (length mi_d) (min (length mi_v) (length mi_r))) mi_v ⟩, ⟨ s_bd_in, take (min (length mi_d) (min (length mi_v) (length mi_r))) mi_d ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ to_tokens s_h_d mi_v s_h_r, s_t_ro, s_t_do ⟩⟩
+            have hDi_eq2 : to_tokens s_h_d mi_v s_h_r = Di_new := by rw [hDi_new_def, h2]
             -- needs: dvr_stable hold lemma (d constant / v true during hold)
             have hd_eq : s_t_do = mi_d.take minLen_new ++
                 List.replicate (s_t_do.length - minLen_new)
@@ -936,29 +2319,54 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
               sorry
             have hv_eq : s_bv_in = mi_v.take minLen_new ++
                 List.replicate (s_bv_in.length - minLen_new) true := by
-              sorry
-            refine ⟨ ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩,
-                     ⟨⟨ s_bv_in, mi_v.take minLen_new ⟩, ⟨ s_bd_in, mi_d.take minLen_new ⟩,
-                       ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩, ?_⟩
-            dsimp [reducePortMapgetIO]
+              set minLen_old := min mi_d.length (min i_v.length mi_r.length) with hminLen_old_def
+              have hvlen : i_v.length ≤ mi_v.length := (strict_prefix_is_prefix _ _ hvv).length_le
+              have hmono : minLen_old ≤ minLen_new := by
+                rw [hminLen_old_def, hminLen_new_def]; omega
+              have hvr_new : vr_stable mi_v mi_r := by rw [hb]; exact hevr
+              have hround := to_tokens_token_valid_round_trip2 mi_d mi_v mi_r hvr_new
+              have hn_eq : min mi_v.length (min mi_d.length mi_r.length) = minLen_new := by
+                rw [hminLen_new_def]; omega
+              rw [hn_eq, show to_tokens mi_d mi_v mi_r = Di_new from by rw [hDi_new_def, h4],
+                  show (mi_r : D) = s_t_ro from by rw [h7, h4], ← hg_eq, ← h10] at hround
+              -- hround : mi_v.take minLen_new = s_bv_in.take minLen_new
+              have hlen_ge : minLen_new ≤ s_bv_in.length := by
+                have hcl := congrArg List.length hround
+                rw [List.length_take, List.length_take] at hcl
+                omega
+              have hivlen : (i_v.take minLen_old).length = minLen_old := by
+                rw [List.length_take]; omega
+              have hkey1 : ∀ (A B C : Nat), A ≤ B → B ≤ C →
+                  min (B - A) (C - A) = B - A := by intro A B C h1 h2; omega
+              have hkey2 : ∀ (A B C : Nat), A ≤ B → B ≤ C →
+                  (B - A) + (C - B) = C - A := by intro A B C h1 h2; omega
+              have htake_decomp : mi_v.take minLen_new
+                  = i_v.take minLen_old ++ List.replicate (minLen_new - minLen_old) true := by
+                rw [hround, h15, List.take_append, hivlen,
+                    List.take_of_length_le (by rw [hivlen]; exact hmono), List.take_replicate,
+                    hkey1 minLen_old minLen_new s_bv_in.length hmono hlen_ge]
+              rw [htake_decomp, List.append_assoc, ← List.replicate_add,
+                  hkey2 minLen_old minLen_new s_bv_in.length hmono hlen_ge]
+              exact h15
+            refine ⟨almost_mid, mid2, ?_⟩
+            dsimp [reducePortMapgetIO, almost_mid, mid2]
             refine ⟨?_, ?_, ?_⟩
-            · -- init -> mid : "vi" port update
+            · -- init -> almost_mid : "vi" port update
               dsimp [Module.liftL, Module.liftR]
               have ha' : s_h_v <<: v := by rw [h3]; exact ha
               have hdvr : dvr_stable s_h_d v s_h_r 0#32 := by rw [h2, h4]; exact he
-              exact ⟨⟨⟨⟨ha', hb, rfl, rfl, hdvr⟩, rfl⟩, rfl⟩, rfl⟩
-            · -- mid -> final : case 2.1 chain (a)(b)(c) above
+              exact ⟨⟨⟨⟨ha', hb, rfl, rfl, hdvr, (by rw [h4]; exact hevr)⟩, rfl⟩, rfl⟩, rfl⟩
+            · -- steps :
+              -- 1. internal rule that spikes h2t's Do output into t2h.Di (almost_mid -> mid1)
+              -- 2. internal rule of valid buffer (mid1 -> ...)
+              -- 3. internal rule of data buffer (... -> mid2)
               have hvlen : i_v.length ≤ mi_v.length := (strict_prefix_is_prefix _ _ hvv).length_le
               have hminLen_mono :
                   min mi_d.length (min i_v.length mi_r.length) ≤ minLen_new := by
                 rw [hminLen_new_def]; omega
               have hbv_len_le : s_bv_out.length ≤ minLen_new := by
                 rw [h6, List.length_take]; omega
-              have hbv_len_le_v : s_bv_out.length ≤ mi_v.length := by
-                rw [h6, List.length_take]; omega
               have hbd_len_le : s_bd_out.length ≤ minLen_new := by
-                rw [h5, List.length_take]; omega
-              have hbd_len_le_d : s_bd_out.length ≤ mi_d.length := by
                 rw [h5, List.length_take]; omega
               have hbv_take_le : s_bv_out.length ≤ (mi_v.take minLen_new).length := by
                 rw [List.length_take]; omega
@@ -977,7 +2385,8 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
               have hDi_eq : Di_new = to_tokens s_h_d mi_v s_h_r := by rw [hDi_new_def, h2]
               have hstrict : s_t_Di <<: Di_new :=
                 (strict_prefix_iff_prefix_neq _ _).mpr ⟨hDi_mono, by rw [hDi_new_def]; exact heq⟩
-              have step_a : existSR h2t_t2h_buf_m.internals
+              -- step 1 : almost_mid -> mid1 (Di connect)
+              have step_1 : existSR h2t_t2h_buf_m.internals
                   (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
                   (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t) := by
                 refine existSR.step _ _ _ _ List.mem_cons_self ?_ (existSR.done _)
@@ -986,20 +2395,10 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
                 refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_bd_in,s_bd_out⟩,⟨s_h_d,mi_v,s_h_r⟩,⟨s_t_Di,s_t_ro,s_t_do⟩⟩, Di_new, ?_, ?_⟩
                 · exact ⟨⟨⟨⟨rfl, hDi_eq⟩, rfl⟩, rfl⟩, rfl⟩
                 · exact ⟨⟨⟨⟨hstrict, rfl, rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩
-              have step_b : existSR h2t_t2h_buf_m.internals
+              -- step 2 : internal rule of valid buffer (releases bv_out up to mi_v.take minLen_new)
+              have step_2 : existSR h2t_t2h_buf_m.internals
                   (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
-                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, mi_d.take minLen_new ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t) := by
-                refine existSR.step _ _ _
-                  (Module.liftR' (Module.liftL' (fun (s s' : DV × DV) => s.2 <+: s'.2 ∧ s'.2 <+: s.1 ∧ s'.1 = s.1)))
-                  ?_ ?_ (existSR.done _)
-                · simp [h2t_t2h_buf_m, buffer_DV_m, buffer_D_m, handshake_to_token_m, token_to_handshake_m]
-                · dsimp [Module.liftR', Module.liftL']
-                  have hbd_in_pre : mi_d.take minLen_new <+: s_bd_in := by
-                    rw [h8, hd_eq]; exact List.prefix_append _ _
-                  repeat' first | exact hbd_out_pre | exact hbd_in_pre | rfl | constructor
-              have step_c : existSR h2t_t2h_buf_m.internals
-                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, mi_d.take minLen_new ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
-                  (⟨⟨ s_bv_in, mi_v.take minLen_new ⟩, ⟨ s_bd_in, mi_d.take minLen_new ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t) := by
+                  (⟨⟨ s_bv_in, mi_v.take minLen_new ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t) := by
                 refine existSR.step _ _ _
                   (Module.liftL' (fun (s s' : D × D) => s.2 <+: s'.2 ∧ s'.2 <+: s.1 ∧ s'.1 = s.1))
                   ?_ ?_ (existSR.done _)
@@ -1008,133 +2407,34 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
                   have hbv_in_pre : mi_v.take minLen_new <+: s_bv_in := by
                     rw [hv_eq]; exact List.prefix_append _ _
                   repeat' first | exact hbv_out_pre | exact hbv_in_pre | rfl | constructor
-              exact existSR_transitive _ _ _ _ step_a (existSR_transitive _ _ _ _ step_b step_c)
-            · -- final state matches φ
-              simp only [φ]
-              refine ⟨(show dvr_stable mi_d mi_v mi_r by rw [hb]; exact he),
-                h2, True.intro, h4, rfl, rfl, h7, h8, ?_, ?_, ?_, rfl, ?_, hd_eq, hv_eq⟩
-              · rw [h8, hd_eq]; exact List.prefix_append _ _
-              · rw [h10, hg_eq]
-              · rw [hv_eq]; exact List.prefix_append _ _
-              · rw [← hg_eq]; exact h13
-          · -- 2.2: chain (a)(b)(c)(d)(e) above
-            have hvv : i_v <<: mi_v := by rw [hb]; exact ha
-            set Di_new := to_tokens mi_d mi_v s_h_r with hDi_new_def
-            set minLen_new := min mi_d.length (min mi_v.length mi_r.length) with hminLen_new_def
-            have hDi_mono : s_t_Di <+: Di_new := by
-              rw [h12, hDi_new_def]
-              exact to_tokens_mono mi_d mi_d i_v mi_v s_h_r s_h_r
-                (List.prefix_refl _) (strict_prefix_is_prefix _ _ hvv) (List.prefix_refl _)
-            have hvlen : i_v.length ≤ mi_v.length := (strict_prefix_is_prefix _ _ hvv).length_le
-            have hminLen_mono :
-                min mi_d.length (min i_v.length mi_r.length) ≤ minLen_new := by
-              rw [hminLen_new_def]; omega
-            -- easy: Condition1 facts are plain take-monotonicity, independent of hcap
-            have hbd_out_pre2 : s_bd_out <+: mi_d.take minLen_new := by
-              rw [h5]; exact List.take_prefix_take_left hminLen_mono
-            have hbv_out_pre2 : s_bv_out <+: mi_v.take minLen_new := by
-              rw [h6]
-              obtain ⟨c, hc⟩ := strict_prefix_is_prefix _ _ hvv
-              rw [← hc, List.take_append]
-              exact (List.take_prefix_take_left hminLen_mono).trans (List.prefix_append _ _)
-            -- hard math: growth of the stalled token under Di_new, bundled into one lemma
-            have hgrow : ∃ s_t_do_new s_bv_in_new,
-                s_t_do <<: s_t_do_new ∧
-                s_bv_in <<: s_bv_in_new ∧
-                token_data (token_to_stalled_token Di_new s_t_ro) s_t_do_new ∧
-                s_bv_in_new = token_valid (token_to_stalled_token Di_new s_t_ro) ∧
-                s_t_do_new = mi_d.take minLen_new ++ List.replicate (s_t_do_new.length - minLen_new)
-                  ((mi_d.take minLen_new).getLastD default) ∧
-                s_bv_in_new = mi_v.take minLen_new ++
-                  List.replicate (s_bv_in_new.length - minLen_new) true := by
-              sorry
-            obtain ⟨s_t_do_new, s_bv_in_new, hgrow1, hgrow3, hgrow2, hgrow4, hd_eq2, hv_eq2⟩ := hgrow
-            have hgrow_bd_pre : mi_d.take minLen_new <+: s_t_do_new := by
-              rw [hd_eq2]; exact List.prefix_append _ _
-            have hgrow_bv_pre : mi_v.take minLen_new <+: s_bv_in_new := by
-              rw [hv_eq2]; exact List.prefix_append _ _
-            refine ⟨ ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩,
-                     ⟨⟨ s_bv_in_new, mi_v.take minLen_new ⟩, ⟨ s_t_do_new, mi_d.take minLen_new ⟩,
-                       ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩, ?_⟩
-            dsimp [reducePortMapgetIO]
-            refine ⟨?_, ?_, ?_⟩
-            · -- init -> mid : "vi" port update
-              dsimp [Module.liftL, Module.liftR]
-              have ha' : s_h_v <<: v := by rw [h3]; exact ha
-              have hdvr : dvr_stable s_h_d v s_h_r 0#32 := by rw [h2, h4]; exact he
-              exact ⟨⟨⟨⟨ha', hb, rfl, rfl, hdvr⟩, rfl⟩, rfl⟩, rfl⟩
-            · -- mid -> final : 5-step chain (a)(b)(c)(d)(e) above
-              have hDi_eq : Di_new = to_tokens s_h_d mi_v s_h_r := by rw [hDi_new_def, h2]
-              have hstrict : s_t_Di <<: Di_new :=
-                (strict_prefix_iff_prefix_neq _ _).mpr ⟨hDi_mono, by rw [hDi_new_def]; exact heq⟩
-              have hbd_grow : s_bd_in <<: s_t_do_new := by rw [h8]; exact hgrow1
-              have step_a : existSR h2t_t2h_buf_m.internals
-                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
-                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t) := by
-                refine existSR.step _ _ _ _ List.mem_cons_self ?_ (existSR.done _)
-                dsimp [Module.liftL, Module.liftR]
-                refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
-                refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_bd_in,s_bd_out⟩,⟨s_h_d,mi_v,s_h_r⟩,⟨s_t_Di,s_t_ro,s_t_do⟩⟩, Di_new, ?_, ?_⟩
-                · exact ⟨⟨⟨⟨rfl, hDi_eq⟩, rfl⟩, rfl⟩, rfl⟩
-                · exact ⟨⟨⟨⟨hstrict, rfl, rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩
-              have step_b : existSR h2t_t2h_buf_m.internals
-                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
-                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t) := by
-                refine existSR.step _ _ _ _ (List.mem_cons_of_mem _ List.mem_cons_self) ?_ (existSR.done _)
-                dsimp [Module.liftL, Module.liftR]
-                refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
-                refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_bd_in,s_bd_out⟩,⟨s_h_d,mi_v,s_h_r⟩,⟨Di_new,s_t_ro,s_t_do_new⟩⟩, s_t_do_new, ?_, ?_⟩
-                · exact ⟨⟨⟨⟨rfl, rfl, hgrow1, hgrow2, rfl⟩, rfl⟩, rfl⟩, rfl⟩
-                · exact ⟨⟨⟨hbd_grow, rfl, rfl⟩, rfl⟩, rfl⟩
-              have step_c : existSR h2t_t2h_buf_m.internals
-                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t)
-                  (⟨⟨ s_bv_in_new, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t) := by
-                refine existSR.step _ _ _ _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)) ?_ (existSR.done _)
-                dsimp [Module.liftL, Module.liftR]
-                refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
-                refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_t_do_new,s_bd_out⟩,⟨s_h_d,mi_v,s_h_r⟩,⟨Di_new,s_t_ro,s_t_do_new⟩⟩, s_bv_in_new, ?_, ?_⟩
-                · exact ⟨⟨⟨⟨rfl, hgrow4⟩, rfl⟩, rfl⟩, rfl⟩
-                · exact ⟨⟨hgrow3, rfl, rfl⟩, rfl⟩
-              have step_d : existSR h2t_t2h_buf_m.internals
-                  (⟨⟨ s_bv_in_new, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t)
-                  (⟨⟨ s_bv_in_new, s_bv_out ⟩, ⟨ s_t_do_new, mi_d.take minLen_new ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t) := by
+              -- step 3 : internal rule of data buffer (releases bd_out up to mi_d.take minLen_new)
+              have step_3 : existSR h2t_t2h_buf_m.internals
+                  (⟨⟨ s_bv_in, mi_v.take minLen_new ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
+                  (⟨⟨ s_bv_in, mi_v.take minLen_new ⟩, ⟨ s_bd_in, mi_d.take minLen_new ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t) := by
                 refine existSR.step _ _ _
                   (Module.liftR' (Module.liftL' (fun (s s' : DV × DV) => s.2 <+: s'.2 ∧ s'.2 <+: s.1 ∧ s'.1 = s.1)))
                   ?_ ?_ (existSR.done _)
                 · simp [h2t_t2h_buf_m, buffer_DV_m, buffer_D_m, handshake_to_token_m, token_to_handshake_m]
                 · dsimp [Module.liftR', Module.liftL']
-                  repeat' first | exact hbd_out_pre2 | exact hgrow_bd_pre | rfl | constructor
-              have step_e : existSR h2t_t2h_buf_m.internals
-                  (⟨⟨ s_bv_in_new, s_bv_out ⟩, ⟨ s_t_do_new, mi_d.take minLen_new ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t)
-                  (⟨⟨ s_bv_in_new, mi_v.take minLen_new ⟩, ⟨ s_t_do_new, mi_d.take minLen_new ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t) := by
-                refine existSR.step _ _ _
-                  (Module.liftL' (fun (s s' : D × D) => s.2 <+: s'.2 ∧ s'.2 <+: s.1 ∧ s'.1 = s.1))
-                  ?_ ?_ (existSR.done _)
-                · simp [h2t_t2h_buf_m, buffer_DV_m, buffer_D_m, handshake_to_token_m, token_to_handshake_m]
-                · dsimp [Module.liftL']
-                  repeat' first | exact hbv_out_pre2 | exact hgrow_bv_pre | rfl | constructor
-              exact existSR_transitive _ _ _ _ step_a
-                (existSR_transitive _ _ _ _ step_b
-                  (existSR_transitive _ _ _ _ step_c
-                    (existSR_transitive _ _ _ _ step_d step_e)))
+                  have hbd_in_pre : mi_d.take minLen_new <+: s_bd_in := by
+                    rw [h8, hd_eq]; exact List.prefix_append _ _
+                  repeat' first | exact hbd_out_pre | exact hbd_in_pre | rfl | constructor
+              rw [hDi_eq2]
+              exact existSR_transitive _ _ _ _ step_1 (existSR_transitive _ _ _ _ step_2 step_3)
             · -- final state matches φ
-              simp only [φ]
-              refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-              · rw [hb]; exact he
-              · exact h2
-              · first | rfl | trivial
-              · exact h4
-              · rfl
-              · rfl
-              · exact h7
-              · first | rfl | trivial
-              · exact hgrow_bd_pre
-              · exact hgrow4
-              · exact hgrow_bv_pre
-              · first | rfl | trivial
-              · exact hgrow2
-              · exact hd_eq2
-              · exact hv_eq2
+              simp only [φ, hDi_eq2]
+              refine ⟨(show dvr_stable mi_d mi_v mi_r by rw [hb]; exact he),
+                h2, True.intro, h4, True.intro, True.intro, h7, h8, ?_, ?_, ?_, rfl, ?_, hd_eq, hv_eq,
+                (show vr_stable mi_v mi_r by rw [hb]; exact hevr), ?_⟩
+              · rw [h8, hd_eq]; exact List.prefix_append _ _
+              · rw [h10, hg_eq]
+              · rw [hv_eq]; exact List.prefix_append _ _
+              · rw [← hg_eq]; exact h13
+              · rw [← hg_eq]; exact h17
+          · -- 2.2: stalled token changed
+            let almost_mid : h2t_t2h_buf_m_t := ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩
+            let mid : h2t_t2h_buf_m_t :=  ⟨⟨ token_valid (token_to_stalled_token s_t_Di s_t_ro), s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ to_tokens s_h_d mi_v s_h_r, s_t_ro, s_t_do ⟩⟩
+            sorry
       · -- ro input: growing r always needs h2t's "ri" internal step (to resync s_h_r),
         -- then 3 levels depending on how far the growth propagates:
         --   0. to_tokens(d,v,r) unchanged AND the stalled token (token_to_stalled_token Di r)
@@ -1146,13 +2446,17 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
         --      + do/vo -> buffer.in connect + buffer internal release (outputs change too)
         rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
         dsimp [reducePortMapgetIO] at v hi
-        obtain ⟨ha, hb, hc, hd, he⟩ := hi
+        obtain ⟨ha, hb, hc, hd, he, hevr⟩ := hi
         subst hc; subst hd
         have hrr : i_r <<: mi_r := by rw [hb]; exact ha
         have hrr' : s_h_r <+: mi_r := by rw [h4]; exact strict_prefix_is_prefix _ _ hrr
         have hsync : dvr_stable mi_d mi_v mi_r := by rw [hb]; exact he
+        -- r grew: h16's new value (vr_stable mi_v mi_r) is given directly by wire_m's own
+        -- "ro" input precondition, no new math needed
+        have hsync_vr : vr_stable mi_v mi_r := by rw [hb]; exact hevr
         have hro_grow : s_t_ro <<: v := by rw [h7, h4]; exact ha
-        have hprec0 : dvr_stable s_t_do (token_valid (token_to_stalled_token s_t_Di v)) v := by
+        have hprec0 : dvr_stable s_t_do (token_valid (token_to_stalled_token s_t_Di v)) v ∧
+            vr_stable (token_valid (token_to_stalled_token s_t_Di v)) v := by
           sorry -- hard: dvr_stable preservation of t2h's do/valid/ready triple under ready growth
         by_cases heq : s_t_Di = to_tokens mi_d mi_v mi_r
         · -- heq true: to_tokens unaffected by r's growth
@@ -1175,17 +2479,23 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
               refine existSR.step _ _ _
                 (Module.liftR' (Module.liftR' (Module.liftL'
                   (fun (s s' : DV × D × D) => s.2.2 <+: s'.2.2 ∧ dvr_stable s'.1 s'.2.1 s'.2.2 ∧
-                    s'.1 = s.1 ∧ s'.2.1 = s.2.1))))
+                    vr_stable s'.2.1 s'.2.2 ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1))))
                 ?_ ?_ (existSR.done _)
               · simp [h2t_t2h_buf_m, buffer_DV_m, buffer_D_m, handshake_to_token_m, token_to_handshake_m]
               · dsimp [Module.liftR', Module.liftL']
-                exact ⟨⟨⟨⟨hrr', hsync, h2.symm, h3.symm⟩, rfl⟩, rfl⟩, rfl⟩
+                exact ⟨⟨⟨⟨hrr', hsync, hsync_vr, h2.symm, h3.symm⟩, rfl⟩, rfl⟩, rfl⟩
             · -- final state matches φ
               simp only [φ]
               rw [hminEq] at h5 h6 h14 h15
-              refine ⟨hsync, trivial, trivial, trivial, h5, h6, trivial, h8, h9, ?_, h11, heq, ?_, h14, h15⟩
+              refine ⟨hsync, trivial, trivial, trivial, h5, h6, trivial, h8, h9, ?_, h11, heq, ?_, h14, h15,
+                hsync_vr, ?_⟩
               · rw [← hstall]; exact h10
               · rw [← hstall]; exact h13
+              · rw [← hstall]
+                have hlen : (token_valid (token_to_stalled_token s_t_Di s_t_ro)).length ≤ s_t_ro.length := by
+                  simpa [token_valid] using token_to_stalled_token_length_le s_t_Di s_t_ro 0
+                have hprefr : s_t_ro <+: mi_r := by rw [h7]; exact hrr'
+                exact vr_stable_extend_r _ s_t_ro mi_r false false hlen hprefr h17
           · -- level 1: stalled token changes (more release), Di unchanged -- the do/vo ->
             -- buffer.in connect-step mechanics (step_b/step_c) remain unresolved, same as
             -- the "vi" case's 2.2; bundle the hard growth math into one lemma (hgrow_r),
@@ -1204,6 +2514,10 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
               sorry
             obtain ⟨s_t_do_new, s_bv_in_new, hr_grow1, hr_grow3, hr_grow2, hr_grow4, hd_eq_r, hv_eq_r⟩ :=
               hgrow_r
+            -- r grew (Di fixed): h17's token-level invariant for the new, longer-released stall
+            have hr_grow5 : vr_stable (token_valid (token_to_stalled_token s_t_Di mi_r)) mi_r := by
+              rw [heq]
+              exact vr_stable_round_trip_free mi_v mi_r mi_d hsync_vr
             have hbd_grow : s_bd_in <<: s_t_do_new := by rw [h8]; exact hr_grow1
             have hbd_pre_r : s_bd_out <+: s_t_do_new := by
               have h9' := h9; rw [h8] at h9'
@@ -1224,11 +2538,11 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
                 refine existSR.step _ _ _
                   (Module.liftR' (Module.liftR' (Module.liftL'
                     (fun (s s' : DV × D × D) => s.2.2 <+: s'.2.2 ∧ dvr_stable s'.1 s'.2.1 s'.2.2 ∧
-                      s'.1 = s.1 ∧ s'.2.1 = s.2.1))))
+                      vr_stable s'.2.1 s'.2.2 ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1))))
                   ?_ ?_ (existSR.done _)
                 · simp [h2t_t2h_buf_m, buffer_DV_m, buffer_D_m, handshake_to_token_m, token_to_handshake_m]
                 · dsimp [Module.liftR', Module.liftL']
-                  exact ⟨⟨⟨⟨hrr', hsync, h2.symm, h3.symm⟩, rfl⟩, rfl⟩, rfl⟩
+                  exact ⟨⟨⟨⟨hrr', hsync, hsync_vr, h2.symm, h3.symm⟩, rfl⟩, rfl⟩, rfl⟩
               have step_b : existSR h2t_t2h_buf_m.internals
                   (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ mi_d , mi_v , mi_r ⟩, ⟨ s_t_Di, mi_r, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
                   (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ mi_d , mi_v , mi_r ⟩, ⟨ s_t_Di, mi_r, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t) := by
@@ -1252,7 +2566,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
               simp only [φ]
               rw [hminEq] at h5 h6
               refine ⟨hsync, trivial, trivial, trivial, h5, h6, trivial, trivial, hbd_pre_r, hr_grow4,
-                hbv_pre_r, heq, hr_grow2, hd_eq_r, hv_eq_r⟩
+                hbv_pre_r, heq, hr_grow2, hd_eq_r, hv_eq_r, hsync_vr, hr_grow5⟩
         · -- level 2: to_tokens(d,v,r) changes too (r became the new bottleneck) -- full 6-step
           -- chain: h2t ri-sync, then the "vi" case's 2.2 pattern (Do/Di connect, do/vo ->
           -- buffer.in connects, buffer internal releases), driven by the same growing-ready r
@@ -1283,6 +2597,13 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
                 List.replicate (s_bv_in_new.length - minLen_new) true := by
             sorry
           obtain ⟨s_t_do_new, s_bv_in_new, hgrow1, hgrow3, hgrow2, hgrow4, hd_eq2, hv_eq2⟩ := hgrow
+          -- r grew past the old bottleneck (Di also recomputed): h17's token-level invariant
+          -- TODO: closes via the generalized vr_stable_round_trip (drop length-match) once
+          -- that theorem is finished in LICircuits_scratch.lean -- same general theorem as
+          -- hgrow5 above, instantiated with (mi_d, mi_v, mi_r)
+          have hgrow5 : vr_stable (token_valid (token_to_stalled_token Di_new mi_r)) mi_r := by
+            rw [hDi_new_def]
+            exact vr_stable_round_trip_free mi_v mi_r mi_d hsync_vr
           have hgrow_bd_pre : mi_d.take minLen_new <+: s_t_do_new := by
             rw [hd_eq2]; exact List.prefix_append _ _
           have hgrow_bv_pre : mi_v.take minLen_new <+: s_bv_in_new := by
@@ -1302,11 +2623,11 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
               refine existSR.step _ _ _
                 (Module.liftR' (Module.liftR' (Module.liftL'
                   (fun (s s' : DV × D × D) => s.2.2 <+: s'.2.2 ∧ dvr_stable s'.1 s'.2.1 s'.2.2 ∧
-                    s'.1 = s.1 ∧ s'.2.1 = s.2.1))))
+                    vr_stable s'.2.1 s'.2.2 ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1))))
                 ?_ ?_ (existSR.done _)
               · simp [h2t_t2h_buf_m, buffer_DV_m, buffer_D_m, handshake_to_token_m, token_to_handshake_m]
               · dsimp [Module.liftR', Module.liftL']
-                exact ⟨⟨⟨⟨hrr', hsync, h2.symm, h3.symm⟩, rfl⟩, rfl⟩, rfl⟩
+                exact ⟨⟨⟨⟨hrr', hsync, hsync_vr, h2.symm, h3.symm⟩, rfl⟩, rfl⟩, rfl⟩
             have hstrict : s_t_Di <<: Di_new :=
               (strict_prefix_iff_prefix_neq _ _).mpr ⟨hDi_mono, by rw [hDi_new_def]; exact heq⟩
             have hbd_grow : s_bd_in <<: s_t_do_new := by rw [h8]; exact hgrow1
@@ -1362,7 +2683,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
                     (existSR_transitive _ _ _ _ step_d step_e))))
           · -- final state matches φ
             simp only [φ]
-            refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+            refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
             · exact hsync
             · first | rfl | trivial
             · first | rfl | trivial
@@ -1378,6 +2699,8 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
             · exact hgrow2
             · exact hd_eq2
             · exact hv_eq2
+            · exact hsync_vr
+            · exact hgrow5
     · exfalso; exact PortMap.getIO_not_contained_false hi HContains
   · -- Output
     intro ident mid_i v hi
@@ -1385,7 +2708,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
     · obtain ⟨ i_d , i_v , i_r⟩ := init_i
       obtain ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, s_h_v, s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩ := init_s
       simp [wire_top_m] at HContains
-      obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩ := Hφ
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩ := Hφ
       rcases HContains with rfl | rfl | rfl
       · -- dto output
         rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
@@ -1399,7 +2722,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
           rw [hv, h5]
           and_intros <;> rfl
         · simp only [φ]
-          exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩
+          exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩
       · -- vo output
         rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
         dsimp [reducePortMapgetIO] at v hi
@@ -1412,7 +2735,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
           rw [hv, h6]
           and_intros <;> rfl
         · simp only [φ]
-          exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩
+          exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩
       · -- ri output
         rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
         dsimp [reducePortMapgetIO] at v hi
@@ -1425,7 +2748,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
           rw [hv, h4]
           and_intros <;> rfl
         · simp only [φ]
-          exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩
+          exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩
     · exfalso; exact PortMap.getIO_not_contained_false hi HContains
   · -- Internal
     intro rule mid_i hr hstep
