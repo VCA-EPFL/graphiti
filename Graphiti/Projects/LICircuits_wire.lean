@@ -615,6 +615,7 @@ theorem refines_init : Module.refines_initial wire_top_m h2t_t2h_buf_m φ := by
       true_and, List.map_nil, token_data, List.length_nil, Nat.min_self, Nat.sub_self,
       List.replicate_zero, List.append_nil, List.take_nil]
 
+set_option maxHeartbeats 1000000 in
 theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
   unfold Module.refines_φ
   intro init_i init_s Hφ
@@ -660,8 +661,215 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
             rw [htake] at h5 h14
             exact ⟨(show dvr_stable mi_d mi_v mi_r by rw [hb]; exact he),
                    True.intro, h3, h4, h5, h6, h7, h8, h9, h10, h11, heq, h13, h14, h15⟩
-        · sorry -- genuinely grows: needs an internal step + the token_valid/to_tokens monotonicity
-                 -- argument that's also unresolved (as a `sorry`) in the real file (see report)
+        · -- di input, genuinely grows: mirrors "vi" case's split on hcap, with d/v roles swapped
+          by_cases hcap : (token_to_stalled_token s_t_Di s_t_ro).length = s_t_ro.length
+          · -- 2.1: ready already capped -> stalled token unchanged; buffers just release more
+            have hdd : i_d <<: mi_d := by rw [hb]; exact ha
+            set Di_new := to_tokens mi_d mi_v s_h_r with hDi_new_def
+            set minLen_new := min mi_d.length (min mi_v.length mi_r.length) with hminLen_new_def
+            have hDi_mono : s_t_Di <+: Di_new := by
+              rw [h12, hDi_new_def]
+              exact to_tokens_mono i_d mi_d mi_v mi_v s_h_r s_h_r
+                (strict_prefix_is_prefix _ _ hdd) (List.prefix_refl _) (List.prefix_refl _)
+            have hg_eq : token_to_stalled_token s_t_Di s_t_ro
+                = token_to_stalled_token Di_new s_t_ro :=
+              token_to_stalled_token_eq_of_capped s_t_Di Di_new s_t_ro 0 hDi_mono hcap
+            have hd_eq : s_t_do = mi_d.take minLen_new ++
+                List.replicate (s_t_do.length - minLen_new)
+                  ((mi_d.take minLen_new).getLastD default) := by
+              sorry
+            have hv_eq : s_bv_in = mi_v.take minLen_new ++
+                List.replicate (s_bv_in.length - minLen_new) true := by
+              sorry
+            refine ⟨ ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩,
+                     ⟨⟨ s_bv_in, mi_v.take minLen_new ⟩, ⟨ s_bd_in, mi_d.take minLen_new ⟩,
+                       ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩, ?_⟩
+            dsimp [reducePortMapgetIO]
+            refine ⟨?_, ?_, ?_⟩
+            · -- init -> mid : "di" port update
+              dsimp [Module.liftL, Module.liftR]
+              have ha' : s_h_d <<: v := by rw [h2]; exact ha
+              have hdvr : dvr_stable v s_h_v s_h_r 0#32 := by rw [h3, h4]; exact he
+              exact ⟨⟨⟨⟨ha', hb, rfl, hdvr⟩, rfl⟩, rfl⟩, rfl⟩
+            · -- mid -> final : case 2.1 chain (a)(b)(c)
+              have hdlen : i_d.length ≤ mi_d.length := (strict_prefix_is_prefix _ _ hdd).length_le
+              have hminLen_mono :
+                  min i_d.length (min mi_v.length mi_r.length) ≤ minLen_new := by
+                rw [hminLen_new_def]; omega
+              have hbv_len_le : s_bv_out.length ≤ minLen_new := by
+                rw [h6, List.length_take]; omega
+              have hbd_len_le : s_bd_out.length ≤ minLen_new := by
+                rw [h5, List.length_take]; omega
+              have hbv_take_le : s_bv_out.length ≤ (mi_v.take minLen_new).length := by
+                rw [List.length_take]; omega
+              have hbd_take_le : s_bd_out.length ≤ (mi_d.take minLen_new).length := by
+                rw [List.length_take]; omega
+              have hbv_out_pre : s_bv_out <+: mi_v.take minLen_new := by
+                rw [h6]; exact List.take_prefix_take_left hminLen_mono
+              have hbd_out_pre : s_bd_out <+: mi_d.take minLen_new := by
+                have h1' := take_eq_of_prefix_of_le s_bd_out s_bd_in h9 s_bd_out.length (le_refl _)
+                rw [List.take_length] at h1'
+                rw [h1', h8, hd_eq, List.take_append_of_le_length hbd_take_le]
+                exact List.take_prefix _ _
+              have hDi_eq : Di_new = to_tokens mi_d s_h_v s_h_r := by rw [hDi_new_def, h3]
+              have hstrict : s_t_Di <<: Di_new :=
+                (strict_prefix_iff_prefix_neq _ _).mpr ⟨hDi_mono, by rw [hDi_new_def]; exact heq⟩
+              have step_a : existSR h2t_t2h_buf_m.internals
+                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
+                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t) := by
+                refine existSR.step _ _ _ _ List.mem_cons_self ?_ (existSR.done _)
+                dsimp [Module.liftL, Module.liftR]
+                refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
+                refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_bd_in,s_bd_out⟩,⟨mi_d,s_h_v,s_h_r⟩,⟨s_t_Di,s_t_ro,s_t_do⟩⟩, Di_new, ?_, ?_⟩
+                · exact ⟨⟨⟨⟨rfl, hDi_eq⟩, rfl⟩, rfl⟩, rfl⟩
+                · exact ⟨⟨⟨⟨hstrict, rfl, rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩
+              have step_b : existSR h2t_t2h_buf_m.internals
+                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
+                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, mi_d.take minLen_new ⟩, ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t) := by
+                refine existSR.step _ _ _
+                  (Module.liftR' (Module.liftL' (fun (s s' : DV × DV) => s.2 <+: s'.2 ∧ s'.2 <+: s.1 ∧ s'.1 = s.1)))
+                  ?_ ?_ (existSR.done _)
+                · simp [h2t_t2h_buf_m, buffer_DV_m, buffer_D_m, handshake_to_token_m, token_to_handshake_m]
+                · dsimp [Module.liftR', Module.liftL']
+                  have hbd_in_pre : mi_d.take minLen_new <+: s_bd_in := by
+                    rw [h8, hd_eq]; exact List.prefix_append _ _
+                  repeat' first | exact hbd_out_pre | exact hbd_in_pre | rfl | constructor
+              have step_c : existSR h2t_t2h_buf_m.internals
+                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, mi_d.take minLen_new ⟩, ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
+                  (⟨⟨ s_bv_in, mi_v.take minLen_new ⟩, ⟨ s_bd_in, mi_d.take minLen_new ⟩, ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t) := by
+                refine existSR.step _ _ _
+                  (Module.liftL' (fun (s s' : D × D) => s.2 <+: s'.2 ∧ s'.2 <+: s.1 ∧ s'.1 = s.1))
+                  ?_ ?_ (existSR.done _)
+                · simp [h2t_t2h_buf_m, buffer_DV_m, buffer_D_m, handshake_to_token_m, token_to_handshake_m]
+                · dsimp [Module.liftL']
+                  have hbv_in_pre : mi_v.take minLen_new <+: s_bv_in := by
+                    rw [hv_eq]; exact List.prefix_append _ _
+                  repeat' first | exact hbv_out_pre | exact hbv_in_pre | rfl | constructor
+              exact existSR_transitive _ _ _ _ step_a (existSR_transitive _ _ _ _ step_b step_c)
+            · -- final state matches φ
+              simp only [φ]
+              refine ⟨(show dvr_stable mi_d mi_v mi_r by rw [hb]; exact he),
+                trivial, h3, h4, rfl, rfl, h7, h8, ?_, ?_, ?_, rfl, ?_, hd_eq, hv_eq⟩
+              · rw [h8, hd_eq]; exact List.prefix_append _ _
+              · rw [h10, hg_eq]
+              · rw [hv_eq]; exact List.prefix_append _ _
+              · rw [← hg_eq]; exact h13
+          · -- 2.2: chain (a)(b)(c)(d)(e), stalled token also grows
+            have hdd : i_d <<: mi_d := by rw [hb]; exact ha
+            set Di_new := to_tokens mi_d mi_v s_h_r with hDi_new_def
+            set minLen_new := min mi_d.length (min mi_v.length mi_r.length) with hminLen_new_def
+            have hDi_mono : s_t_Di <+: Di_new := by
+              rw [h12, hDi_new_def]
+              exact to_tokens_mono i_d mi_d mi_v mi_v s_h_r s_h_r
+                (strict_prefix_is_prefix _ _ hdd) (List.prefix_refl _) (List.prefix_refl _)
+            have hdlen : i_d.length ≤ mi_d.length := (strict_prefix_is_prefix _ _ hdd).length_le
+            have hminLen_mono :
+                min i_d.length (min mi_v.length mi_r.length) ≤ minLen_new := by
+              rw [hminLen_new_def]; omega
+            have hbv_out_pre2 : s_bv_out <+: mi_v.take minLen_new := by
+              rw [h6]; exact List.take_prefix_take_left hminLen_mono
+            have hbd_out_pre2 : s_bd_out <+: mi_d.take minLen_new := by
+              rw [h5]
+              obtain ⟨c, hc⟩ := strict_prefix_is_prefix _ _ hdd
+              rw [← hc, List.take_append]
+              exact (List.take_prefix_take_left hminLen_mono).trans (List.prefix_append _ _)
+            have hgrow : ∃ s_t_do_new s_bv_in_new,
+                s_t_do <<: s_t_do_new ∧
+                s_bv_in <<: s_bv_in_new ∧
+                token_data (token_to_stalled_token Di_new s_t_ro) s_t_do_new ∧
+                s_bv_in_new = token_valid (token_to_stalled_token Di_new s_t_ro) ∧
+                s_t_do_new = mi_d.take minLen_new ++ List.replicate (s_t_do_new.length - minLen_new)
+                  ((mi_d.take minLen_new).getLastD default) ∧
+                s_bv_in_new = mi_v.take minLen_new ++
+                  List.replicate (s_bv_in_new.length - minLen_new) true := by
+              sorry
+            obtain ⟨s_t_do_new, s_bv_in_new, hgrow1, hgrow3, hgrow2, hgrow4, hd_eq2, hv_eq2⟩ := hgrow
+            have hgrow_bd_pre : mi_d.take minLen_new <+: s_t_do_new := by
+              rw [hd_eq2]; exact List.prefix_append _ _
+            have hgrow_bv_pre : mi_v.take minLen_new <+: s_bv_in_new := by
+              rw [hv_eq2]; exact List.prefix_append _ _
+            refine ⟨ ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩,
+                     ⟨⟨ s_bv_in_new, mi_v.take minLen_new ⟩, ⟨ s_t_do_new, mi_d.take minLen_new ⟩,
+                       ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩, ?_⟩
+            dsimp [reducePortMapgetIO]
+            refine ⟨?_, ?_, ?_⟩
+            · -- init -> mid : "di" port update
+              dsimp [Module.liftL, Module.liftR]
+              have ha' : s_h_d <<: v := by rw [h2]; exact ha
+              have hdvr : dvr_stable v s_h_v s_h_r 0#32 := by rw [h3, h4]; exact he
+              exact ⟨⟨⟨⟨ha', hb, rfl, hdvr⟩, rfl⟩, rfl⟩, rfl⟩
+            · -- mid -> final : 5-step chain (a)(b)(c)(d)(e)
+              have hDi_eq : Di_new = to_tokens mi_d s_h_v s_h_r := by rw [hDi_new_def, h3]
+              have hstrict : s_t_Di <<: Di_new :=
+                (strict_prefix_iff_prefix_neq _ _).mpr ⟨hDi_mono, by rw [hDi_new_def]; exact heq⟩
+              have hbd_grow : s_bd_in <<: s_t_do_new := by rw [h8]; exact hgrow1
+              have step_a : existSR h2t_t2h_buf_m.internals
+                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
+                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t) := by
+                refine existSR.step _ _ _ _ List.mem_cons_self ?_ (existSR.done _)
+                dsimp [Module.liftL, Module.liftR]
+                refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
+                refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_bd_in,s_bd_out⟩,⟨mi_d,s_h_v,s_h_r⟩,⟨s_t_Di,s_t_ro,s_t_do⟩⟩, Di_new, ?_, ?_⟩
+                · exact ⟨⟨⟨⟨rfl, hDi_eq⟩, rfl⟩, rfl⟩, rfl⟩
+                · exact ⟨⟨⟨⟨hstrict, rfl, rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩
+              have step_b : existSR h2t_t2h_buf_m.internals
+                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
+                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t) := by
+                refine existSR.step _ _ _ _ (List.mem_cons_of_mem _ List.mem_cons_self) ?_ (existSR.done _)
+                dsimp [Module.liftL, Module.liftR]
+                refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
+                refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_bd_in,s_bd_out⟩,⟨mi_d,s_h_v,s_h_r⟩,⟨Di_new,s_t_ro,s_t_do_new⟩⟩, s_t_do_new, ?_, ?_⟩
+                · exact ⟨⟨⟨⟨rfl, rfl, hgrow1, hgrow2, rfl⟩, rfl⟩, rfl⟩, rfl⟩
+                · exact ⟨⟨⟨hbd_grow, rfl, rfl⟩, rfl⟩, rfl⟩
+              have step_c : existSR h2t_t2h_buf_m.internals
+                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t)
+                  (⟨⟨ s_bv_in_new, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t) := by
+                refine existSR.step _ _ _ _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)) ?_ (existSR.done _)
+                dsimp [Module.liftL, Module.liftR]
+                refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
+                refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_t_do_new,s_bd_out⟩,⟨mi_d,s_h_v,s_h_r⟩,⟨Di_new,s_t_ro,s_t_do_new⟩⟩, s_bv_in_new, ?_, ?_⟩
+                · exact ⟨⟨⟨⟨rfl, hgrow4⟩, rfl⟩, rfl⟩, rfl⟩
+                · exact ⟨⟨hgrow3, rfl, rfl⟩, rfl⟩
+              have step_d : existSR h2t_t2h_buf_m.internals
+                  (⟨⟨ s_bv_in_new, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t)
+                  (⟨⟨ s_bv_in_new, s_bv_out ⟩, ⟨ s_t_do_new, mi_d.take minLen_new ⟩, ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t) := by
+                refine existSR.step _ _ _
+                  (Module.liftR' (Module.liftL' (fun (s s' : DV × DV) => s.2 <+: s'.2 ∧ s'.2 <+: s.1 ∧ s'.1 = s.1)))
+                  ?_ ?_ (existSR.done _)
+                · simp [h2t_t2h_buf_m, buffer_DV_m, buffer_D_m, handshake_to_token_m, token_to_handshake_m]
+                · dsimp [Module.liftR', Module.liftL']
+                  repeat' first | exact hbd_out_pre2 | exact hgrow_bd_pre | rfl | constructor
+              have step_e : existSR h2t_t2h_buf_m.internals
+                  (⟨⟨ s_bv_in_new, s_bv_out ⟩, ⟨ s_t_do_new, mi_d.take minLen_new ⟩, ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t)
+                  (⟨⟨ s_bv_in_new, mi_v.take minLen_new ⟩, ⟨ s_t_do_new, mi_d.take minLen_new ⟩, ⟨ mi_d , s_h_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t) := by
+                refine existSR.step _ _ _
+                  (Module.liftL' (fun (s s' : D × D) => s.2 <+: s'.2 ∧ s'.2 <+: s.1 ∧ s'.1 = s.1))
+                  ?_ ?_ (existSR.done _)
+                · simp [h2t_t2h_buf_m, buffer_DV_m, buffer_D_m, handshake_to_token_m, token_to_handshake_m]
+                · dsimp [Module.liftL']
+                  repeat' first | exact hbv_out_pre2 | exact hgrow_bv_pre | rfl | constructor
+              exact existSR_transitive _ _ _ _ step_a
+                (existSR_transitive _ _ _ _ step_b
+                  (existSR_transitive _ _ _ _ step_c
+                    (existSR_transitive _ _ _ _ step_d step_e)))
+            · -- final state matches φ
+              simp only [φ]
+              refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+              · rw [hb]; exact he
+              · trivial
+              · exact h3
+              · exact h4
+              · rfl
+              · rfl
+              · exact h7
+              · first | rfl | trivial
+              · exact hgrow_bd_pre
+              · exact hgrow4
+              · exact hgrow_bv_pre
+              · first | rfl | trivial
+              · exact hgrow2
+              · exact hd_eq2
+              · exact hv_eq2
       -- vi input: 3 cases on how far growing v affects to_tokens
       --   1. heq true  (Di unchanged)              -> no internal step (existSR.done)
       --   2. heq false (Di changes), split on hcap (stalled token capped at ready.length):
@@ -766,14 +974,18 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
                 rw [List.take_length] at h1'
                 rw [h1', h8, hd_eq, List.take_append_of_le_length hbd_take_le]
                 exact List.take_prefix _ _
+              have hDi_eq : Di_new = to_tokens s_h_d mi_v s_h_r := by rw [hDi_new_def, h2]
+              have hstrict : s_t_Di <<: Di_new :=
+                (strict_prefix_iff_prefix_neq _ _).mpr ⟨hDi_mono, by rw [hDi_new_def]; exact heq⟩
               have step_a : existSR h2t_t2h_buf_m.internals
                   (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
                   (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t) := by
-                sorry -- (a) connect'' h2t.Do/t2h.Di : needs s_t_Di <<: Di_new (strict, from heq + hDi_mono);
-                       -- attempted a real connect'' proof here (hstrict via strict_prefix_iff_prefix_neq
-                       -- works) but the compiled rule0's closed form (Named RelIO sigma pairs under
-                       -- liftR/liftR/liftL wrapping) doesn't match a hand-written relation via simp;
-                       -- needs the ExprLow/ExprHigh elaboration pipeline traced further, deferred
+                refine existSR.step _ _ _ _ List.mem_cons_self ?_ (existSR.done _)
+                dsimp [Module.liftL, Module.liftR]
+                refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
+                refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_bd_in,s_bd_out⟩,⟨s_h_d,mi_v,s_h_r⟩,⟨s_t_Di,s_t_ro,s_t_do⟩⟩, Di_new, ?_, ?_⟩
+                · exact ⟨⟨⟨⟨rfl, hDi_eq⟩, rfl⟩, rfl⟩, rfl⟩
+                · exact ⟨⟨⟨⟨hstrict, rfl, rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩
               have step_b : existSR h2t_t2h_buf_m.internals
                   (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
                   (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, mi_d.take minLen_new ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t) := by
@@ -852,18 +1064,37 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
               have hdvr : dvr_stable s_h_d v s_h_r 0#32 := by rw [h2, h4]; exact he
               exact ⟨⟨⟨⟨ha', hb, rfl, rfl, hdvr⟩, rfl⟩, rfl⟩, rfl⟩
             · -- mid -> final : 5-step chain (a)(b)(c)(d)(e) above
+              have hDi_eq : Di_new = to_tokens s_h_d mi_v s_h_r := by rw [hDi_new_def, h2]
+              have hstrict : s_t_Di <<: Di_new :=
+                (strict_prefix_iff_prefix_neq _ _).mpr ⟨hDi_mono, by rw [hDi_new_def]; exact heq⟩
+              have hbd_grow : s_bd_in <<: s_t_do_new := by rw [h8]; exact hgrow1
               have step_a : existSR h2t_t2h_buf_m.internals
                   (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
                   (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t) := by
-                sorry -- (a) connect'' h2t.Do/t2h.Di : needs s_t_Di <<: Di_new (strict, from heq + hDi_mono)
+                refine existSR.step _ _ _ _ List.mem_cons_self ?_ (existSR.done _)
+                dsimp [Module.liftL, Module.liftR]
+                refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
+                refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_bd_in,s_bd_out⟩,⟨s_h_d,mi_v,s_h_r⟩,⟨s_t_Di,s_t_ro,s_t_do⟩⟩, Di_new, ?_, ?_⟩
+                · exact ⟨⟨⟨⟨rfl, hDi_eq⟩, rfl⟩, rfl⟩, rfl⟩
+                · exact ⟨⟨⟨⟨hstrict, rfl, rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩
               have step_b : existSR h2t_t2h_buf_m.internals
                   (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
                   (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t) := by
-                sorry -- (b) connect'' t2h.do/buf_d.in : s_bd_in=s_t_do <<: s_t_do_new (h8,hgrow1) + token_data (hgrow2)
+                refine existSR.step _ _ _ _ (List.mem_cons_of_mem _ List.mem_cons_self) ?_ (existSR.done _)
+                dsimp [Module.liftL, Module.liftR]
+                refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
+                refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_bd_in,s_bd_out⟩,⟨s_h_d,mi_v,s_h_r⟩,⟨Di_new,s_t_ro,s_t_do_new⟩⟩, s_t_do_new, ?_, ?_⟩
+                · exact ⟨⟨⟨⟨rfl, rfl, hgrow1, hgrow2, rfl⟩, rfl⟩, rfl⟩, rfl⟩
+                · exact ⟨⟨⟨hbd_grow, rfl, rfl⟩, rfl⟩, rfl⟩
               have step_c : existSR h2t_t2h_buf_m.internals
                   (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t)
                   (⟨⟨ s_bv_in_new, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t) := by
-                sorry -- (c) connect'' t2h.vo/buf_v.in : s_bv_in <<: s_bv_in_new (hgrow3) + vo=token_valid (hgrow4)
+                refine existSR.step _ _ _ _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)) ?_ (existSR.done _)
+                dsimp [Module.liftL, Module.liftR]
+                refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
+                refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_t_do_new,s_bd_out⟩,⟨s_h_d,mi_v,s_h_r⟩,⟨Di_new,s_t_ro,s_t_do_new⟩⟩, s_bv_in_new, ?_, ?_⟩
+                · exact ⟨⟨⟨⟨rfl, hgrow4⟩, rfl⟩, rfl⟩, rfl⟩
+                · exact ⟨⟨hgrow3, rfl, rfl⟩, rfl⟩
               have step_d : existSR h2t_t2h_buf_m.internals
                   (⟨⟨ s_bv_in_new, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t)
                   (⟨⟨ s_bv_in_new, s_bv_out ⟩, ⟨ s_t_do_new, mi_d.take minLen_new ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t) := by
@@ -1001,11 +1232,21 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
               have step_b : existSR h2t_t2h_buf_m.internals
                   (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ mi_d , mi_v , mi_r ⟩, ⟨ s_t_Di, mi_r, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
                   (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ mi_d , mi_v , mi_r ⟩, ⟨ s_t_Di, mi_r, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t) := by
-                sorry -- (b) connect'' t2h.do/buf_d.in : s_bd_in<<:s_t_do_new (hbd_grow) + token_data (hr_grow2)
+                refine existSR.step _ _ _ _ (List.mem_cons_of_mem _ List.mem_cons_self) ?_ (existSR.done _)
+                dsimp [Module.liftL, Module.liftR]
+                refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
+                refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_bd_in,s_bd_out⟩,⟨mi_d,mi_v,mi_r⟩,⟨s_t_Di,mi_r,s_t_do_new⟩⟩, s_t_do_new, ?_, ?_⟩
+                · exact ⟨⟨⟨⟨rfl, rfl, hr_grow1, hr_grow2, rfl⟩, rfl⟩, rfl⟩, rfl⟩
+                · exact ⟨⟨⟨hbd_grow, rfl, rfl⟩, rfl⟩, rfl⟩
               have step_c : existSR h2t_t2h_buf_m.internals
                   (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ mi_d , mi_v , mi_r ⟩, ⟨ s_t_Di, mi_r, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t)
                   (⟨⟨ s_bv_in_new, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ mi_d , mi_v , mi_r ⟩, ⟨ s_t_Di, mi_r, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t) := by
-                sorry -- (c) connect'' t2h.vo/buf_v.in : s_bv_in<<:s_bv_in_new (hr_grow3) + vo=token_valid (hr_grow4)
+                refine existSR.step _ _ _ _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)) ?_ (existSR.done _)
+                dsimp [Module.liftL, Module.liftR]
+                refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
+                refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_t_do_new,s_bd_out⟩,⟨mi_d,mi_v,mi_r⟩,⟨s_t_Di,mi_r,s_t_do_new⟩⟩, s_bv_in_new, ?_, ?_⟩
+                · exact ⟨⟨⟨⟨rfl, hr_grow4⟩, rfl⟩, rfl⟩, rfl⟩
+                · exact ⟨⟨hr_grow3, rfl, rfl⟩, rfl⟩
               exact existSR_transitive _ _ _ _ step_ri (existSR_transitive _ _ _ _ step_b step_c)
             · -- final state matches φ
               simp only [φ]
@@ -1066,18 +1307,36 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
               · simp [h2t_t2h_buf_m, buffer_DV_m, buffer_D_m, handshake_to_token_m, token_to_handshake_m]
               · dsimp [Module.liftR', Module.liftL']
                 exact ⟨⟨⟨⟨hrr', hsync, h2.symm, h3.symm⟩, rfl⟩, rfl⟩, rfl⟩
+            have hstrict : s_t_Di <<: Di_new :=
+              (strict_prefix_iff_prefix_neq _ _).mpr ⟨hDi_mono, by rw [hDi_new_def]; exact heq⟩
+            have hbd_grow : s_bd_in <<: s_t_do_new := by rw [h8]; exact hgrow1
             have step_a : existSR h2t_t2h_buf_m.internals
                 (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ mi_d , mi_v , mi_r ⟩, ⟨ s_t_Di, mi_r, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
                 (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ mi_d , mi_v , mi_r ⟩, ⟨ Di_new, mi_r, s_t_do ⟩⟩ : h2t_t2h_buf_m_t) := by
-              sorry -- (a) connect'' h2t.Do/t2h.Di : needs s_t_Di <<: Di_new (strict, from heq + hDi_mono)
+              refine existSR.step _ _ _ _ List.mem_cons_self ?_ (existSR.done _)
+              dsimp [Module.liftL, Module.liftR]
+              refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
+              refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_bd_in,s_bd_out⟩,⟨mi_d,mi_v,mi_r⟩,⟨s_t_Di,mi_r,s_t_do⟩⟩, Di_new, ?_, ?_⟩
+              · exact ⟨⟨⟨⟨rfl, hDi_new_def⟩, rfl⟩, rfl⟩, rfl⟩
+              · exact ⟨⟨⟨⟨hstrict, rfl, rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩
             have step_b : existSR h2t_t2h_buf_m.internals
                 (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ mi_d , mi_v , mi_r ⟩, ⟨ Di_new, mi_r, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
                 (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ mi_d , mi_v , mi_r ⟩, ⟨ Di_new, mi_r, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t) := by
-              sorry -- (b) connect'' t2h.do/buf_d.in : s_bd_in=s_t_do <<: s_t_do_new (h8,hgrow1) + token_data (hgrow2)
+              refine existSR.step _ _ _ _ (List.mem_cons_of_mem _ List.mem_cons_self) ?_ (existSR.done _)
+              dsimp [Module.liftL, Module.liftR]
+              refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
+              refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_bd_in,s_bd_out⟩,⟨mi_d,mi_v,mi_r⟩,⟨Di_new,mi_r,s_t_do_new⟩⟩, s_t_do_new, ?_, ?_⟩
+              · exact ⟨⟨⟨⟨rfl, rfl, hgrow1, hgrow2, rfl⟩, rfl⟩, rfl⟩, rfl⟩
+              · exact ⟨⟨⟨hbd_grow, rfl, rfl⟩, rfl⟩, rfl⟩
             have step_c : existSR h2t_t2h_buf_m.internals
                 (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ mi_d , mi_v , mi_r ⟩, ⟨ Di_new, mi_r, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t)
                 (⟨⟨ s_bv_in_new, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ mi_d , mi_v , mi_r ⟩, ⟨ Di_new, mi_r, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t) := by
-              sorry -- (c) connect'' t2h.vo/buf_v.in : s_bv_in <<: s_bv_in_new (hgrow3) + vo=token_valid (hgrow4)
+              refine existSR.step _ _ _ _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)) ?_ (existSR.done _)
+              dsimp [Module.liftL, Module.liftR]
+              refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
+              refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_t_do_new,s_bd_out⟩,⟨mi_d,mi_v,mi_r⟩,⟨Di_new,mi_r,s_t_do_new⟩⟩, s_bv_in_new, ?_, ?_⟩
+              · exact ⟨⟨⟨⟨rfl, hgrow4⟩, rfl⟩, rfl⟩, rfl⟩
+              · exact ⟨⟨hgrow3, rfl, rfl⟩, rfl⟩
             have step_d : existSR h2t_t2h_buf_m.internals
                 (⟨⟨ s_bv_in_new, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ mi_d , mi_v , mi_r ⟩, ⟨ Di_new, mi_r, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t)
                 (⟨⟨ s_bv_in_new, s_bv_out ⟩, ⟨ s_t_do_new, mi_d.take minLen_new ⟩, ⟨ mi_d , mi_v , mi_r ⟩, ⟨ Di_new, mi_r, s_t_do_new ⟩⟩ : h2t_t2h_buf_m_t) := by
