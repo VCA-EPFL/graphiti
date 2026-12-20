@@ -1,0 +1,20 @@
+/-
+Copyright (c) 2026 VCA Lab, EPFL. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+-/
+
+module
+
+public import Graphiti.Projects.AtomicActions.Event
+public import Graphiti.Projects.AtomicActions.Action
+public import Graphiti.Projects.AtomicActions.ConflictMatrix
+public import Graphiti.Projects.AtomicActions.Bridge
+public import Graphiti.Projects.AtomicActions.Congruence
+public import Graphiti.Projects.AtomicActions.Connect
+public import Graphiti.Projects.AtomicActions.Design
+public import Graphiti.Projects.AtomicActions.Primitives.Basic
+public import Graphiti.Projects.AtomicActions.Primitives.Register
+public import Graphiti.Projects.AtomicActions.Primitives.Fifo
+public import Graphiti.Projects.AtomicActions.Examples.Swap
+public import Graphiti.Projects.AtomicActions.Examples.Pipeline
+public import Graphiti.Projects.AtomicActions.Examples.Inbox
