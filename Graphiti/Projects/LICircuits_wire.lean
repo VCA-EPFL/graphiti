@@ -3342,7 +3342,6 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
           · -- 2.1: stalled token unchanged
             let almost_mid : h2t_t2h_buf_m_t := ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩
             let mid1 : h2t_t2h_buf_m_t :=  ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ to_tokens s_h_d mi_v s_h_r, s_t_ro, s_t_do ⟩⟩
-            let mid2 : h2t_t2h_buf_m_t :=  ⟨⟨ s_bv_in, take (min (length mi_d) (min (length mi_v) (length mi_r))) mi_v ⟩, ⟨ s_bd_in, take (min (length mi_d) (min (length mi_v) (length mi_r))) mi_d ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ to_tokens s_h_d mi_v s_h_r, s_t_ro, s_t_do ⟩⟩
             have hDi_eq2 : to_tokens s_h_d mi_v s_h_r = Di_new := by rw [hDi_new_def, h2]
             -- needs: dvr_stable hold lemma (d constant / v true during hold)
             have hd_eq : s_t_do = mi_d.take minLen_new ++
@@ -3389,87 +3388,46 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
               rw [htake_decomp, List.append_assoc, ← List.replicate_add,
                   hkey2 minLen_old minLen_new s_bv_in.length hmono hlen_ge]
               exact h15
-            refine ⟨almost_mid, mid2, ?_⟩
-            dsimp [reducePortMapgetIO, almost_mid, mid2]
+            refine ⟨almost_mid, mid1, ?_⟩
+            dsimp [reducePortMapgetIO, almost_mid, mid1]
             refine ⟨?_, ?_, ?_⟩
             · -- init -> almost_mid : "vi" port update
               dsimp [Module.liftL, Module.liftR]
               have ha' : s_h_v <<: v := by rw [h3]; exact ha
               have hdvr : dvr_stable s_h_d v s_h_r 0#32 := by rw [h2, h4]; exact he
               exact ⟨⟨⟨⟨ha', hb, rfl, rfl, hdvr, (by rw [h4]; exact hevr)⟩, rfl⟩, rfl⟩, rfl⟩
-            · -- steps :
-              -- 1. internal rule that spikes h2t's Do output into t2h.Di (almost_mid -> mid1)
-              -- 2. internal rule of valid buffer (mid1 -> ...)
-              -- 3. internal rule of data buffer (... -> mid2)
-              have hvlen : i_v.length ≤ mi_v.length := (strict_prefix_is_prefix _ _ hvv).length_le
-              have hminLen_mono :
-                  min mi_d.length (min i_v.length mi_r.length) ≤ minLen_new := by
-                rw [hminLen_new_def]; omega
-              have hbv_len_le : s_bv_out.length ≤ minLen_new := by
-                rw [h6, List.length_take]; omega
-              have hbd_len_le : s_bd_out.length ≤ minLen_new := by
-                rw [h5, List.length_take]; omega
-              have hbv_take_le : s_bv_out.length ≤ (mi_v.take minLen_new).length := by
-                rw [List.length_take]; omega
-              have hbd_take_le : s_bd_out.length ≤ (mi_d.take minLen_new).length := by
-                rw [List.length_take]; omega
-              have hbv_out_pre : s_bv_out <+: mi_v.take minLen_new := by
-                have h1' := take_eq_of_prefix_of_le s_bv_out s_bv_in h11 s_bv_out.length (le_refl _)
-                rw [List.take_length] at h1'
-                rw [h1', hv_eq, List.take_append_of_le_length hbv_take_le]
-                exact List.take_prefix _ _
-              have hbd_out_pre : s_bd_out <+: mi_d.take minLen_new := by
-                have h1' := take_eq_of_prefix_of_le s_bd_out s_bd_in h9 s_bd_out.length (le_refl _)
-                rw [List.take_length] at h1'
-                rw [h1', h8, hd_eq, List.take_append_of_le_length hbd_take_le]
-                exact List.take_prefix _ _
+            · -- almost_mid -> mid1 : Di connect only (no buffer release: buffers no longer
+              -- advance on input, they catch up lazily at output time)
               have hDi_eq : Di_new = to_tokens s_h_d mi_v s_h_r := by rw [hDi_new_def, h2]
               have hstrict : s_t_Di <<: Di_new :=
                 (strict_prefix_iff_prefix_neq _ _).mpr ⟨hDi_mono, by rw [hDi_new_def]; exact heq⟩
-              -- step 1 : almost_mid -> mid1 (Di connect)
-              have step_1 : existSR h2t_t2h_buf_m.internals
-                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
-                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t) := by
-                refine existSR.step _ _ _ _ List.mem_cons_self ?_ (existSR.done _)
-                dsimp [Module.liftL, Module.liftR]
-                refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
-                refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_bd_in,s_bd_out⟩,⟨s_h_d,mi_v,s_h_r⟩,⟨s_t_Di,s_t_ro,s_t_do⟩⟩, Di_new, ?_, ?_⟩
-                · exact ⟨⟨⟨⟨rfl, hDi_eq⟩, rfl⟩, rfl⟩, rfl⟩
-                · exact ⟨⟨⟨⟨hstrict, rfl, rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩
-              -- step 2 : internal rule of valid buffer (releases bv_out up to mi_v.take minLen_new)
-              have step_2 : existSR h2t_t2h_buf_m.internals
-                  (⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
-                  (⟨⟨ s_bv_in, mi_v.take minLen_new ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t) := by
-                refine existSR.step _ _ _
-                  (Module.liftL' (fun (s s' : D × D) => s.2 <+: s'.2 ∧ s'.2 <+: s.1 ∧ s'.1 = s.1))
-                  ?_ ?_ (existSR.done _)
-                · simp [h2t_t2h_buf_m, buffer_DV_m, buffer_D_m, handshake_to_token_m, token_to_handshake_m]
-                · dsimp [Module.liftL']
-                  have hbv_in_pre : mi_v.take minLen_new <+: s_bv_in := by
-                    rw [hv_eq]; exact List.prefix_append _ _
-                  repeat' first | exact hbv_out_pre | exact hbv_in_pre | rfl | constructor
-              -- step 3 : internal rule of data buffer (releases bd_out up to mi_d.take minLen_new)
-              have step_3 : existSR h2t_t2h_buf_m.internals
-                  (⟨⟨ s_bv_in, mi_v.take minLen_new ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t)
-                  (⟨⟨ s_bv_in, mi_v.take minLen_new ⟩, ⟨ s_bd_in, mi_d.take minLen_new ⟩, ⟨ s_h_d , mi_v , s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩ : h2t_t2h_buf_m_t) := by
-                refine existSR.step _ _ _
-                  (Module.liftR' (Module.liftL' (fun (s s' : DV × DV) => s.2 <+: s'.2 ∧ s'.2 <+: s.1 ∧ s'.1 = s.1)))
-                  ?_ ?_ (existSR.done _)
-                · simp [h2t_t2h_buf_m, buffer_DV_m, buffer_D_m, handshake_to_token_m, token_to_handshake_m]
-                · dsimp [Module.liftR', Module.liftL']
-                  have hbd_in_pre : mi_d.take minLen_new <+: s_bd_in := by
-                    rw [h8, hd_eq]; exact List.prefix_append _ _
-                  repeat' first | exact hbd_out_pre | exact hbd_in_pre | rfl | constructor
               rw [hDi_eq2]
-              exact existSR_transitive _ _ _ _ step_1 (existSR_transitive _ _ _ _ step_2 step_3)
+              refine existSR.step _ _ _ _ List.mem_cons_self ?_ (existSR.done _)
+              dsimp [Module.liftL, Module.liftR]
+              refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
+              refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_bd_in,s_bd_out⟩,⟨s_h_d,mi_v,s_h_r⟩,⟨s_t_Di,s_t_ro,s_t_do⟩⟩, Di_new, ?_, ?_⟩
+              · exact ⟨⟨⟨⟨rfl, hDi_eq⟩, rfl⟩, rfl⟩, rfl⟩
+              · exact ⟨⟨⟨⟨hstrict, rfl, rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩
             · -- final state matches φ
               simp only [φ, hDi_eq2]
+              have hminLen_mono :
+                  min mi_d.length (min i_v.length mi_r.length) ≤ minLen_new := by
+                have hvlen : i_v.length ≤ mi_v.length := (strict_prefix_is_prefix _ _ hvv).length_le
+                rw [hminLen_new_def]; omega
+              have hbd_out_le : s_bd_out <+: mi_d.take minLen_new :=
+                h5.trans (List.take_prefix_take_left hminLen_mono)
+              have hbv_out_le : s_bv_out <+: mi_v.take minLen_new := by
+                have hitake_eq : i_v.take (min mi_d.length (min i_v.length mi_r.length))
+                    = mi_v.take (min mi_d.length (min i_v.length mi_r.length)) :=
+                  take_eq_of_prefix_of_le i_v mi_v (strict_prefix_is_prefix _ _ hvv)
+                    (min mi_d.length (min i_v.length mi_r.length)) (by omega)
+                have h6' := h6
+                rw [hitake_eq] at h6'
+                exact h6'.trans (List.take_prefix_take_left hminLen_mono)
               refine ⟨(show dvr_stable mi_d mi_v mi_r by rw [hb]; exact he),
-                h2, True.intro, h4, True.intro, True.intro, h7, h8, ?_, ?_, ?_, rfl, ?_, hd_eq, hv_eq,
+                h2, trivial, h4, hbd_out_le, hbv_out_le, h7, h8, h9, ?_, h11, rfl, ?_, hd_eq, hv_eq,
                 (show vr_stable mi_v mi_r by rw [hb]; exact hevr), ?_⟩
-              · rw [h8, hd_eq]; exact List.prefix_append _ _
               · rw [h10, hg_eq]
-              · rw [hv_eq]; exact List.prefix_append _ _
               · rw [← hg_eq]; exact h13
               · rw [← hg_eq]; exact h17
           · -- 2.2: stalled token changed
@@ -3480,7 +3438,6 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
             -- 2.update bvi valid buffer (T2h output v and buffer input)
             -- 3.update do (T2h output do )
             -- 4. bdi input
-            -- 5. each buffer update
             sorry
       · -- ro input: growing r always needs h2t's "ri" internal step (to resync s_h_r),
         -- then 3 levels depending on how far the growth propagates:
