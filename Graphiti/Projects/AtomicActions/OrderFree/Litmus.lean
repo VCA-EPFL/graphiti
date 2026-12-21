@@ -5,7 +5,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 
 module
 
-public import Graphiti.Projects.AtomicActions.OrderFree.Semantics
+public import Graphiti.Projects.AtomicActions.OrderFree.Nodes
 public import Graphiti.Projects.AtomicActions.Primitives.Register
 public import Graphiti.Projects.AtomicActions.Primitives.Fifo
 public import Graphiti.Projects.AtomicActions.Examples.Swap
@@ -31,6 +31,14 @@ matrix, not a fixed order, decides.
 | L3  swap, normal registers | `swap_register`: swaps, in every allowed order |
 | L9  swap, bypass registers | `swap_bypass`: a loop, both end up equal and arbitrary |
 | L10 counter `r <= r + 1` through a `pure` node | `counter` |
+| L11 fan-out: one `deq`, two consumers, through `fork2` | `fanOut_fire`: one `deq`, both get the head |
+| L12 `dup`: one value into `enq` twice, `enq`/`enq` conflict | `dup_void` |
+| L12 `dup`, `enq`/`enq` conflict-free | `dup_top`: enqueues the value twice |
+
+The cases with `pure` and `fork2` nodes are proved through the nodes'
+datasheets (`Nodes.lean`) and the separation theorem `Module.fireEv_product`:
+the node disappears into a constraint on values, and the proofs are `simp` plus
+`grind`.
 -/
 
 namespace Graphiti
@@ -126,41 +134,24 @@ variable {a b : T}
 /-- L3. Normal registers: in every order the matrix allows, the action swaps. -/
 theorem swap_register {x y x' y' : T} :
     (Swap.regs T a b).fire (Swap.regsCM T a) Swap.swapRule (x, y) (x', y') ↔ x' = y ∧ y' = x := by
-  constructor
-  · intro h
-    obtain ⟨vs, hl, o₁, o₂, hp₁, ha₁, h₁, hp₂, ha₂, h₂⟩ := Module.fire_product_sides h
-    match vs, hl with
-    | [v₁, v₂], _ =>
-      simp [Swap.swapRule, Action.events, Ev.ref, List.perm_pair_iff] at hp₁ hp₂
-      rcases hp₁ with rfl | rfl <;> rcases hp₂ with rfl | rfl <;>
-        simp_all [CM.Admissible, Swap.regsCM, CM.sum, CM.readsBeforeWrite, Ev.ref] <;> grind
-  · rintro ⟨rfl, rfl⟩
-    refine ⟨[⟨T, y'⟩, ⟨T, x'⟩], rfl, _, List.Perm.refl _, ?_, ?_⟩
-    · simp [CM.Admissible, Swap.swapRule, Action.events, Swap.regsCM, CM.sum, CM.readsBeforeWrite,
-        Ev.ref]
-    · simp [Swap.regs, Module.evStep_product, Swap.swapRule, Action.events, Ev.ref, and_assoc]
+  simp [Module.fire, Swap.regs, Swap.swapRule, Action.events, exists_vals_succ,
+    Module.fireEv_product, Swap.regsCM, Ev.ref, List.filter_cons]
+  simp [Module.fireEv, List.perm_pair_iff, CM.Admissible, Ev.ref, CM.readsBeforeWrite]
+  grind
 
 variable (T a) in
 /-- The same two registers, used as bypass registers (write before read). -/
-def bypassCM : CM String := CM.sum (register T "r1" a).owns CM.writesBeforeReads CM.writesBeforeReads
+def bypassCM : CM String :=
+  CM.sum (register T "r1" a).owns CM.writesBeforeReads CM.writesBeforeReads
 
 /-- L9. Bypass registers: the swap is a combinational loop.  Each register reads
 what the other just wrote, so both end up holding the same, arbitrary, value. -/
 theorem swap_bypass {x y x' y' : T} :
     (Swap.regs T a b).fire (bypassCM T a) Swap.swapRule (x, y) (x', y') ↔ x' = y' := by
-  constructor
-  · intro h
-    obtain ⟨vs, hl, o₁, o₂, hp₁, ha₁, h₁, hp₂, ha₂, h₂⟩ := Module.fire_product_sides h
-    match vs, hl with
-    | [v₁, v₂], _ =>
-      simp [Swap.swapRule, Action.events, Ev.ref, List.perm_pair_iff] at hp₁ hp₂
-      rcases hp₁ with rfl | rfl <;> rcases hp₂ with rfl | rfl <;>
-        simp_all [CM.Admissible, bypassCM, CM.sum, CM.writesBeforeReads, Ev.ref] <;> grind
-  · rintro rfl
-    refine ⟨[⟨T, x'⟩, ⟨T, x'⟩], rfl, _, List.perm_append_comm, ?_, ?_⟩
-    · simp [CM.Admissible, Swap.swapRule, Action.events, bypassCM, CM.sum, CM.writesBeforeReads,
-        Ev.ref]
-    · simp [Swap.regs, Module.evStep_product, Swap.swapRule, Action.events, Ev.ref, and_assoc]
+  simp [Module.fire, Swap.regs, Swap.swapRule, Action.events, exists_vals_succ,
+    Module.fireEv_product, bypassCM, Ev.ref, List.filter_cons]
+  simp [Module.fireEv, List.perm_pair_iff, CM.Admissible, Ev.ref, CM.writesBeforeReads]
+  grind
 
 end Swap
 
@@ -168,24 +159,7 @@ end Swap
 
 section Counter
 
-variable (T) in
-/-- A `pure f` node, as in Graphiti's dataflow library: a queue that applies `f`
-on the way in. -/
-def pureNode (f : T → T) (n : String) : Module String (List T) :=
-  prim1 T (port n "in") (port n "out") (fun q x q' => q' = q ++ [f x]) (fun q y q' => q = y :: q')
-    (· = [])
-
-variable {f : T → T} {n : String}
-
-@[simp] theorem pureNode_in {p v q q'} :
-    (pureNode T f n).evStep (.inp p v) q q' ↔ p = port n "in" ∧ ∃ x : T, v = ⟨T, x⟩ ∧ q' = q ++ [f x] := by
-  simp [pureNode, prim1_inp]
-
-@[simp] theorem pureNode_out {p v q q'} :
-    (pureNode T f n).evStep (.out p v) q q' ↔ p = port n "out" ∧ ∃ y : T, v = ⟨T, y⟩ ∧ q = y :: q' := by
-  simp [pureNode, prim1_out]
-
-variable {init : T}
+variable {f : T → T} {init : T}
 
 variable (T f init) in
 /-- A register next to a `pure f` node. -/
@@ -196,28 +170,87 @@ def step : Action String := [⟨port "r" "read", port "p" "in"⟩, ⟨port "p" "
 
 variable (T init) in
 /-- Register: read before write.  Node: in before out. -/
-def counterCM : CM String := CM.sum (register T "r" init).owns CM.readsBeforeWrite CM.writesBeforeReads
+def counterCM : CM String :=
+  CM.sum (register T "r" init).owns CM.readsBeforeWrite CM.writesBeforeReads
 
 /-- L10. From an empty node, the action applies `f` to the register and drains
 the node: `r <= f r`, with the computation as a separate node. -/
 theorem counter {x x' : T} {q' : List T} :
     (counterBody T f init).fire (counterCM T init) step (x, []) (x', q') ↔ x' = f x ∧ q' = [] := by
-  constructor
-  · intro h
-    obtain ⟨vs, hl, o₁, o₂, hp₁, ha₁, h₁, hp₂, ha₂, h₂⟩ := Module.fire_product_sides h
-    match vs, hl with
-    | [v₁, v₂], _ =>
-      simp [step, Action.events, Ev.ref, List.perm_pair_iff] at hp₁ hp₂
-      rcases hp₁ with rfl | rfl <;> rcases hp₂ with rfl | rfl <;>
-        simp_all [CM.Admissible, counterCM, CM.sum, CM.readsBeforeWrite, CM.writesBeforeReads,
-          Ev.ref] <;> grind
-  · rintro ⟨rfl, rfl⟩
-    refine ⟨[⟨T, x⟩, ⟨T, f x⟩], rfl, _, List.Perm.cons _ (List.Perm.swap _ _ _), ?_, ?_⟩
-    · simp [CM.Admissible, step, Action.events, counterCM, CM.sum, CM.readsBeforeWrite,
-        CM.writesBeforeReads, Ev.ref]
-    · simp [counterBody, Module.evStep_product, step, Action.events, Ev.ref]
+  simp [Module.fire, counterBody, step, Action.events, exists_vals_succ, Module.fireEv_product,
+    counterCM, Ev.ref, List.filter_cons, CM.writesBeforeReads]
+  simp [Module.fireEv, List.perm_pair_iff, CM.Admissible, Ev.ref, CM.readsBeforeWrite]
+  grind
 
 end Counter
+
+/-! ## Fan-out through `fork2` -/
+
+section FanOut
+
+variable {i₁ i₂ : T}
+
+variable (T i₁ i₂) in
+/-- A FIFO and two registers, next to a `fork2` node. -/
+def fanBody : Module String ((List T × T × T) × (List T × List T)) :=
+  ((fifo T "q").product ((register T "r1" i₁).product (register T "r2" i₂))).product
+    (fork2Node T "f")
+
+/-- One `deq`, two consumers: `q.deq → f.in`, `f.out0 → r1.write`,
+`f.out1 → r2.write`. -/
+def fanOut : Action String :=
+  [⟨port "q" "deq", port "f" "in"⟩, ⟨port "f" "out0", port "r1" "write"⟩,
+    ⟨port "f" "out1", port "r2" "write"⟩]
+
+/-- L11. The queue is dequeued once, and both registers get its head; the fork
+is empty again. -/
+theorem fanOut_fire {q q' : List T} {x₁ x₂ x₁' x₂' : T} {s'} :
+    (fanBody T i₁ i₂).fire CM.top fanOut ((q, x₁, x₂), ([], [])) ((q', x₁', x₂'), s') ↔
+      s' = ([], []) ∧ ∃ v, q = v :: q' ∧ x₁' = v ∧ x₂' = v := by
+  simp [Module.fire, fanBody, fanOut, Action.events, exists_vals_succ, Module.fireEv_product,
+    Ev.ref, List.filter_cons]
+  grind
+
+end FanOut
+
+/-! ## `dup`: one value into `enq` twice -/
+
+section Dup
+
+variable {init : T}
+
+variable (T init) in
+/-- A register and a FIFO, next to a `fork2` node. -/
+def dupBody : Module String ((T × List T) × (List T × List T)) :=
+  ((register T "r" init).product (fifo T "q")).product (fork2Node T "f")
+
+/-- Enqueue the register twice: `r.read → f.in`, `f.out0 → q.enq`,
+`f.out1 → q.enq`. -/
+def dup : Action String :=
+  [⟨port "r" "read", port "f" "in"⟩, ⟨port "f" "out0", port "q" "enq"⟩,
+    ⟨port "f" "out1", port "q" "enq"⟩]
+
+/-- `enq` conflicts with itself; every other pair may come in either order. -/
+def enqOnce : CM String := fun p q => ¬ (p = .inp (port "q" "enq") ∧ q = .inp (port "q" "enq"))
+
+/-- L12. If `enq` conflicts with itself, `dup` is void. -/
+theorem dup_void {s s'} : ¬ (dupBody T init).fire enqOnce dup s s' := by
+  refine Module.fire_void fun vs hl => ?_
+  match vs, hl with
+  | [_, _, _], _ => simp [CM.Orderable, dup, Action.events, enqOnce, Ev.ref]
+
+/-- L12. If `enq`/`enq` is conflict-free instead, `dup` enqueues the register
+twice.  Both orders agree here because the fork gives both calls the same
+value, although `enq` does not commute in general (`fifo_not_commutes`). -/
+theorem dup_top {x x' : T} {q q' : List T} {s'} :
+    (dupBody T init).fire CM.top dup ((x, q), ([], [])) ((x', q'), s') ↔
+      s' = ([], []) ∧ x' = x ∧ q' = q ++ [x, x] := by
+  simp [Module.fire, dupBody, dup, Action.events, exists_vals_succ, Module.fireEv_product,
+    Ev.ref, List.filter_cons]
+  simp [Module.fireEv, List.perm_pair_iff, CM.Admissible]
+  grind
+
+end Dup
 
 #print axioms copy_register
 #print axioms copy_bypass
@@ -229,6 +262,9 @@ end Counter
 #print axioms swap_register
 #print axioms swap_bypass
 #print axioms counter
+#print axioms fanOut_fire
+#print axioms dup_void
+#print axioms dup_top
 
 end Litmus
 

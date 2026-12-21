@@ -170,15 +170,22 @@ L3.** Write `a` for the value on `r1.read → r2.write` and `b` for the one on
 
 **L11. Fan-out.** One `deq` value goes to two consumers. With one-to-one
 connections this is two connections, so two `deq` events, so the queue is
-dequeued twice. Fix: an action is a set of port calls, plus, for each input,
-the output call it reads from (a hyperedge). That gives one `deq` and two
-consumers. For a register it makes no difference (reading twice equals reading
-once), so only outputs that change state show the problem.
+dequeued twice. For a register it makes no difference (reading twice equals
+reading once), so only outputs that change state show the problem. Two fixes:
+a hyperedge (an input names the output call it reads from), or an explicit
+`fork2` node; Q4 chooses the node. With it, `q.deq → f.in`,
+`f.out0 → r1.write`, `f.out1 → r2.write` dequeues once and both registers get
+the head (`fanOut_fire`).
 
-**L12. `dup`: one value into `enq` twice.** This is two `enq` events.
-`enq a; enq b` and `enq b; enq a` agree only when `a = b`, and a matrix over
-ports cannot see values. So `enq` must conflict with itself, and `dup` is void.
-The current Pipeline producer example becomes void under this semantics.
+**L12. `dup`: one value into `enq` twice.** Through a fork, this is two `enq`
+events. `enq a; enq b` and `enq b; enq a` agree only when `a = b`, and a matrix
+over ports cannot see values. So the natural matrix makes `enq` conflict with
+itself, and then `dup` is void (`dup_void`). The current Pipeline producer
+example becomes void under this semantics.
+- If `enq`/`enq` is declared conflict-free anyway, `dup` enqueues the value
+  twice (`dup_top`). Both orders agree here, because the fork gives both calls
+  the same value. This is an instance of "CF means both orders are allowed":
+  nothing requires `enq` to commute in general, and it does not.
 
 **L13. Void vs. doing nothing.** As an internal rule, the empty relation and
 the identity give the same behaviours, since identity is a stutter step. They
@@ -196,7 +203,7 @@ combinational loops.
 - (D): loops are void by definition, but some meaningful actions are voided too
   (L8 on a non-empty bypass FIFO), and the order no longer comes only from the
   CM.
-- Either way, fan-out (L11) remains open: connections become hyperedges.
+- Either way, fan-out (L11) is a separate question (Q4).
 - **Chosen: (W).** Reasons:
   - It fits Graphiti's relational style (values are existential; modules may be
     nondeterministic).
@@ -335,8 +342,8 @@ orders give one spec result: each set of calls has a single meaning, and every
 - The loop check of Q1 is not pairwise (L9), but the matrix itself stays
   pairwise; only the per-action check looks at the whole action.
 
-**Q4. Fan-out: one output value feeding several inputs (L11).** Proposed, not
-decided.
+**Q4. Fan-out: one output value feeding several inputs (L11).** Decided:
+(F), see below.
 
 - **(N) Nets.** Under (W) a wire is an equality, so the natural unit is a
   *net*: a set of port calls that share one value. An action is a list of port
@@ -361,13 +368,30 @@ decided.
   - It is Graphiti's own style: one-to-one edges, explicit `fork2`
     (`Core/Dataflow/Component.lean:118`; CM `in < out₀`, `in < out₁`,
     `out₀`/`out₁` CF, and they commute).
-  - **Node elimination (to prove once).** A *transient* node is hidden, and
+  - **Node elimination (proved).** A *transient* node is hidden, and
     every action that touches it fills and drains it, so it is empty between
     actions (`pure f`, `fork2`, ...). Such a node can be replaced by a constraint
     on values: `pure f` becomes `y = f x`, and `fork2` makes its three ports
     share one value (a net). So (N) is what (F) means, proved instead of
-    assumed, and the "empty between actions" invariant is proved once,
-    generically, not per example.
+    assumed, and the "empty between actions" invariant is proved once per node
+    (its datasheet), not per example. In Lean:
+    - `fireEv_product` (separation): if the matrix constrains nothing across
+      the two sides of a product, the product fires a bag of calls exactly
+      when each side fires its own;
+    - `pureNode_fireEv`, `fork2Node_fireEv` (datasheets): on an empty node,
+      the calls fire exactly when the values satisfy the constraint, and the
+      node is empty again;
+    - `fireEv_elim`: the two together.
+  - Two things the proofs showed:
+    - **The node's own matrix hardly matters.** A datasheet only needs the
+      matrix to *allow* the input first. The outputs cannot fire on an empty
+      node, so no other order ever fires. The node may as well be declared
+      all-CF.
+    - **Transience is a condition on actions.** The datasheets assume that
+      the action calls each port of the node exactly once. An action that
+      calls only `p.in` leaves `p` non-empty, and the next action sees it.
+      This is a lint, like the loop check (Q1): every action that touches a
+      transient node uses each of its ports once.
 - **Does (F) call earlier choices into question?** No. (W) vs (D) is about
   what a wire *means* (whether it orders its ends); (F) vs (N) is about a
   wire's *shape* (binary or hyperedge). They are independent.
@@ -398,7 +422,10 @@ decided.
 
 `OrderFree/Semantics.lean` defines the order-free `fire` (some order allowed by
 the CM, undirected wires) and `Commutes`, and proves void-by-definition
-(`fire_void`). `OrderFree/Litmus.lean` proves 10 cases, without `sorry`:
+(`fire_void`), separation (`fireEv_product`) and node elimination
+(`fireEv_elim`). `OrderFree/Nodes.lean` defines the `pure f` and `fork2` nodes
+and proves their datasheets. `OrderFree/Litmus.lean` proves 13 cases, without
+`sorry`:
 
 - L1: register reads commute (`register_commutes`).
 - L2: `r <= r` on a normal register changes nothing (`copy_register`).
@@ -412,13 +439,25 @@ the CM, undirected wires) and `Commutes`, and proves void-by-definition
 - L9: the swap on bypass registers is a loop, and both registers end up
   holding the same arbitrary value (`swap_bypass`).
 - L10: the counter through a `pure` node (`counter`).
+- L11: fan-out through `fork2`: one `deq`, both consumers get the head
+  (`fanOut_fire`).
+- L12: `dup` through `fork2`: void if `enq` conflicts with itself
+  (`dup_void`), two enqueues of the same value if not (`dup_top`).
+
+The cases with several modules (swap, counter, fan-out, dup) are proved the
+same way: `simp` with separation and the datasheets, then `grind`. The nodes
+disappear into value constraints without any per-example invariant.
 
 Build: `lake build Graphiti.Projects.AtomicActions.OrderFree.Litmus`.
 
-Not yet covered: L11/Q4 fan-out through `fork2`, L12 `dup`, and the
-node-elimination theorem.
-
 ## 8. Next step
 
-Once Q1–Q3 are decided, turn each case into a Lean `example` that the chosen
-definitions prove or reject. They then serve as regression tests.
+The theorems of option (iii), stated on the order-free semantics:
+- order irrelevance under `Commutes` (one allowed order is enough);
+- `Commutes` is compositional (product, hiding, adding actions);
+- `⊑[cm]` is a congruence for `fire`;
+- (W) and (D) agree on loop-free actions;
+- the lints as definitions: orderable, loop-free, transient nodes used once.
+
+Then the rest of the project moves to the new semantics, and the old one is
+removed.
