@@ -37,24 +37,25 @@ section Preorder
 variable {Ident : Type _} [DecidableEq Ident] {I J S : Type _}
 
 theorem refines_cm_refl {cm : CM Ident} {m : Module Ident I} : m ⊑[cm] m := by
-  refine ⟨inferInstance, Eq, fun i s hφ => ⟨refines_φ_reflexive m i s hφ, ?_⟩, fun i hi => ⟨i, hi, rfl⟩⟩
-  intro b mid _ hf
-  subst hφ
-  grind [existSR.done]
+  refine ⟨inferInstance, Eq, fun i s hφ => ⟨fun r mid hr h => ?_, fun b mid _ hf => ?_⟩,
+    fun i hi => ⟨i, hi, rfl⟩⟩ <;> subst hφ
+  · exact ⟨mid, .step _ _ _ r hr h (.done _), rfl⟩
+  · grind [existSR.done]
 
 theorem refines_cm_φ_trans {imod : Module Ident I} {jmod : Module Ident J} {smod : Module Ident S}
     [MatchInterface imod jmod] [MatchInterface jmod smod] [MatchInterface imod smod]
     {cm : CM Ident} {φ₁ φ₂}
     (h₁ : refines_cm_φ imod jmod cm φ₁) (h₂ : refines_cm_φ jmod smod cm φ₂) :
     refines_cm_φ imod smod cm (fun a b => ∃ c, φ₁ a c ∧ φ₂ c b) := by
-  have r₁ : imod ⊑_{φ₁} jmod := fun i s hφ => (h₁ i s hφ).tocomp_refines
-  have r₂ : jmod ⊑_{φ₂} smod := fun i s hφ => (h₂ i s hφ).tocomp_refines
   rintro i s ⟨j, hφ₁, hφ₂⟩
-  refine ⟨refines_φ_transitive imod smod jmod r₁ r₂ i s ⟨j, hφ₁, hφ₂⟩, fun b mid hadm hf => ?_⟩
+  refine ⟨fun r mid hr hrule => ?_, fun b mid hadm hf => ?_⟩
+  · obtain ⟨j', hexj, hφ₁'⟩ := (h₁ i j hφ₁).internals r mid hr hrule
+    obtain ⟨s', hex, hφ₂'⟩ := h₂.run hφ₂ hexj
+    exact ⟨s', hex, j', hφ₁', hφ₂'⟩
   obtain ⟨j₁, j₂, mj, hexj, hfj, hexj', hφ₁'⟩ := (h₁ i j hφ₁).batch b mid hadm hf
-  obtain ⟨s', hex, hφa⟩ := refines_φ_multistep jmod smod φ₂ r₂ _ _ hφ₂ _ hexj
+  obtain ⟨s', hex, hφa⟩ := h₂.run hφ₂ hexj
   obtain ⟨s₁, s₂, s₃, hex₁, hfs, hex₂, hφb⟩ := (h₂ _ _ hφa).batch b j₂ hadm hfj
-  obtain ⟨s₄, hex₃, hφc⟩ := refines_φ_multistep jmod smod φ₂ r₂ _ _ hφb _ hexj'
+  obtain ⟨s₄, hex₃, hφc⟩ := h₂.run hφb hexj'
   exact ⟨s₁, s₂, s₄, existSR_transitive _ _ _ _ hex hex₁, hfs,
     existSR_transitive _ _ _ _ hex₂ hex₃, mj, hφ₁', hφc⟩
 
@@ -84,8 +85,11 @@ theorem refines_cm_φ_addRules [MatchInterface imod smod] {cm : CM Ident} {φ}
       ∃ s', existSR (rss ++ smod.internals) s s' ∧ φ i' s') :
     refines_cm_φ (imod.addRules ris) (smod.addRules rss) cm φ := by
   intro i s hφ
-  refine ⟨refines_φ_addRules (fun i s hφ => (h i s hφ).tocomp_refines) hsim i s hφ,
-    fun b mid hadm hf => ?_⟩
+  refine ⟨fun r mid hr hrule => ?_, fun b mid hadm hf => ?_⟩
+  · rcases List.mem_append.mp hr with hr | hr
+    · exact hsim r hr i s mid hφ hrule
+    · obtain ⟨s', hex, hφ'⟩ := (h i s hφ).internals r mid hr hrule
+      exact ⟨s', existSR_append_right _ _ _ _ hex, hφ'⟩
   obtain ⟨s₁, s₂, m, hex₁, hfs, hex₂, hφ'⟩ := (h i s hφ).batch b mid hadm (by simpa using hf)
   exact ⟨s₁, s₂, m, existSR_append_right _ _ _ _ hex₁, by simpa using hfs,
     existSR_append_right _ _ _ _ hex₂, hφ'⟩
@@ -105,7 +109,7 @@ theorem refines_cm_φ_hide [MatchInterface imod smod] {cm : CM Ident} {φ} {ins 
     (h : refines_cm_φ imod smod cm φ) :
     refines_cm_φ (imod.hide ins outs) (smod.hide ins outs) cm φ := by
   intro i s hφ
-  refine ⟨refines_φ_hide (fun i s hφ => (h i s hφ).tocomp_refines) i s hφ, fun b mid hadm hf => ?_⟩
+  refine ⟨(h i s hφ).internals, fun b mid hadm hf => ?_⟩
   rw [evFires_hide] at hf
   obtain ⟨s₁, s₂, m, hex₁, hfs, hex₂, hφ'⟩ := (h i s hφ).batch b mid hadm hf.2
   exact ⟨s₁, s₂, m, hex₁, evFires_hide.mpr ⟨hf.1, hfs⟩, hex₂, hφ'⟩
@@ -222,9 +226,16 @@ theorem refines_cm_φ_product [MatchInterface imod₁ smod₁] [MatchInterface i
     refines_cm_φ (imod₁.product imod₂) (smod₁.product smod₂) (CM.sum imod₁.owns cm₁ cm₂)
       (fun a b => φ₁ a.1 b.1 ∧ φ₂ a.2 b.2) := by
   rintro ⟨i₁, i₂⟩ ⟨s₁, s₂⟩ ⟨hφ₁, hφ₂⟩
-  refine ⟨refines_φ_product (fun i s hφ => (h₁ i s hφ).tocomp_refines)
-    (fun i s hφ => (h₂ i s hφ).tocomp_refines) _ _ ⟨hφ₁, hφ₂⟩, ?_⟩
-  rintro b ⟨m₁, m₂⟩ hadm hf
+  refine ⟨fun r ⟨m₁, m₂⟩ hr hrule => ?_, fun b ⟨m₁, m₂⟩ hadm hf => ?_⟩
+  · rcases List.mem_append.mp hr with hr | hr
+    · obtain ⟨r, hr', rfl⟩ := List.mem_map.mp hr
+      obtain ⟨hrule, rfl⟩ := hrule
+      obtain ⟨x, hex, hφ⟩ := (h₁ _ _ hφ₁).internals r m₁ hr' hrule
+      exact ⟨(x, s₂), existSR_product_l hex, hφ, hφ₂⟩
+    · obtain ⟨r, hr', rfl⟩ := List.mem_map.mp hr
+      obtain ⟨hrule, rfl⟩ := hrule
+      obtain ⟨x, hex, hφ⟩ := (h₂ _ _ hφ₂).internals r m₂ hr' hrule
+      exact ⟨(s₁, x), existSR_product_r hex, hφ₁, hφ⟩
   rw [evFires_product] at hf
   obtain ⟨x₁, y₁, z₁, hex₁, hf₁, hex₁', hφ₁'⟩ := (h₁ _ _ hφ₁).batch _ _ hadm.sum_left hf.1
   obtain ⟨x₂, y₂, z₂, hex₂, hf₂, hex₂', hφ₂'⟩ := (h₂ _ _ hφ₂).batch _ _ hadm.sum_right hf.2

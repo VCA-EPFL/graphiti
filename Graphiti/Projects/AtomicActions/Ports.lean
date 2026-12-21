@@ -439,44 +439,33 @@ theorem existSR_withPorts {s s'} (h : existSR smod.internals s s') :
     existSR (smod.withPorts cm meth rules ins outs).internals s s' :=
   existSR_append_right _ _ _ _ h
 
-/-- **Substitution**, when the body's spec has no internal rules: implementing
-the body relative to `cm` implements the design relative to the derived
-matrix. -/
-theorem refines_cm_withPorts_of_no_internals (hs : smod.internals = []) (h : imod ⊑[cm] smod) :
+/-- **Substitution.**  Implementing the body relative to `cm` implements the
+design relative to the derived matrix.  No condition on the ports, the rules
+or the methods. -/
+theorem refines_cm_withPorts (h : imod ⊑[cm] smod) :
     imod.withPorts cm meth rules ins outs ⊑[CM.derived cm ins outs]
       smod.withPorts cm meth rules ins outs := by
   obtain ⟨mm, φ, href, hinit⟩ := h
-  have single : ∀ e i s i', φ i s → (imod.withPorts cm meth rules ins outs).evStep e i i' →
-      ∃ s', (smod.withPorts cm meth rules ins outs).evStep e s s' ∧ φ i' s' := by
-    intro e i s i' hφ he
-    obtain ⟨s₁, s₂, s', hex₁, ⟨_, hs₂, rfl⟩, hex₂, hφ'⟩ :=
-      sim_batch_withPorts href hφ (b := [e]) (by simp [CM.Admissible]) ⟨i', he, rfl⟩
-    rw [hs] at hex₁ hex₂
-    obtain rfl := existSR_norules _ _ hex₁
-    obtain rfl := existSR_norules _ _ hex₂
-    exact ⟨_, hs₂, hφ'⟩
-  refine ⟨inferInstance, φ, fun i s hφ => ⟨refines_φ_of_evStep ?_ ?_ ?_ i s hφ, ?_⟩, hinit⟩
-  · intro p v i s i' hφ he
-    obtain ⟨s', hs', hφ'⟩ := single _ i s i' hφ he
-    exact ⟨s', s', hs', .done _, hφ'⟩
-  · intro p v i s i' hφ he
-    obtain ⟨s', hs', hφ'⟩ := single _ i s i' hφ he
-    exact ⟨s, s', .done _, hs', hφ'⟩
-  · intro r hr i s i' hφ hri
-    rcases List.mem_append.mp hr with hr | hr
+  refine ⟨inferInstance, φ, fun i s hφ => ⟨fun r i' hr hri => ?_, fun b i' hb hf => ?_⟩, hinit⟩
+  · rcases List.mem_append.mp hr with hr | hr
     · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hr
       obtain ⟨hc, hfa⟩ := hri
       obtain ⟨s₁, s₂, s', hex₁, hfs, hex₂, hφ'⟩ := sim_fire href hφ hfa
-      rw [hs] at hex₁ hex₂
-      obtain rfl := existSR_norules _ _ hex₁
-      obtain rfl := existSR_norules _ _ hex₂
-      exact ⟨s₂, .step _ _ _ _ (List.mem_append_left _ (List.mem_map_of_mem ha)) ⟨hc, hfs⟩ (.done _), hφ'⟩
-    · obtain ⟨⟨-, -, hint⟩, -⟩ := href i s hφ
-      obtain ⟨s', hex, hφ'⟩ := hint r i' hr hri
+      refine ⟨s', existSR_transitive _ _ _ _ (existSR_withPorts hex₁) ?_, hφ'⟩
+      exact .step _ _ _ _ (List.mem_append_left _ (List.mem_map_of_mem ha)) ⟨hc, hfs⟩
+        (existSR_withPorts hex₂)
+    · obtain ⟨s', hex, hφ'⟩ := (href i s hφ).internals r i' hr hri
       exact ⟨s', existSR_withPorts hex, hφ'⟩
-  · intro b i' hb hf
-    obtain ⟨s₁, s₂, s', hex₁, hfs, hex₂, hφ'⟩ := sim_batch_withPorts href hφ hb hf
+  · obtain ⟨s₁, s₂, s', hex₁, hfs, hex₂, hφ'⟩ := sim_batch_withPorts href hφ hb hf
     exact ⟨s₁, s₂, s', existSR_withPorts hex₁, hfs, existSR_withPorts hex₂, hφ'⟩
+
+/-- The special case first proved on Graphiti's asymmetric `⊑`, where the
+body's spec had to have no internal rules.  On the weak base the hypothesis
+is no longer needed. -/
+theorem refines_cm_withPorts_of_no_internals (_hs : smod.internals = []) (h : imod ⊑[cm] smod) :
+    imod.withPorts cm meth rules ins outs ⊑[CM.derived cm ins outs]
+      smod.withPorts cm meth rules ins outs :=
+  refines_cm_withPorts h
 
 end Substitution
 
@@ -516,4 +505,5 @@ end Graphiti
 #print axioms Graphiti.Module.evStep_withPorts
 #print axioms Graphiti.Module.sim_batch_withPorts
 #print axioms Graphiti.Module.refines_cm_withPorts_of_no_internals
+#print axioms Graphiti.Module.refines_cm_withPorts
 #print axioms Graphiti.Module.Commutes.withPorts

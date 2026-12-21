@@ -38,6 +38,7 @@ matrix, not a fixed order, decides.
 | L13 broadcast: `r` read three times | `broadcast_fire`, computed in one order (`Commutes`) |
 | L14 two `deq`s, no fork, `deq`/`deq` CF | `twoDeqs_fire`: nondeterministic, no `Commutes` |
 | L2/L9 with directed wires (D) | `copy_register_directed`, `copy_bypass_directed`: the loop is void |
+| weak base: the spec prepares before an input | `lazy_refines` (every matrix), `lazy_not_refines` (not `⊑`) |
 
 The cases with `pure` and `fork2` nodes are proved through the nodes'
 datasheets (`Nodes.lean`) and the separation theorem `Module.fireEv_product`:
@@ -341,6 +342,61 @@ theorem copy_bypass_directed {init s s' : T} :
   match vs, hl with
   | [_], _ => simp [CM.Orderable, copy, Action.events, CM.directed, CM.writesBeforeReads, Ev.ref]
 
+/-! ## The weak base: the spec may prepare before an input
+
+`lazySpec` accepts `go` only once an internal rule has armed it; `lazyImpl`
+accepts `go` at once.  Relative to every matrix the implementation refines the
+spec, because `⊑[cm]` lets the spec take internal steps before an input.
+Graphiti's `⊑` does not: the spec must take the input first.  So `⊑[⊥]` is
+strictly weaker than `⊑`. -/
+
+section Lazy
+
+/-- Accepts `go` at once. -/
+def lazyImpl : Module String Unit :=
+  (prim1 Unit (port "l" "go") (port "l" "out") (fun _ _ _ => True) (fun _ _ _ => False)
+    (fun _ => True)).addRules []
+
+/-- Accepts `go` once armed; an internal rule arms it. -/
+def lazySpec : Module String Bool :=
+  (prim1 Unit (port "l" "go") (port "l" "out") (fun b _ b' => b = true ∧ b' = true)
+    (fun _ _ _ => False) (· = false)).addRules [fun b b' => b = false ∧ b' = true]
+
+instance : MatchInterface lazyImpl lazySpec := by
+  unfold lazyImpl lazySpec
+  infer_instance
+
+theorem lazy_fires {b : List (Ev String)} {mid} (hf : lazyImpl.evFires b () mid) :
+    lazySpec.evFires b true true := by
+  induction b with
+  | nil => simp
+  | cons e es ih =>
+    obtain ⟨t, he, hf⟩ := hf
+    cases e <;> simp_all [lazyImpl, lazySpec, prim1_inp, prim1_out]
+
+theorem lazy_refines {cm : CM String} : lazyImpl ⊑[cm] lazySpec := by
+  refine ⟨inferInstance, fun _ _ => True, fun _ s _ => ⟨?_, fun b mid _ hf => ?_⟩, ?_⟩
+  · simp [lazyImpl, Module.addRules]
+  · have hex : existSR lazySpec.internals s true := by
+      cases s
+      · exact .step _ true _ (fun b b' => b = false ∧ b' = true) (by simp [lazySpec, Module.addRules])
+          ⟨rfl, rfl⟩ (.done _)
+      · exact .done _
+    exact ⟨true, true, true, hex, lazy_fires hf, .done _, trivial⟩
+  · intro _ _
+    exact ⟨false, rfl, trivial⟩
+
+theorem lazy_not_refines : ¬ lazyImpl ⊑ lazySpec := by
+  rintro ⟨mm, φ, h, hinit⟩
+  obtain ⟨s, hs, hφ⟩ := hinit () trivial
+  have he : lazyImpl.evStep (.inp (port "l" "go") ⟨Unit, ()⟩) () () := by
+    simp [lazyImpl, prim1_inp]
+  obtain ⟨a, m, hsa, -, -⟩ := Module.sim_inp h hφ he
+  simp [lazySpec, Module.addRules] at hs
+  simp [lazySpec, prim1_inp, hs] at hsa
+
+end Lazy
+
 #print axioms copy_register
 #print axioms copy_bypass
 #print axioms twoWrites_void
@@ -358,6 +414,8 @@ theorem copy_bypass_directed {init s s' : T} :
 #print axioms twoDeqs_fire
 #print axioms copy_register_directed
 #print axioms copy_bypass_directed
+#print axioms lazy_refines
+#print axioms lazy_not_refines
 
 end Litmus
 

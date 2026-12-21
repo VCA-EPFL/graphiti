@@ -113,7 +113,7 @@ theorem refines_cm_of_movers (href : imod ⊑_{φ} smod) {cm : CM Ident}
     (hR : ∀ p q v, cm (.inp p) (.inp q) → ∀ τ ∈ smod.internals, Moves τ (smod.evStep (.inp q v))) :
     refines_cm_φ imod smod cm φ := by
   intro i s hφ
-  refine ⟨href i s hφ, fun b mid hadm hf => ?_⟩
+  refine ⟨(href i s hφ).internals, fun b mid hadm hf => ?_⟩
   obtain ⟨os, is, rfl, hos, his⟩ := CM.Admissible.split hno b hadm
   simp only [CM.Admissible, List.pairwise_append] at hadm
   obtain ⟨t, hf₁, hf₂⟩ := evFires_append.mp hf
@@ -125,7 +125,7 @@ theorem refines_cm_of_movers (href : imod ⊑_{φ} smod) {cm : CM Ident}
 theorem refines_cm_of_no_internals (href : imod ⊑_{φ} smod) {cm : CM Ident}
     (hint : smod.internals = []) : refines_cm_φ imod smod cm φ := by
   intro i s hφ
-  refine ⟨href i s hφ, fun b mid _ hf => ?_⟩
+  refine ⟨(href i s hφ).internals, fun b mid _ hf => ?_⟩
   suffices H : ∀ b i s mid, φ i s → imod.evFires b i mid → ∃ s', smod.evFires b s s' ∧ φ mid s' by
     obtain ⟨s', hfs, hφ'⟩ := H b i s mid hφ hf
     exact ⟨s, s', s', .done _, hfs, .done _, hφ'⟩

@@ -19,9 +19,9 @@ Bluespec-style rules that call several methods atomically.  In which order its
 calls fire is decided by a conflict matrix, not here (`Semantics.lean`).
 
 Designs (`Module.withActions`, `Design.lean`) are built from two simpler
-operations, each with its own refinement lemma:
-- `addRules`: add internal rules, keeping every port (`refines_φ_addRules`);
-- `hide`: remove ports from the interface (`refines_φ_hide`).
+operations, each with its own refinement lemma in `Congruence.lean`:
+- `addRules`: add internal rules, keeping every port (`refines_cm_addRules`);
+- `hide`: remove ports from the interface (`refines_cm_hide`).
 -/
 
 open Batteries (AssocList)
@@ -99,30 +99,6 @@ instance MatchInterface_hide {imod : Module Ident I} {smod : Module Ident S}
     have := mm.output_types p
     by_cases h : p ∈ outs <;> simp_all [hide, find?_foldl_eraseAll, PortMap.getIO, -AssocList.find?_eq]
 
-/-- Hiding ports preserves refinement. -/
-theorem refines_φ_hide {imod : Module Ident I} {smod : Module Ident S}
-    [MatchInterface imod smod] {φ ins outs} :
-    imod ⊑_{φ} smod → imod.hide ins outs ⊑_{φ} smod.hide ins outs := by
-  intro href i s hφ
-  obtain ⟨hin, hout, hint⟩ := href _ _ hφ
-  refine ⟨?_, ?_, hint⟩
-  · intro p mid v hr
-    by_cases h : p ∈ ins
-    · rw [PortMap.rw_rule_execution (h := getIO_hide_in_in h)] at hr; simp at hr
-    · rw [PortMap.rw_rule_execution (h := getIO_hide_in_notin h)] at hr
-      obtain ⟨a, b, hsa, hex, hφ'⟩ := hin _ _ _ hr
-      refine ⟨a, b, ?_, hex, hφ'⟩
-      rw [PortMap.rw_rule_execution (h := getIO_hide_in_notin h)]
-      simpa [cast_cast] using hsa
-  · intro p mid v hr
-    by_cases h : p ∈ outs
-    · rw [PortMap.rw_rule_execution (h := getIO_hide_out_in h)] at hr; simp at hr
-    · rw [PortMap.rw_rule_execution (h := getIO_hide_out_notin h)] at hr
-      obtain ⟨a, b, hex, hsb, hφ'⟩ := hout _ _ _ hr
-      refine ⟨a, b, hex, ?_, hφ'⟩
-      rw [PortMap.rw_rule_execution (h := getIO_hide_out_notin h)]
-      simpa [cast_cast] using hsb
-
 /-! ## Adding internal rules -/
 
 /-- Add internal rules, keeping every port. -/
@@ -139,30 +115,6 @@ instance MatchInterface_addRules {imod : Module Ident I} {smod : Module Ident S}
 
 @[simp] theorem addRules_inputs {m : Module Ident S} {rs} : (m.addRules rs).inputs = m.inputs := rfl
 @[simp] theorem addRules_outputs {m : Module Ident S} {rs} : (m.addRules rs).outputs = m.outputs := rfl
-
-/-- Adding rules preserves refinement, provided each new implementation rule is
-simulated by internal steps of the extended spec. -/
-theorem refines_φ_addRules {imod : Module Ident I} {smod : Module Ident S}
-    [MatchInterface imod smod] {φ} {ris : List (RelInt I)} {rss : List (RelInt S)}
-    (href : imod ⊑_{φ} smod)
-    (hsim : ∀ ri ∈ ris, ∀ i s i', φ i s → ri i i' →
-      ∃ s', existSR (rss ++ smod.internals) s s' ∧ φ i' s') :
-    imod.addRules ris ⊑_{φ} smod.addRules rss := by
-  intro i s hφ
-  obtain ⟨hin, hout, hint⟩ := href i s hφ
-  refine ⟨?_, ?_, ?_⟩
-  · intro p mid v hr
-    obtain ⟨a, b, hsa, hex, hφ'⟩ := hin p mid v hr
-    exact ⟨a, b, hsa, existSR_append_right _ _ _ _ hex, hφ'⟩
-  · intro p mid v hr
-    obtain ⟨a, b, hex, hsb, hφ'⟩ := hout p mid v hr
-    exact ⟨a, b, existSR_append_right _ _ _ _ hex, hsb, hφ'⟩
-  · intro rule mid hmem hr
-    simp only [addRules, List.mem_append] at hmem
-    obtain hmem | hmem := hmem
-    · exact hsim rule hmem i s mid hφ hr
-    · obtain ⟨m, hex, hφ'⟩ := hint rule mid hmem hr
-      exact ⟨m, existSR_append_right _ _ _ _ hex, hφ'⟩
 
 /-- Adding rules does not change what a port does. -/
 @[simp] theorem evStep_addRules {m : Module Ident S} {rs : List (RelInt S)} :

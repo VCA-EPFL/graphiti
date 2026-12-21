@@ -273,6 +273,9 @@ Open:
 
 ## 5. Keeping ordinary `⊑`: refinement does not change at all
 
+(Later, §7: the base of `⊑[cm]` became a weak simulation. The point of this
+section, that methods do not restrict the batch clause, stands.)
+
 With ordinary `⊑` kept, the batch clause should **not** be restricted to whole
 methods either: methods constrain *actions* (void if split), and refinement
 stays exactly today's `⊑[cm]`.
@@ -390,8 +393,9 @@ appears through merging.
   (`withPorts_internals_single`).
 - `sim_batch_withPorts`: every batch of design ports allowed by the derived
   matrix carries over from an implementation of the body to its spec.
-- `refines_cm_withPorts_of_no_internals`: substitution, when the body's spec
-  has no internal rules.
+- `refines_cm_withPorts`: substitution, with no condition (after the decision
+  below; first proved as `refines_cm_withPorts_of_no_internals`, for a body
+  spec without internal rules).
 - `Commutes.withPorts`: commutation lifts to the derived matrix (theorem 3).
   It needs the body's `Commutes`, so Q-M7 (nodes) is still open.
 - Cases: counter (M3, `counter_matrix`, `counter_inc`), `exch` (M6,
@@ -416,3 +420,25 @@ the general case is open. Options:
 - (c) Classify design ports by their bags: a port whose bag has no output of
   a submodule with internal rules may be an input, and so on.
 
+**Decision (2026-12-21): (b).** `comp_refines_cm` no longer extends Graphiti's
+`comp_refines`. Its clauses:
+- `internals`: an internal step of the implementation is matched by internal
+  steps of the spec;
+- `batch`: an admissible batch is fired by the spec with internal steps before
+  and after it.
+
+A single event is a batch, so every port gets internal steps on both sides.
+What changed:
+- `refines_cm_withPorts`: substitution for design ports, with no condition.
+- `rot_subst` (`Examples/Methods.lean`): a rotating queue (`rot`: `deq` wired
+  to `enq`) on one queue implements the same design on the two-FIFO pipeline.
+  The pipeline has an internal rule, and `rot` cannot fire on it before `move`
+  (`rot_pipe_blocked`): the spec prepares before an input.
+- Congruence, the bridge and every example were re-proved unchanged in
+  statement. Two lemmas about Graphiti's `⊑` became unused and were removed
+  (`refines_φ_hide`, `refines_φ_addRules`).
+- What is lost: `refines_cm.to_refines` (`⊑[cm]` gives `⊑`) is false now and
+  was removed. `⊑` still gives `⊑[⊥]` (`refines_cm_bot`); the converse fails
+  (`Litmus.lazy_refines`, `Litmus.lazy_not_refines`). Results stated with `⊑`,
+  such as the graph rewriter's correctness, no longer apply to `⊑[cm]`
+  directly.

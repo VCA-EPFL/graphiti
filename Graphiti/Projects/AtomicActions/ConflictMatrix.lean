@@ -16,14 +16,24 @@ A conflict matrix `cm : CM Ident` is part of an interface: `cm x y` says that
 ports `x` and `y` may fire in one atomic batch, `x` before `y` (CF = both
 orders, SB = one order, C = neither).
 
-`imod ⊑[cm] smod` is ordinary refinement plus a `batch` clause: every batch the
+`imod ⊑[cm] smod` is a weak simulation of batches: every internal step of the
+implementation is matched by internal steps of the spec, and every batch the
 matrix allows, fired atomically by the implementation, is fired atomically by
-the spec, with internal steps only around it.
+the spec, with internal steps of the spec before and after it.  A single event
+is a batch the matrix always allows, so the spec may take internal steps on
+both sides of every input and every output: no order between ports and
+internal steps is built in.
+
+Graphiti's `⊑` is asymmetric: the spec takes internal steps only after an
+input and only before an output, the shape of a graph edge "output, then
+input".  A design port may mix inputs and outputs in any allowed order, which
+that shape cannot follow (notes/methods.md §7), hence the weak base.
 
 This file holds the definitions and the link with `⊑`:
-- `refines_cm.to_refines`: forgetting the matrix gives `⊑`;
-- `refines_cm_bot`: with the all-conflict matrix, `⊑[⊥]` is exactly `⊑`;
-- `refines_cm.mono`: a stricter matrix is easier to satisfy.
+- `refines_cm_bot`: `⊑` gives `⊑[⊥]`; the converse fails
+  (`Litmus.lazy_not_refines`);
+- `refines_cm.mono`: a stricter matrix is easier to satisfy;
+- `refines_cm_φ.run`: internal runs of the implementation are simulated.
 
 See `Bridge.lean` for how to prove `⊑[cm]`, and `Congruence.lean` for how it
 composes.
@@ -116,10 +126,13 @@ variable {Ident : Type _} [DecidableEq Ident] {I S : Type _}
 variable (imod : Module Ident I) (smod : Module Ident S)
 variable [mm : MatchInterface imod smod]
 
-/-- Ordinary simulation, plus: every admissible batch the implementation fires
-atomically, the spec fires atomically too, with internal steps only around it. -/
-structure comp_refines_cm (cm : CM Ident) (φ : I → S → Prop) (init_i : I) (init_s : S) : Prop
-    extends comp_refines imod smod φ init_i init_s where
+/-- Weak simulation of batches: every internal step of the implementation is
+matched by internal steps of the spec, and every admissible batch the
+implementation fires atomically, the spec fires atomically too, with internal
+steps around it. -/
+structure comp_refines_cm (cm : CM Ident) (φ : I → S → Prop) (init_i : I) (init_s : S) : Prop where
+  internals : ∀ rule mid_i, rule ∈ imod.internals → rule init_i mid_i →
+    ∃ mid_s, existSR smod.internals init_s mid_s ∧ φ mid_i mid_s
   batch : ∀ b mid_i, cm.Admissible b → imod.evFires b init_i mid_i →
     ∃ s₁ s₂ mid_s, existSR smod.internals init_s s₁ ∧ smod.evFires b s₁ s₂
       ∧ existSR smod.internals s₂ mid_s ∧ φ mid_i mid_s
@@ -142,19 +155,35 @@ section Basic
 variable {Ident : Type _} [DecidableEq Ident] {I S : Type _}
 variable {imod : Module Ident I} {smod : Module Ident S}
 
-/-- Forgetting the matrix gives ordinary refinement. -/
-theorem refines_cm.to_refines {cm : CM Ident} : imod ⊑[cm] smod → imod ⊑ smod := by
-  rintro ⟨mm, φ, h, hinit⟩
-  exact ⟨mm, φ, fun i s hφ => (h i s hφ).tocomp_refines, hinit⟩
-
 /-- A stricter matrix is easier to satisfy. -/
 theorem refines_cm.mono {cm cm' : CM Ident} (hle : ∀ x y, cm' x y → cm x y) :
     imod ⊑[cm] smod → imod ⊑[cm'] smod := by
   rintro ⟨mm, φ, h, hinit⟩
-  refine ⟨mm, φ, fun i s hφ => ⟨(h i s hφ).tocomp_refines, fun b mid hadm hf => ?_⟩, hinit⟩
+  refine ⟨mm, φ, fun i s hφ => ⟨(h i s hφ).internals, fun b mid hadm hf => ?_⟩, hinit⟩
   exact (h i s hφ).batch b mid (List.Pairwise.imp (hle _ _) hadm) hf
 
 variable [mm : MatchInterface imod smod] {φ : I → S → Prop}
+
+/-- Internal runs of the implementation are matched by internal runs of the
+spec. -/
+theorem refines_cm_φ.run {cm : CM Ident} (h : refines_cm_φ imod smod cm φ) {i i' s}
+    (hφ : φ i s) (hex : existSR imod.internals i i') :
+    ∃ s', existSR smod.internals s s' ∧ φ i' s' := by
+  induction hex generalizing s with
+  | done => exact ⟨s, .done _, hφ⟩
+  | step i m i' r hr hrule _ ih =>
+    obtain ⟨s₁, hex₁, hφ₁⟩ := (h i s hφ).internals r m hr hrule
+    obtain ⟨s', hex', hφ'⟩ := ih hφ₁
+    exact ⟨s', existSR_transitive _ _ _ _ hex₁ hex', hφ'⟩
+
+/-- One event is a batch: the spec fires it with internal steps around. -/
+theorem refines_cm_φ.step {cm : CM Ident} (h : refines_cm_φ imod smod cm φ) {e : Ev Ident} {i i' s}
+    (hφ : φ i s) (he : imod.evStep e i i') :
+    ∃ s₁ s₂ s', existSR smod.internals s s₁ ∧ smod.evStep e s₁ s₂ ∧
+      existSR smod.internals s₂ s' ∧ φ i' s' := by
+  obtain ⟨s₁, s₂, s', hex₁, ⟨_, hs, rfl⟩, hex₂, hφ'⟩ :=
+    (h i s hφ).batch [e] i' (by simp [CM.Admissible]) ⟨i', he, rfl⟩
+  exact ⟨s₁, _, s', hex₁, hs, hex₂, hφ'⟩
 
 theorem sim_inp (href : imod ⊑_{φ} smod) {i s i' p v} (hφ : φ i s)
     (he : imod.evStep (.inp p v) i i') :
@@ -191,12 +220,14 @@ theorem refines_φ_of_evStep
 
 end Basic
 
-/-- With the all-conflict matrix, `⊑[⊥]` is exactly today's `⊑`. -/
+/-- Ordinary refinement gives refinement relative to the all-conflict matrix.
+The converse fails: `⊑[⊥]` lets the spec take internal steps before an input
+and after an output. -/
 theorem refines_cm_bot {Ident : Type _} [DecidableEq Ident] {I S : Type _}
     {imod : Module Ident I} {smod : Module Ident S} :
     imod ⊑ smod → imod ⊑[CM.bot] smod := by
   rintro ⟨mm, φ, h, hinit⟩
-  refine ⟨mm, φ, fun i s hφ => ⟨h i s hφ, fun b mid hadm hf => ?_⟩, hinit⟩
+  refine ⟨mm, φ, fun i s hφ => ⟨(h i s hφ).internals, fun b mid hadm hf => ?_⟩, hinit⟩
   match b, hadm, hf with
   | [], _, hf =>
     simp only [evFires_nil] at hf
