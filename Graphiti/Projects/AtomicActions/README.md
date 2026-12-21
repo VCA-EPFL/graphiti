@@ -18,13 +18,20 @@ It is not part of the default `lake build` target, like the other projects.
 ## Status: order-free redesign in progress
 
 The semantics described below fires an action's outputs, then its inputs.
-That order is fixed by hand, and it is being replaced: an action will fire in
-*some order the conflict matrix allows*, and wires only equate values.  The
-design and its litmus cases are in `notes/action-order.md`; the new semantics
-and the proved litmus cases are in `OrderFree/` (`lake build
-Graphiti.Projects.AtomicActions.OrderFree.Litmus`).  Once the main theorems are
-re-proved there, the files below move to the new semantics and the old one is
-removed, so that only one semantics remains.
+That order is fixed by hand, and it is being replaced by the one in
+`OrderFree/`: an action fires in *some order the conflict matrix allows*, and
+wires only equate values.  The design and its litmus cases are in
+`notes/action-order.md`.  `OrderFree/` already has its own theory (order
+irrelevance under commutation, compositionality, node elimination), designs
+with substitution (no schedulability hypothesis needed), litmus cases, and a
+modularity example (pipelines of any shape from one two-stage proof):
+
+```
+lake build Graphiti.Projects.AtomicActions.OrderFree.Litmus Graphiti.Projects.AtomicActions.OrderFree.Chain
+```
+
+Next, the examples below move to the new semantics and the old one is removed,
+so that only one semantics remains.
 
 ## Why a new layer
 

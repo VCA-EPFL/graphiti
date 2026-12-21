@@ -25,7 +25,8 @@ Main results:
 - `fire_void`: an action whose calls cannot be ordered never fires;
 - `fireEv_product` (separation): if the matrix constrains nothing across the
   two sides of a product, the product fires a bag of calls exactly when each
-  side fires its own;
+  side fires its own; `fireEv_sum`: the same along a `CM.sum`, each side under
+  its own matrix;
 - `fireEv_elim` (node elimination): a node that every action leaves as it found
   it is just a constraint on the values of its calls (see `Nodes.lean`).
 -/
@@ -101,6 +102,13 @@ proved by unfolding: `simp` cannot discharge a side condition such as
     (writesBeforeReads : CM Ident) (.inp p) (.out q) :=
   trivial
 
+@[simp] theorem admissible_nil {cm : CM Ident} : cm.Admissible [] := List.Pairwise.nil
+
+/-- Unfolding `Admissible` as a proposition, for `simp` side conditions. -/
+@[simp] theorem admissible_cons {cm : CM Ident} {e : Ev Ident} {l : List (Ev Ident)} :
+    cm.Admissible (e :: l) ↔ (∀ x ∈ l, cm e.ref x.ref) ∧ cm.Admissible l :=
+  List.pairwise_cons
+
 /-- `cm` puts no constraint between the calls that `own` selects and the
 others: across the two groups, both orders are allowed. -/
 def Separates (cm : CM Ident) (own : PortRef Ident → Bool) : Prop :=
@@ -175,6 +183,13 @@ theorem fire_single {cm : CM Ident} {m : Module Ident S} {c : Connection Ident} 
     · exact ⟨v, _, Or.inl rfl, by simpa [CM.Admissible, Ev.ref] using hc, hf⟩
     · exact ⟨v, _, Or.inr rfl, by simpa [CM.Admissible, Ev.ref] using hc, hf⟩
 
+/-- A module never fires a port it does not own. -/
+theorem evStep_of_not_owns {m : Module Ident S} {e : Ev Ident} (h : m.owns e.ref = false) {s s'} :
+    ¬ m.evStep e s s' := by
+  cases e with
+  | inp p v => exact evStep_inp_of_find_none (by simpa [owns, Ev.ref] using h)
+  | out p v => exact evStep_out_of_find_none (by simpa [owns, Ev.ref] using h)
+
 section Product
 
 variable {J K : Type _} {m₁ : Module Ident J} {m₂ : Module Ident K}
@@ -189,9 +204,13 @@ variable {J K : Type _} {m₁ : Module Ident J} {m₂ : Module Ident K}
     simpa only [owns, Option.isSome_map, Option.isSome_or] using
       congrArg Option.isSome (find?_fst_product_outputs (m₁ := m₁) (m₂ := m₂) (p := p))
 
-/-- **Separation.** If the matrix constrains nothing across the two sides, a
-product fires a bag of calls exactly when each side fires its own calls. -/
-theorem fireEv_product {cm : CM Ident} (hcm : cm.Separates m₁.owns) {E : List (Ev Ident)}
+/-- **Separation.**  If the matrix allows both orders between any call of
+`m₁` and any call of the other side, a product fires a bag of calls exactly
+when each side fires its own calls.  The condition is on the calls present
+only, so `simp` can check it on a concrete action. -/
+theorem fireEv_product_of {cm : CM Ident} {E : List (Ev Ident)}
+    (hcm : ∀ x ∈ E, ∀ y ∈ E, m₁.owns x.ref → m₁.owns y.ref = false →
+      cm x.ref y.ref ∧ cm y.ref x.ref)
     {x y x' y'} :
     (m₁.product m₂).fireEv cm E (x, y) (x', y') ↔
       m₁.fireEv cm (E.filter (m₁.owns ·.ref)) x x' ∧
@@ -201,12 +220,53 @@ theorem fireEv_product {cm : CM Ident} (hcm : cm.Separates m₁.owns) {E : List 
     rw [evFires_product] at hf
     exact ⟨⟨_, hp.filter _, ha.filter _, hf.1⟩, ⟨_, hp.filter _, ha.filter _, hf.2⟩⟩
   · rintro ⟨⟨o₁, hp₁, ha₁, h₁⟩, ⟨o₂, hp₂, ha₂, h₂⟩⟩
-    have own₁ : ∀ e ∈ o₁, m₁.owns e.ref := by simp [hp₁.mem_iff]
-    have own₂ : ∀ e ∈ o₂, m₁.owns e.ref = false := by simp [hp₂.mem_iff]
+    have own₁ : ∀ e ∈ o₁, e ∈ E ∧ m₁.owns e.ref := by simp [hp₁.mem_iff]
+    have own₂ : ∀ e ∈ o₂, e ∈ E ∧ m₁.owns e.ref = false := by simp [hp₂.mem_iff]
     refine ⟨o₁ ++ o₂, (hp₁.append hp₂).trans (List.filter_append_perm _ _), ?_, ?_⟩
     · simp only [CM.Admissible, List.pairwise_append] at *
-      grind [CM.Separates]
+      grind
     · simp_all [evFires_product, List.filter_eq_self.2, List.filter_eq_nil_iff.2]
+
+/-- **Separation along a sum.**  Under the sum of two matrices, a product
+fires a bag of calls exactly when each side fires its own calls under its own
+matrix.  No side condition, so `simp` uses it on nested products. -/
+@[simp] theorem fireEv_sum {cm₁ cm₂ : CM Ident} {E : List (Ev Ident)} {x y x' y'} :
+    (m₁.product m₂).fireEv (CM.sum m₁.owns cm₁ cm₂) E (x, y) (x', y') ↔
+      m₁.fireEv cm₁ (E.filter (m₁.owns ·.ref)) x x' ∧
+      m₂.fireEv cm₂ (E.filter (!m₁.owns ·.ref)) y y' := by
+  rw [fireEv_product_of (by simp [CM.sum_iff]; grind)]
+  have h₁ : ∀ o, o.Perm (E.filter (m₁.owns ·.ref)) →
+      ((CM.sum m₁.owns cm₁ cm₂).Admissible o ↔ cm₁.Admissible o) := by
+    intro o hp
+    apply List.Pairwise.iff_of_mem
+    intro a b ha hb
+    simp_all [hp.mem_iff, CM.sum_iff]
+  have h₂ : ∀ o, o.Perm (E.filter (!m₁.owns ·.ref)) →
+      ((CM.sum m₁.owns cm₁ cm₂).Admissible o ↔ cm₂.Admissible o) := by
+    intro o hp
+    apply List.Pairwise.iff_of_mem
+    intro a b ha hb
+    simp_all [hp.mem_iff, CM.sum_iff]
+  simp only [fireEv]
+  grind
+
+/-- **Separation**, for a matrix that puts no constraint across the two sides
+at all (`CM.sum`, `CM.top`). -/
+theorem fireEv_product {cm : CM Ident} (hcm : cm.Separates m₁.owns) {E : List (Ev Ident)}
+    {x y x' y'} :
+    (m₁.product m₂).fireEv cm E (x, y) (x', y') ↔
+      m₁.fireEv cm (E.filter (m₁.owns ·.ref)) x x' ∧
+      m₂.fireEv cm (E.filter (!m₁.owns ·.ref)) y y' :=
+  fireEv_product_of fun _ _ _ _ hx hy => hcm _ _ hx hy
+
+/-- One wire from `m₁` to the other side of a product: the two calls happen
+together, one on each side, with one value.  Their order does not matter. -/
+theorem fire_wire {cm : CM Ident} (hcm : cm.Separates m₁.owns) {c : Connection Ident}
+    (ho : m₁.owns (.out c.output)) (hi : m₁.owns (.inp c.input) = false) {x y x' y'} :
+    (m₁.product m₂).fire cm [c] (x, y) (x', y') ↔
+      ∃ v, m₁.evStep (.out c.output v) x x' ∧ m₂.evStep (.inp c.input v) y y' := by
+  simp [fire, Action.events, exists_vals_succ, fireEv_product hcm, List.filter_cons, Ev.ref, ho,
+    hi]
 
 /-- **Node elimination.** Let `m₂` be a node that, from state `e`, fires its
 calls only by returning to `e`, and exactly when their values satisfy `C`

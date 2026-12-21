@@ -6,6 +6,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 module
 
 public import Graphiti.Projects.AtomicActions.OrderFree.Nodes
+public import Graphiti.Projects.AtomicActions.OrderFree.Theory
 public import Graphiti.Projects.AtomicActions.Primitives.Register
 public import Graphiti.Projects.AtomicActions.Primitives.Fifo
 public import Graphiti.Projects.AtomicActions.Examples.Swap
@@ -34,6 +35,9 @@ matrix, not a fixed order, decides.
 | L11 fan-out: one `deq`, two consumers, through `fork2` | `fanOut_fire`: one `deq`, both get the head |
 | L12 `dup`: one value into `enq` twice, `enq`/`enq` conflict | `dup_void` |
 | L12 `dup`, `enq`/`enq` conflict-free | `dup_top`: enqueues the value twice |
+| L13 broadcast: `r` read three times | `broadcast_fire`, computed in one order (`Commutes`) |
+| L14 two `deq`s, no fork, `deq`/`deq` CF | `twoDeqs_fire`: nondeterministic, no `Commutes` |
+| L2/L9 with directed wires (D) | `copy_register_directed`, `copy_bypass_directed`: the loop is void |
 
 The cases with `pure` and `fork2` nodes are proved through the nodes'
 datasheets (`Nodes.lean`) and the separation theorem `Module.fireEv_product`:
@@ -252,6 +256,94 @@ theorem dup_top {x x' : T} {q q' : List T} {s'} :
 
 end Dup
 
+/-! ## Using commutation: one order is enough -/
+
+section Broadcast
+
+variable {x₀ y₀ z₀ w₀ : T}
+
+variable (T x₀ y₀ z₀ w₀) in
+/-- A register `r` next to three registers `a`, `b`, `c`. -/
+def bcBody : Module String (T × T × T × T) :=
+  (register T "r" x₀).product
+    ((register T "a" y₀).product ((register T "b" z₀).product (register T "c" w₀)))
+
+/-- `a <= r; b <= r; c <= r`: three reads of `r`. -/
+def broadcast : Action String :=
+  [⟨port "r" "read", port "a" "write"⟩, ⟨port "r" "read", port "b" "write"⟩,
+    ⟨port "r" "read", port "c" "write"⟩]
+
+variable (T x₀ y₀ z₀) in
+/-- Each register reads before it writes; different registers are independent. -/
+def bcCM : CM String :=
+  CM.sum (register T "r" x₀).owns CM.readsBeforeWrite
+    (CM.sum (register T "a" y₀).owns CM.readsBeforeWrite
+      (CM.sum (register T "b" z₀).owns CM.readsBeforeWrite CM.readsBeforeWrite))
+
+/-- L13. The three reads of `r` are conflict-free and commute, so instead of
+enumerating their six orders, the action is computed in the order it is
+written (`Commutes.fireEv_self`, from `register_commutes`). -/
+theorem broadcast_fire {x a b c x' a' b' c' : T} :
+    (bcBody T x₀ y₀ z₀ w₀).fire (bcCM T x₀ y₀ z₀) broadcast (x, a, b, c) (x', a', b', c') ↔
+      x' = x ∧ a' = x ∧ b' = x ∧ c' = x := by
+  simp [Module.fire, bcBody, broadcast, Action.events, exists_vals_succ,
+    bcCM, Ev.ref, List.filter_cons,
+    (register_commutes (T := T) (init := x₀)).fireEv_self]
+  grind
+
+end Broadcast
+
+/-! ## Without commutation: the order is a choice -/
+
+section TwoDeqs
+
+variable {y₀ z₀ : T}
+
+variable (T y₀ z₀) in
+/-- A FIFO next to two registers. -/
+def tdBody : Module String (List T × T × T) :=
+  (fifo T "q").product ((register T "a" y₀).product (register T "b" z₀))
+
+/-- `a <= q.deq; b <= q.deq`, without a fork: two `deq`s. -/
+def twoDeqs : Action String :=
+  [⟨port "q" "deq", port "a" "write"⟩, ⟨port "q" "deq", port "b" "write"⟩]
+
+variable (T y₀) in
+/-- The FIFO allows several `deq`s (`outputsFirst`: `deq`/`deq` CF). -/
+def tdCM : CM String :=
+  CM.sum (fifo T "q").owns CM.outputsFirst
+    (CM.sum (register T "a" y₀).owns CM.readsBeforeWrite CM.readsBeforeWrite)
+
+/-- L14 (L11 without the fork).  The queue is dequeued twice, and which
+register gets the head is not determined: `deq`/`deq` is declared
+conflict-free but does not commute, so the two allowed orders differ. -/
+theorem twoDeqs_fire {q q' : List T} {a b a' b' : T} :
+    (tdBody T y₀ z₀).fire (tdCM T y₀) twoDeqs (q, a, b) (q', a', b') ↔
+      ∃ x y, q = x :: y :: q' ∧ ((a' = x ∧ b' = y) ∨ (a' = y ∧ b' = x)) := by
+  simp [Module.fire, tdBody, twoDeqs, Action.events, exists_vals_succ,
+    tdCM, Ev.ref, List.filter_cons]
+  simp [Module.fireEv, List.perm_pair_iff, CM.outputsFirst, Ev.ref]
+  grind
+
+end TwoDeqs
+
+/-! ## Directed wires (D) -/
+
+/-- With a normal register the matrix already orients the wire: (D) and (W)
+agree (`Module.directed_eq`). -/
+theorem copy_register_directed {init s s' : T} :
+    (register T "r" init).fire (CM.readsBeforeWrite.directed copy) copy s s' ↔ s' = s := by
+  rw [Module.directed_eq (by simp [copy, CM.readsBeforeWrite]), copy_register]
+
+/-- L2/L9 with directed wires: with a bypass register, (W) gives the loop
+`x = x` (`copy_bypass`); (D) forbids the only allowed order, so the action is
+void. -/
+theorem copy_bypass_directed {init s s' : T} :
+    ¬ (register T "r" init).fire (CM.writesBeforeReads.directed copy) copy s s' := by
+  refine Module.fire_void fun vs hl => ?_
+  match vs, hl with
+  | [_], _ => simp [CM.Orderable, copy, Action.events, CM.directed, CM.writesBeforeReads, Ev.ref]
+
 #print axioms copy_register
 #print axioms copy_bypass
 #print axioms twoWrites_void
@@ -265,6 +357,10 @@ end Dup
 #print axioms fanOut_fire
 #print axioms dup_void
 #print axioms dup_top
+#print axioms broadcast_fire
+#print axioms twoDeqs_fire
+#print axioms copy_register_directed
+#print axioms copy_bypass_directed
 
 end Litmus
 

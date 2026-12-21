@@ -404,60 +404,111 @@ orders give one spec result: each set of calls has a single meaning, and every
 
 ## 6. Option (iii): CM at the leaves, theorems for composites
 
+Proved in `OrderFree/Theory.lean` and `OrderFree/Design.lean`.
+
 - **Leaves.** A primitive (`register`, `fifo`, `pure`) declares its matrix and
-  proves `Commutes` once.
-- **Composites.** Conjecture: `Commutes` is compositional, so no composite
-  needs a new proof.
-  - Product: calls to different sides commute exactly, and each side uses its
-    own proof.
-  - Hiding and adding actions: these leave every remaining port's step relation
-    unchanged (`evStep_hide`, `evStep_addRules`), so `Commutes` carries over.
+  proves `Commutes` once (`register_commutes`). A matrix without CF pairs gives
+  `Commutes` for free (`Commutes.of_noCF`): a FIFO with `deq < enq` only.
+- **Order irrelevance** (`Commutes.evFires_eq`): under `Commutes`, all allowed
+  orders of a bag of calls have the same effect. Proof: the first call of one
+  order can be moved to the front of the other past calls it is CF with.
+  So an action is computed in one allowed order (`Commutes.fireEv_iff`,
+  `fireEv_self`), not by enumerating permutations (`broadcast_fire`).
+  Without `Commutes`, an action can be nondeterministic in its order
+  (`twoDeqs_fire`: two `deq`s declared CF, either register gets the head).
+- **Composites.** `Commutes` is compositional:
+  - product, under the sum of the sides' matrices (`Commutes.product`);
+  - a module's own property lifts to a sum whose own part is its matrix
+    (`Commutes.sum_left`);
+  - adding actions keeps it for the remaining ports (`Commutes.withActions`).
+- **Separation along sums** (`fireEv_sum`): under `CM.sum m₁.owns cm₁ cm₂`, a
+  product fires a bag of calls exactly when each side fires its own calls under
+  its own matrix. Proofs about nested products go side by side, by `simp`.
+- **Designs** (`Module.withActions cm m rules`): each action an internal rule
+  firing it in some allowed order; its ports leave the interface.
+- **Substitution** (`refines_cm_withActions`): `bi ⊑[cm] bs` gives
+  `bi.withActions cm rules ⊑[cm] bs.withActions cm rules`, with **no
+  schedulability hypothesis**. The fixed-order layer needed every rule to be
+  admissible (`Design.Schedulable`), because its fixed order might not be. Now an
+  action that fires does so in an allowed order, which is exactly the kind of
+  batch `⊑[cm]` transfers, and a void action is void on both sides. This is the
+  payoff of Q3 (void by definition): schedulability becomes a lint.
+  The old `⊑[cm]` needed no change: its batch clause never mentioned an order.
+- **Directed wires are a matrix** (`CM.directed`): (D) is (W) under the matrix
+  `cm` minus "an input before the output wired to it". So the CM stays the only
+  source of order even for (D). (D) ⊆ (W) (`fire_of_directed`), and they agree
+  when `cm` already orients every wire of the action (`directed_eq`), as for
+  registers and pipeline FIFOs. With a bypass register, (D) voids the loop
+  that (W) gives (`copy_bypass_directed`).
+  - Open: (W) = (D) for loop-free actions in general (wires plus SB pairs
+    acyclic, under `Commutes`). This needs a topological-sort argument.
+- **Modularity** (`OrderFree/Chain.lean`). `chain m₁ m₂ o i` is the design
+  with one wire from `m₁` to `m₂`. The only design proof is
+  `chain_refines_queue`: two queues in a row implement a queue. Then
+  `chain_queues` (two queue implementations in a row implement a queue) follows
+  by substitution and transitivity. Pipelines of any shape follow in one line:
+  three stages (`fifo3`), four as two two-stage pipelines (`fifo4`). The
+  pipeline is also reused in a different design, the fan-out of L11
+  (`fan_pipelined`), whose step is computed once on the simple queue
+  (`fan_step`).
 - **Methods as actions (later).** Once a design's methods can be actions, the
   design's interface matrix must be *derived* from its parts and its methods.
   Bluespec's rule for this (a method that reads what another writes comes
   first; two methods writing the same state conflict) would become a theorem
   about derived matrices, rather than a built-in convention.
 
-## 7. Lean test file
+## 7. Lean files
 
-`OrderFree/Semantics.lean` defines the order-free `fire` (some order allowed by
-the CM, undirected wires) and `Commutes`, and proves void-by-definition
-(`fire_void`), separation (`fireEv_product`) and node elimination
-(`fireEv_elim`). `OrderFree/Nodes.lean` defines the `pure f` and `fork2` nodes
-and proves their datasheets. `OrderFree/Litmus.lean` proves 13 cases, without
-`sorry`:
+`OrderFree/` (build: `lake build Graphiti.Projects.AtomicActions.OrderFree.Litmus
+Graphiti.Projects.AtomicActions.OrderFree.Chain`), without `sorry`:
 
-- L1: register reads commute (`register_commutes`).
-- L2: `r <= r` on a normal register changes nothing (`copy_register`).
-- L2/L9: `r <= r` on a bypass register stores any value (`copy_bypass`).
-- L3: the swap on normal registers swaps in every allowed order
-  (`swap_register`).
-- L4: two writes in one action are void (`twoWrites_void`).
-- L6: FIFO `enq`/`deq` marked CF do not commute (`fifo_not_commutes`).
-- L8: rotate on a pipeline FIFO (`rotate_pipeline`) and on a bypass FIFO
-  (`rotate_bypass`).
-- L9: the swap on bypass registers is a loop, and both registers end up
-  holding the same arbitrary value (`swap_bypass`).
-- L10: the counter through a `pure` node (`counter`).
-- L11: fan-out through `fork2`: one `deq`, both consumers get the head
-  (`fanOut_fire`).
-- L12: `dup` through `fork2`: void if `enq` conflicts with itself
-  (`dup_void`), two enqueues of the same value if not (`dup_top`).
+- `Semantics.lean`: `fire` (some order allowed by the CM, undirected wires),
+  `Commutes`, void-by-definition (`fire_void`), separation (`fireEv_product`,
+  `fireEv_sum`), node elimination (`fireEv_elim`), one wire across a product
+  (`fire_wire`).
+- `Nodes.lean`: `pure f` and `fork2`, with their datasheets.
+- `Theory.lean`: order irrelevance, compositionality of `Commutes`, directed
+  wires as a matrix.
+- `Design.lean`: `withActions`, substitution.
+- `Chain.lean`: pipelines and their reuse (modularity).
+- `Litmus.lean`, the cases of §4:
+  - L1: register reads commute (`register_commutes`).
+  - L2: `r <= r` on a normal register changes nothing (`copy_register`).
+  - L2/L9: `r <= r` on a bypass register stores any value (`copy_bypass`); with
+    directed wires it is void (`copy_bypass_directed`), and on a normal
+    register (D) and (W) agree (`copy_register_directed`).
+  - L3: the swap on normal registers swaps in every allowed order
+    (`swap_register`).
+  - L4: two writes in one action are void (`twoWrites_void`).
+  - L6: FIFO `enq`/`deq` marked CF do not commute (`fifo_not_commutes`).
+  - L8: rotate on a pipeline FIFO (`rotate_pipeline`) and on a bypass FIFO
+    (`rotate_bypass`).
+  - L9: the swap on bypass registers is a loop, and both registers end up
+    holding the same arbitrary value (`swap_bypass`).
+  - L10: the counter through a `pure` node (`counter`).
+  - L11: fan-out through `fork2`: one `deq`, both consumers get the head
+    (`fanOut_fire`).
+  - L12: `dup` through `fork2`: void if `enq` conflicts with itself
+    (`dup_void`), two enqueues of the same value if not (`dup_top`).
+  - L13: broadcast, three reads of one register, computed in one order thanks
+    to `Commutes` (`broadcast_fire`).
+  - L14: two `deq`s without a fork, `deq`/`deq` CF: dequeued twice, and which
+    register gets the head is not determined (`twoDeqs_fire`).
 
-The cases with several modules (swap, counter, fan-out, dup) are proved the
-same way: `simp` with separation and the datasheets, then `grind`. The nodes
-disappear into value constraints without any per-example invariant.
+The proofs about several modules (swap, counter, fan-out, dup, broadcast, two
+`deq`s, pipelines) are `simp` with separation and the datasheets, then `grind`.
 
-Build: `lake build Graphiti.Projects.AtomicActions.OrderFree.Litmus`.
+A practical point: `simp` cannot discharge a side condition through a
+definitional unfolding (it reports "failed to assign proof"). So matrix
+entries have propositional `simp` lemmas (`CM.sum_iff`, `CM.top_apply`,
+`admissible_cons`, ...), and splitting nested products uses `fireEv_sum`,
+which has no side condition.
 
-## 8. Next step
+## 8. Next steps
 
-The theorems of option (iii), stated on the order-free semantics:
-- order irrelevance under `Commutes` (one allowed order is enough);
-- `Commutes` is compositional (product, hiding, adding actions);
-- `⊑[cm]` is a congruence for `fire`;
-- (W) and (D) agree on loop-free actions;
-- the lints as definitions: orderable, loop-free, transient nodes used once.
-
-Then the rest of the project moves to the new semantics, and the old one is
-removed.
+- Migrate: re-express the fixed-order layer's examples on `withActions`
+  (Swap, Pipeline both directions, Inbox), then remove the fixed-order
+  `fireAction`/`addActions`/`Design`, so that one semantics remains.
+- (W) = (D) on loop-free actions, under `Commutes`.
+- The lints as definitions: orderable, loop-free, transient nodes used once.
+- Methods as actions, and the derived interface matrix of a design.
