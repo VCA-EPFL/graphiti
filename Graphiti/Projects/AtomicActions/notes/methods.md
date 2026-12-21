@@ -1,0 +1,375 @@
+# Methods as actions, and the matrix a design gets from its parts
+
+Discussion draft. Nothing here is implemented. It builds on
+`notes/action-order.md`: (W) wires, the CM as the only source of order, void
+by definition, optional `Commutes`, fan-out by `fork2` nodes.
+
+## 0. Where we are
+
+A design today is `B.withActions cm R`: a body `B` (submodules side by side),
+internal rules `R`, and as interface **the ports of `B` that no rule uses**.
+So every method of a design is one port of one submodule. Two things are
+missing:
+
+1. **A method cannot be an action.** Bluespec's
+   `method Action enq(x); f1.enq(x); f2.enq(x); endmethod` is one external call
+   that atomically calls two submodule methods.
+2. **A design's interface matrix is given by hand.** When a design is used as
+   a submodule, the outer design needs its matrix. `Chain` used `CM.top` and
+   then *proved* `chain ... ⊑[CM.top] queue`. Nothing says which matrix a
+   design has by construction.
+
+## 1. Bluespec, as a reference
+
+- A method's body calls submodule methods, like a rule. A method with an
+  argument (`enq(x)`) passes it on; a value method (`first`) returns a value
+  read from submodules; an `ActionValue` method does both in one call.
+- For a module compiled separately (`(* synthesize *)`), bsc computes the
+  annotations between its methods from the annotations of the submethods they
+  call. Roughly: `m₁ CF m₂` when every pair of called methods is CF, `m₁ SB m₂`
+  when every pair is CF or SB in that direction, `C` otherwise.
+- Bluespec has clocks: rules and methods fire in the same cycle, so rules can
+  also constrain methods. Without clocks, this part has no counterpart (M4).
+
+## 2. Proposal
+
+### 2.1 The interface is ports and a matrix
+
+There is no separate notion of method. A design's interface is what any
+module's interface is: **a set of ports, and a matrix on them**. Callers fire
+ports in their actions, in an order the matrix allows. A Bluespec method is a
+**set of ports, partially ordered by the matrix**, which callers fire together
+in one action.
+
+- `enq(x)` to two FIFOs: one input port.
+- `first`: one output port.
+- `ActionValue` `exch(x)` returning the old value: two ports, `exch_out` and
+  `exch_in`, with `exch_out` before `exch_in` (M6). A caller's action fires
+  both, back to back, atomically. "Together" comes from the caller's action,
+  which already exists.
+
+So what is new is only how a design makes **one port** out of an action.
+
+### 2.2 A design port is an action with at most one open end
+
+A **design port** `P` over body `B` is:
+
+- an action `a` over `B` (wires between ports of `B`);
+- either an **open end**, one port `q` of `B` not wired in `a`, which carries
+  the port's value, or no open end, in which case `P` is a `Unit` input
+  (decided).
+
+Firing `P` with value `v` fires `a`'s calls plus the open event, in some order
+the matrix allows:
+
+```
+P s v s' := ∃ vs, vs.length = a.length ∧ B.fireEv cm (open q v ++ a.events vs) s s'
+```
+
+where `open q v` is `[.inp q v]`, `[.out q v]`, or `[]` for a `Unit` port.
+`q` and `a`'s ports leave the interface. It is still one ordinary Graphiti
+port: modules stay unchanged.
+
+- **Uniform.** A leftover port is a design port with an empty action. A rule
+  is an action with no open end that nobody calls (internal). A `Unit` port is
+  the same action, called from outside.
+- **Fan-out of a value** goes through a node, as for rules (F).
+
+### 2.3 The derived matrix
+
+Write `calls P` for the ports `P` fires (its open end and `a.ports`). The
+**derived matrix** is
+
+```
+cmD P Q := ∀ x ∈ calls P, ∀ y ∈ calls Q, cm x y
+```
+
+- **Why this one.** A batch `[P(v), Q(w)]` is `P`'s calls in an allowed order,
+  then `Q`'s. To transfer it to `B_spec` (substitution), the concatenation
+  must be admissible under `cm`. Inside each part it is; across them, that is
+  `cmD P Q`.
+- **The order inside a Bluespec method is derived too.** `exch_out` before
+  `exch_in` follows from the register's `read SB write`; nobody declares it.
+- **Default and stricter (decided).** `cmD` is the design's default matrix,
+  sound by construction. A design may declare a stricter one (fewer pairs);
+  that is always sound (`refines_cm.mono`). Separately, a design can be
+  *proved* to meet a spec under a more permissive matrix
+  (M8 vs `queue_refines_pipe`).
+
+### 2.4 Nodes count like any submodule
+
+Leaving nodes out of `calls P` is wrong in general (M10). A node is a
+submodule with state and a matrix like any other, and `cmD` uses its matrix:
+
+- A node used **inside one design port** (fully, by one step) returns to its
+  state by the end of that step. Its natural matrix is `CM.top`, the one the
+  litmus cases already use. It then imposes nothing on `cmD`. That is the
+  answer "leave it out" gave, now a consequence, not a convention.
+- A node whose ports are spread over **several design ports** holds a value
+  between steps: it is real state. Its matrix must then say what it is: for
+  example, a one-place slot (`in` before `out`, `in C in`). It constrains
+  `cmD` like any submodule (M10).
+- Each use of a fan-out is its own node instance, as each fan-out point is its
+  own wire in hardware. One shared instance would make every two ports using
+  it conflict.
+- The "node used within one step" lint (`action-order.md` §8) tells the two
+  apart. Node elimination (`fireEv_elim`) applies to the first kind.
+
+### 2.5 Theorems to aim for
+
+1. **Conservative.** Design ports with empty actions give `withActions`.
+2. **Substitution with the derived matrix.** `B_impl ⊑[cm] B_spec` gives
+   `D(B_impl) ⊑[cmD] D(B_spec)`, with no hypothesis on ports or rules. Designs
+   become real submodules: the outer design uses `cmD` as their matrix.
+3. **`Commutes` lifts.** If `B` satisfies `Commutes cm`, the design satisfies
+   `Commutes cmD`: when `P` and `Q` are CF in `cmD`, both concatenations are
+   allowed orders of the union bag (`Commutes.evFires_eq`). Caveat: nodes under
+   `CM.top` do not satisfy `Commutes` (`out` before `in` fails). So this needs
+   either `Commutes` up to node elimination or a weaker hypothesis. To be
+   worked out.
+4. **Inlining.** An outer action calling `P` equals the outer action with
+   `P`'s calls inlined into the flattened body, nested ⊆ flat, with equality
+   under `Commutes`.
+5. **Optimality (conjecture).** `cmD` is the largest matrix for which
+   substitution holds for every implementation of `B`.
+
+## 3. Litmus cases
+
+FIFOs are pipeline FIFOs: `deq SB enq`, `enq C enq`, `deq C deq`. Registers:
+`read CF read`, `read SB write`, `write C write`. Nodes used inside one port:
+`CM.top`.
+
+**M1. Broadcast enqueue.** Body: `f1`, `f2`, a `fork2`. Port `enq`: open end
+`fork.in`, wires `fork.out₁ → f1.enq`, `fork.out₂ → f2.enq`. Leftover:
+`f1.deq`, `f2.deq`.
+
+| before → | `enq` | `deq1` | `deq2` |
+|---|---|---|---|
+| `enq` | C (`f1.enq` twice) | ✗ (`f1.enq` before `f1.deq`) | ✗ |
+| `deq1` | ✓ | C | ✓ (different FIFOs) |
+| `deq2` | ✓ | ✓ | C |
+
+The fork (`CM.top`) adds nothing. The derived matrix has a FIFO's shape.
+
+**M2. Value method.** `get = r.read`: empty action, open end `r.read`. A
+leftover port, renamed. `get CF get`.
+
+**M3. Counter.** `get = r.read`; `inc`: `Unit` port, action
+`r.read → pure(+1) → r.write`.
+
+- `get` before `inc` ✓; `inc` before `get` ✗ (`write` before `read`);
+  `inc` before `inc` ✗.
+- Derived: `get SB inc`, `inc C inc`. Bluespec gives the same, here from the
+  register's matrix alone.
+
+**M4. A rule and a method on the same state.** Counter with
+`rule tick: r.read → pure(+1) → r.write` and `get = r.read`.
+
+- Derived: `get CF get`. The rule does not enter `cmD`: in a batch of the
+  design's ports no internal step happens in between.
+- Bluespec relates `get` and `tick` through the cycle. That relation comes back
+  when actions are merged into schedules.
+
+**M5. A port calling one submethod twice.** `put2(x)`: fork to `q.enq` twice.
+Void under `enq C enq` (like L12, `dup_void`). The port exists but never
+fires; `Action.Orderable` flags it.
+
+**M6. `ActionValue` without coupling.** `exch(x)` returns the old value of
+`r` and stores `x`.
+
+- Two design ports: `exch_out = r.read`, `exch_in = r.write`, empty actions.
+- Derived: `exch_out` before `exch_in` ✓, the reverse ✗.
+- A caller fires both in one action and gets the old value, while `x` is
+  stored. No new mechanism is needed.
+- Calling only one of them is a plain read or write: harmless.
+
+**M7. The inbox, explained by the derived matrix.** Ports `f1.enq` (slot) and
+`f2.deq`. Derived: `enq C enq`. A design whose matrix allows two `enq`s per
+batch cannot substitute the inbox for a queue. That is
+`Inbox.queue_not_refines_inbox`, now visible from the matrices alone.
+
+**M8. The two-FIFO pipeline.** Ports `f1.enq`, `f2.deq`. Derived: `enq CF deq`
+(different FIFOs), `enq C enq`, `deq C deq`.
+
+- This is more permissive than a single FIFO's `deq SB enq`, and it matches
+  the behaviour.
+- A derived matrix says what a design *is*. A refinement says what it
+  *implements* (`queue_refines_pipe` needs `CM.outputsFirst`).
+
+**M9. Nesting.** An outer design over M1, with
+`rule twice: c.read → enq; c.read → enq`. Void: `cmD enq enq` is C. Inlined,
+it enqueues on `f1` twice, void under the flat matrix as well.
+
+**M10. `ActionValue` with coupling: why nodes cannot be left out.**
+`incBy(x)` stores `r + x` and returns `r + x`.
+
+- The result depends on the argument, so the input must fire first and the
+  value must *wait* for the output port.
+- Design ports:
+  - `incBy_in`: open end `add.in₂`, action
+    `r.read → add.in₁; add.out → fork.in; fork.out₁ → r.write`;
+  - `incBy_out`: open end `fork.out₂`.
+- The fork's `out₂` fires in a *later* step than its `in`. Between the two,
+  the fork holds the value: it is state, not a wire.
+- Leaving the fork out: `incBy_in` and `incBy_out` would share no submodule,
+  so `cmD` would say CF. But `incBy_out` before `incBy_in` reads an empty
+  fork, and a lone `incBy_in` leaves a value that the next `incBy_out`
+  returns, stale.
+- Counting it with an honest matrix (a one-place slot): `incBy_in` before
+  `incBy_out` ✓, the reverse ✗, `incBy_in C incBy_in`. A lone `incBy_in`
+  blocks the next one until the value is collected. That is a protocol,
+  visible in the matrix.
+
+## 4. Decisions
+
+Decided:
+- **Interface:** ports and a matrix. A Bluespec method is a set of ports,
+  partially ordered by the derived matrix, fired together by callers (2.1).
+- **No argument:** a `Unit` port (2.2).
+- **Argument and result:** two ports fired in one action (M6, M10).
+- **Nodes:** not left out. They count with their own matrix; nodes used
+  within one port get `CM.top` and impose nothing (2.4).
+- **Matrix:** `cmD` is the sound default; a design may declare a stricter one.
+
+Open:
+- **Q-M6. Must a method's ports be called together?** Partial calls are
+  ordinary port steps. They are harmless without coupling (M6) and a protocol
+  with coupling (M10). Options:
+  - (a) Documentation: methods have no semantic role. Atomicity happens only
+    if each caller fires all ports in one action.
+  - (b) A lint on callers: an action that fires one port of a method fires
+    all of them. It warns, but means nothing.
+  - (a/b) **Methods are part of the interface contract, like the matrix.**
+    - The interface is ports, a matrix, and a partition of the ports into
+      methods (singletons by default).
+    - The matrix says in which *order* calls may come. Methods say which
+      *bags* are complete: if a bag fires one port of a method, it fires all
+      of them. This is not pairwise, so it is not expressible in the matrix.
+    - An action whose bag splits a method is **void by definition**, as an
+      action that contradicts the matrix is (Q3 of `action-order.md`).
+      Lint (b) is the check that the action is not void.
+    - `⊑[cm]` gets the methods as a parameter: its batch clause ranges over
+      admissible bags that are unions of whole methods. With singleton
+      methods it is today's `⊑[cm]`.
+    - So the module still has separate port steps, and modules stay
+      unchanged. But every action, the only way a design calls a submodule,
+      calls a method atomically or not at all. "A method call is atomic"
+      becomes a property of the semantics, not a caller's discipline.
+    - Reading alone is still possible: a design can export `get = r.read` as
+      a method next to `exch = {exch_out, exch_in}`. Two design ports may
+      share an open end.
+    - Sub-choice: keep ordinary `⊑` (every single port step) under the batch
+      clause, which reuses all current lemmas, or drop single steps of ports
+      in multi-port methods, which admits more implementations (they need not
+      behave well on partial calls) but changes the base refinement.
+      **Chosen for investigation: keep.** Consequence below (§5).
+  - (c) Enforce in the module: one port carrying the tuple of values. Under
+    (W) a port's direction is only a label, so `incBy` can be one port
+    carrying `(x, y)` with `y = r + x`. Callers then need nodes to build and
+    split tuples.
+- **Q-M7. `Commutes` with nodes (theorem 3).** Nodes under `CM.top` do not
+  commute in the strict sense. The likely fix is to state `Commutes` up to
+  node elimination, i.e. only for nodes used within one step.
+
+## 5. Keeping ordinary `⊑`: refinement does not change at all
+
+With ordinary `⊑` kept, the batch clause should **not** be restricted to whole
+methods either: methods constrain *actions* (void if split), and refinement
+stays exactly today's `⊑[cm]`.
+
+**Why the restricted batch clause does not fit with nesting.** A design port's
+bag goes to each submodule as a separate sub-bag (separation, `fireEv_sum`).
+For substitution, each sub-bag must be transferred to the spec.
+- A sub-bag of one event is a single step: ordinary `⊑` covers it.
+- A sub-bag that is a union of whole methods: the restricted clause covers it.
+- A sub-bag of several events that splits a method is covered by neither.
+  Example: a submodule `E` with methods `exch = {eo, ei}` and `get`, and a
+  design port whose action calls `E.eo` and `E.get`. The design's method may
+  well be complete (another of its ports calls `E.ei`), but its ports fire as
+  separate steps, so one step splits `exch`.
+- With the unrestricted clause, every admissible sub-bag is covered, whole or
+  not. Substitution goes through.
+
+**So the methods contract is:**
+- an interface is ports, a matrix and methods (singletons by default);
+- `fire` is void when the action splits a method of the module it calls;
+- `⊑[cm]` is unchanged; spec and implementation have the same methods (part
+  of the interface, like ports);
+- substitution: the void check looks only at ports, so it is the same on both
+  sides, and `refines_cm_withActions` carries over;
+- well-formedness of a design (each of its methods, as a whole, calls whole
+  submodule methods) is a lint, like orderability.
+
+What is lost: implementations must behave well on partial calls and on
+admissible batches that split methods, even though no action makes them. That
+is the "drop" direction, left for when an example needs it.
+
+**M11. Keep vs drop, on `incBy` (M10).**
+- Spec: `incBy_in(x)` sets `r := r + x` and puts `r + x` in a slot;
+  `incBy_out` takes it.
+- Implementation: `incBy_in(x)` only stores `x` in a register `arg`;
+  `incBy_out` computes `r + arg`, writes it to `r`, and returns it.
+- On whole calls (`incBy_in` then `incBy_out`) both do the same.
+- After a lone `incBy_in`, the spec has updated `r` and the implementation has
+  not.
+  - Without a `get` port, a simulation relation absorbs this
+    (`(r, arg = x)` relates to `(r + x, slot = r + x)`): it refines under
+    "keep".
+  - With `get = r.read` exported, `get` after a lone `incBy_in` differs. It
+    does not refine under "keep". Under "drop" it would, since a batch with
+    `incBy_in` but not `incBy_out` splits `incBy`.
+
+
+## 6. Orders: one notion, two questions, two places
+
+Several "orders" appear in this note and in `action-order.md`. They are all
+about the same operation, sequential composition of steps (`a ; b`), asked in
+two places and with two kinds of question.
+
+**Two places.**
+- *Inside one atomic step*: the calls of one action, fired back to back with
+  nothing in between.
+- *Between separate steps* of a run: rules, port calls, interleaved, with
+  anything possibly in between.
+
+**Two questions.**
+- *Permission* (a contract, chosen): which orders may be used?
+- *Fact* (a property of the relations, proved): which orders give the same
+  result?
+
+| | permission (contract) | fact (proved) |
+|---|---|---|
+| inside one step | the **CM**: `cm p q`, "`p` may come before `q`" (register: `read` before `write`) | **`Commutes`**: CF pairs give `p ; q = q ; p` (`register_commutes`; fails for FIFO `enq`/`deq` marked CF, `fifo_not_commutes`) |
+| between steps | **none**: every interleaving happens (rule `tick` and port `get`, M4) | **movers**: `a ; b ⊆ b ; a` (`move_moves_enq`), a proof tool for the bridge theorem |
+
+- `Commutes` and movers are the same kind of fact: a mover is one direction,
+  `Commutes` both directions, for CF pairs of ports.
+- Calls to different submodules commute for free (separation). Order inside a
+  step only matters for calls to the same submodule, and that submodule's CM
+  governs it.
+- The CM is permission only. "CF" does not promise that the orders agree;
+  `Commutes` is that promise, and it is optional.
+
+**Levels: the order between actions is the order inside a step, one level
+up.** A design port is an action of the body, and a single call for its
+callers. Inside an outer action, the order between two design ports `P`, `Q`
+is "inside one step" again, now at the design's level. The derived matrix is
+the formula that links the two levels: `P` before `Q` is allowed when every
+call of `P` may come before every call of `Q` one level down. So there is one
+notion of CM, applied at every level, and `cmD` computes the next level's from
+this one's.
+
+**Crossing from "between" to "inside": merging.** Two separate steps `a`,
+then `b`, can be fused into one atomic step `[a, b]`. The effect is the same
+relation `a ; b`. Only two things change: nothing can interleave any more, and
+the fused step must be allowed, which is `cmD a b` computed over the two
+actions' calls. Fusing only removes runs, so the fused design should refine the
+unfused one. This is where a matrix between *rules* appears.
+- Example: `tick` twice in one step needs `write` before `read` on the
+  register: not allowed, so `tick C tick`, as in Bluespec.
+
+**Bluespec.** Bluespec has one matrix for both "methods inside a rule" and
+"rules in a cycle", because a clock cycle is one big atomic step containing
+several rules. Its "rule ordering" is the "inside one step" row. Without
+clocks, rules are separate steps unless merged, and the CM between rules only
+appears through merging.

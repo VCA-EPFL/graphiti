@@ -1,7 +1,7 @@
 # What does an action mean without a fixed order?
 
-Discussion draft. Nothing here is implemented: the Lean code still fires every
-action as "all outputs, then all inputs", which is an order fixed by hand.
+Design note. The semantics chosen here is implemented: see §6 and §7 for
+what is proved and where.
 
 ## 0. Constraints
 
@@ -520,4 +520,5 @@ which has no side condition.
 - (W) = (D) on loop-free actions, under `Commutes`.
 - The remaining lints as definitions: loop-free, transient nodes used once
   (orderable is `Action.Orderable`).
-- Methods as actions, and the derived interface matrix of a design.
+- Methods as actions, and the derived interface matrix of a design: litmus
+  cases and open questions in `notes/methods.md`.
