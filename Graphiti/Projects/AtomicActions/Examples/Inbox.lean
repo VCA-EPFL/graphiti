@@ -39,7 +39,8 @@ namespace AtomicActions
 
 namespace Inbox
 
-open Pipeline (move queue)
+open Chain (chain)
+open Pipeline (move bigQueue)
 
 variable (T : Type)
 
@@ -47,70 +48,71 @@ variable (T : Type)
 def body : Module String (Option T × List T) := (slot T "f1").product (fifo T "f2")
 
 /-- The design: `rule move; f2.enq(f1.first); f1.deq; endrule`. -/
-def inbox : Design String (Option T × List T) := ⟨body T, [move]⟩
+def inbox : Module String (Option T × List T) :=
+  chain (slot T "f1") (fifo T "f2") (port "f1" "deq") (port "f2" "enq")
 
 variable {T}
 
 /-! ## Datasheet of the design -/
 
 theorem inbox_enq {p v s l s' l'} :
-    (inbox T).denote.evStep (.inp p v) (s, l) (s', l') ↔
+    (inbox T).evStep (.inp p v) (s, l) (s', l') ↔
       p = port "f1" "enq" ∧ ∃ x : T, v = ⟨T, x⟩ ∧ s = none ∧ s' = some x ∧ l' = l := by
-  simp [Design.evStep_denote, inbox, body, move, Action.inputs, Action.outputs, Module.evStep_product,
-    Ev.ref, PortRef.HiddenBy]
+  simp [inbox, chain, Module.evStep_withActions, Module.evStep_product, Action.inputs, Ev.ref,
+    PortRef.HiddenBy]
   grind
 
 theorem inbox_deq {p v s l s' l'} :
-    (inbox T).denote.evStep (.out p v) (s, l) (s', l') ↔
+    (inbox T).evStep (.out p v) (s, l) (s', l') ↔
       p = port "f2" "deq" ∧ ∃ x : T, v = ⟨T, x⟩ ∧ l = x :: l' ∧ s' = s := by
-  simp [Design.evStep_denote, inbox, body, move, Action.inputs, Action.outputs, Module.evStep_product,
-    Ev.ref, PortRef.HiddenBy]
+  simp [inbox, chain, Module.evStep_withActions, Module.evStep_product, Action.outputs, Ev.ref,
+    PortRef.HiddenBy]
   grind
 
 theorem inbox_move {s l s' l'} :
-    (body T).fireAction move (s, l) (s', l') ↔ ∃ x, s = some x ∧ s' = none ∧ l' = l ++ [x] := by
-  simp [Module.fireAction, move, Action.events, exists_vals_succ, body, Module.evStep_product, Ev.ref]
+    (body T).fire CM.top move (s, l) (s', l') ↔ ∃ x, s = some x ∧ s' = none ∧ l' = l ++ [x] := by
+  rw [move, body, Module.fire_wire CM.top_separates (by simp) (by simp)]
+  simp
   grind
 
-theorem inbox_internals : (inbox T).denote.internals = [(body T).fireAction move] := rfl
+theorem inbox_internals : (inbox T).internals = [(body T).fire CM.top move] := rfl
 
-instance : MatchInterface (inbox T).denote (queue T) := by
-  apply MatchInterface_simpler <;> intro p <;> simp only [AssocList.find?_mapVal, Design.denote,
-    Module.addActions, Module.find?_fst_hide_inputs, Module.find?_fst_hide_outputs, Module.addRules_inputs,
-    Module.addRules_outputs, inbox, body, Module.find?_fst_product_inputs, Module.find?_fst_product_outputs]
-    <;> simp [fifo, slot, queue, prim1, find?_single, move, Action.inputs, Action.outputs,
+instance : MatchInterface (inbox T) (bigQueue T) := by
+  apply MatchInterface_simpler <;> intro p <;> simp only [AssocList.find?_mapVal, inbox, chain,
+    Module.withActions, Module.find?_fst_hide_inputs, Module.find?_fst_hide_outputs,
+    Module.addRules_inputs, Module.addRules_outputs, Module.find?_fst_product_inputs,
+    Module.find?_fst_product_outputs]
+    <;> simp [fifo, slot, Chain.queue, prim1, find?_single, Action.inputs, Action.outputs,
       -AssocList.find?_eq]
     <;> grind
 
-instance : MatchInterface (queue T) (inbox T).denote := MatchInterface_symmetric _ inferInstance
+instance : MatchInterface (bigQueue T) (inbox T) := MatchInterface_symmetric _ inferInstance
 
 /-! ## 1. Ordinary refinement holds -/
 
 theorem queue_refines_inbox_φ :
-    queue T ⊑_{fun q (s : Option T × List T) => s.1 = none ∧ q = s.2} (inbox T).denote := by
+    bigQueue T ⊑_{fun q (s : Option T × List T) => s.1 = none ∧ q = s.2} (inbox T) := by
   apply Module.refines_φ_of_evStep
   · rintro p v q ⟨s, l⟩ q' ⟨rfl, rfl⟩ he
-    simp only [queue, prim1_inp] at he
-    obtain ⟨rfl, x, rfl, rfl⟩ := he
+    obtain ⟨rfl, x, rfl, rfl⟩ := Chain.queue_enq.mp he
     refine ⟨(some x, q), (none, q ++ [x]), inbox_enq.mpr ⟨rfl, x, rfl, rfl, rfl, rfl⟩, ?_, rfl, rfl⟩
     exact .step _ _ _ _ (by simp [inbox_internals]) (inbox_move.mpr ⟨x, rfl, rfl, rfl⟩) (.done _)
   · rintro p v q ⟨s, l⟩ q' ⟨rfl, rfl⟩ he
-    simp only [queue, prim1_out] at he
-    obtain ⟨rfl, x, rfl, rfl⟩ := he
+    obtain ⟨rfl, x, rfl, rfl⟩ := Chain.queue_deq.mp he
     exact ⟨(none, x :: q'), (none, q'), .done _, inbox_deq.mpr ⟨rfl, x, rfl, rfl, rfl⟩, rfl, rfl⟩
-  · simp [queue]
+  · simp [bigQueue]
 
-theorem queue_refines_inbox : queue T ⊑ (inbox T).denote := by
+theorem queue_refines_inbox : bigQueue T ⊑ (inbox T) := by
   refine ⟨inferInstance, _, queue_refines_inbox_φ, ?_⟩
   intro q hq
-  simp only [queue, prim1_init_state] at hq
+  simp only [Chain.queue, prim1_init_state] at hq
   subst hq
   exact ⟨(none, []), ⟨rfl, rfl⟩, rfl, rfl⟩
 
 /-! ## 2. The mover fact fails -/
 
 theorem move_not_moves_enq (x y : T) :
-    ¬ Module.Moves ((body T).fireAction move) ((inbox T).denote.evStep (.inp (port "f1" "enq") ⟨T, x⟩)) := by
+    ¬ Module.Moves ((body T).fire CM.top move) ((inbox T).evStep (.inp (port "f1" "enq") ⟨T, x⟩)) := by
   intro h
   obtain ⟨⟨s, l⟩, he, -⟩ := h (some y, []) (none, [y]) (some x, [y])
     (inbox_move.mpr ⟨y, rfl, rfl, rfl⟩) (inbox_enq.mpr ⟨rfl, x, rfl, rfl, rfl, rfl⟩)
@@ -119,7 +121,7 @@ theorem move_not_moves_enq (x y : T) :
 /-! ## 3. Refinement relative to a matrix allowing two `enq`s fails -/
 
 /-- No internal step leaves an empty inbox. -/
-theorem existSR_empty {l s'} (hex : existSR (inbox T).denote.internals (none, l) s') : s' = (none, l) := by
+theorem existSR_empty {l s'} (hex : existSR (inbox T).internals (none, l) s') : s' = (none, l) := by
   refine (Module.existSR_stuck (P := fun s : Option T × List T => s.1 = none) ?_ rfl hex).symm
   rintro r hr ⟨s, l⟩ ⟨s', l'⟩ rfl hstep
   simp only [inbox_internals, List.mem_singleton] at hr
@@ -127,14 +129,14 @@ theorem existSR_empty {l s'} (hex : existSR (inbox T).denote.internals (none, l)
   simp [inbox_move] at hstep
 
 theorem queue_not_refines_inbox {cm : CM String} (hcm : cm (.inp (port "f1" "enq")) (.inp (port "f1" "enq")))
-    (x : T) : ¬ queue T ⊑[cm] (inbox T).denote := by
+    (x : T) : ¬ bigQueue T ⊑[cm] (inbox T) := by
   rintro ⟨_, φ, h, hinit⟩
   obtain ⟨⟨s, l⟩, ⟨hs, hl⟩, hφ⟩ := hinit [] rfl
   simp only [slot, fifo, prim1_init_state] at hs hl
   subst hs hl
   let e : Ev String := .inp (port "f1" "enq") ⟨T, x⟩
   have hadm : cm.Admissible [e, e] := by simp [CM.Admissible, e, Ev.ref, hcm]
-  have hq : (queue T).evFires [e, e] [] [x, x] := by simp [e, queue, prim1_inp]
+  have hq : (bigQueue T).evFires [e, e] [] [x, x] := by simp [e]
   obtain ⟨s₁, ⟨u, w⟩, -, hex, hf, -, -⟩ := (h _ _ hφ).batch _ _ hadm hq
   obtain rfl := existSR_empty hex
   simp [e, inbox_enq] at hf
@@ -143,13 +145,13 @@ theorem queue_not_refines_inbox {cm : CM String} (hcm : cm (.inp (port "f1" "enq
 /-! ## 4. Refinement relative to `CM.readsBeforeWrite` holds -/
 
 theorem deq_moves_move {p v} :
-    Module.Moves ((inbox T).denote.evStep (.out p v)) ((body T).fireAction move) := by
+    Module.Moves ((inbox T).evStep (.out p v)) ((body T).fire CM.top move) := by
   rintro ⟨a₁, a₂⟩ ⟨b₁, b₂⟩ ⟨c₁, c₂⟩ h₁ h₂
   obtain ⟨rfl, x, rfl, rfl, rfl⟩ := inbox_deq.mp h₁
   obtain ⟨y, rfl, rfl, rfl⟩ := inbox_move.mp h₂
   exact ⟨(none, x :: b₂ ++ [y]), inbox_move.mpr ⟨y, rfl, rfl, rfl⟩, inbox_deq.mpr ⟨rfl, x, rfl, rfl, rfl⟩⟩
 
-theorem queue_refines_inbox_cm : queue T ⊑[CM.readsBeforeWrite] (inbox T).denote := by
+theorem queue_refines_inbox_cm : bigQueue T ⊑[CM.readsBeforeWrite] (inbox T) := by
   obtain ⟨mm, φ, -, hinit⟩ := queue_refines_inbox (T := T)
   refine ⟨mm, _, Module.refines_cm_of_movers queue_refines_inbox_φ ?_ ?_ ?_, ?_⟩
   · simp [CM.readsBeforeWrite]
@@ -159,7 +161,7 @@ theorem queue_refines_inbox_cm : queue T ⊑[CM.readsBeforeWrite] (inbox T).deno
     exact deq_moves_move
   · simp [CM.readsBeforeWrite]
   · intro q hq
-    simp only [queue, prim1_init_state] at hq
+    simp only [Chain.queue, prim1_init_state] at hq
     subst hq
     exact ⟨(none, []), ⟨rfl, rfl⟩, rfl, rfl⟩
 

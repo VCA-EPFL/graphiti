@@ -5,8 +5,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 
 module
 
-public import Graphiti.Projects.AtomicActions.OrderFree.Nodes
-public import Graphiti.Projects.AtomicActions.OrderFree.Theory
+public import Graphiti.Projects.AtomicActions.Primitives.Nodes
+public import Graphiti.Projects.AtomicActions.Theory
 public import Graphiti.Projects.AtomicActions.Primitives.Register
 public import Graphiti.Projects.AtomicActions.Primitives.Fifo
 public import Graphiti.Projects.AtomicActions.Examples.Swap
@@ -137,11 +137,8 @@ variable {a b : T}
 
 /-- L3. Normal registers: in every order the matrix allows, the action swaps. -/
 theorem swap_register {x y x' y' : T} :
-    (Swap.regs T a b).fire (Swap.regsCM T a) Swap.swapRule (x, y) (x', y') ↔ x' = y ∧ y' = x := by
-  simp [Module.fire, Swap.regs, Swap.swapRule, Action.events, exists_vals_succ,
-    Module.fireEv_product, Swap.regsCM, Ev.ref, List.filter_cons]
-  simp [Module.fireEv, List.perm_pair_iff, CM.Admissible, Ev.ref, CM.readsBeforeWrite]
-  grind
+    (Swap.regs T a b).fire (Swap.regsCM T a) Swap.swapRule (x, y) (x', y') ↔ x' = y ∧ y' = x :=
+  Swap.swap_rule
 
 variable (T a) in
 /-- The same two registers, used as bypass registers (write before read). -/

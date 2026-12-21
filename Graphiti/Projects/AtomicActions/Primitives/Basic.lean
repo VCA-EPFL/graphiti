@@ -5,7 +5,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 
 module
 
-public import Graphiti.Projects.AtomicActions.Design
+public import Graphiti.Projects.AtomicActions.Congruence
 
 @[expose] public section
 
@@ -25,6 +25,16 @@ open Batteries (AssocList)
 namespace Graphiti
 
 namespace AtomicActions
+
+/-- Method `m` of submodule instance `n`. -/
+abbrev port (n m : String) : InternalPort String := ⟨.internal n, m⟩
+
+/-- Lookup in a one-port map; used by the primitives' datasheets. -/
+theorem find?_single {β} {k p : InternalPort String} {x : β} :
+    (AssocList.cons k x .nil).find? p = if k = p then some x else none := by
+  by_cases h : k = p
+  · subst h; simp
+  · rw [AssocList.find?_cons_neq h]; simp [h]
 
 /-- A primitive with one input and one output method. -/
 def prim1 {S : Type _} (T : Type) (i o : InternalPort String) (ri ro : S → T → S → Prop)

@@ -5,7 +5,10 @@ refinement theory.  A *design* is a set of submodules plus *rules*: atomic
 actions that call several submodule methods in one step.  The main result is
 **substitution**: replacing a submodule by an implementation is sound inside any
 design, provided the implementation refines the submodule *relative to its
-conflict matrix*, and the design's rules respect that matrix.
+conflict matrix*.  No order inside an action is fixed by hand: an action fires
+its calls in *some order the conflict matrix allows*, and an action the matrix
+does not allow is void.  The design decisions and the litmus cases behind them
+are in `notes/action-order.md`.
 
 Build it with
 
@@ -14,24 +17,6 @@ lake build Graphiti.Projects.AtomicActions
 ```
 
 It is not part of the default `lake build` target, like the other projects.
-
-## Status: order-free redesign in progress
-
-The semantics described below fires an action's outputs, then its inputs.
-That order is fixed by hand, and it is being replaced by the one in
-`OrderFree/`: an action fires in *some order the conflict matrix allows*, and
-wires only equate values.  The design and its litmus cases are in
-`notes/action-order.md`.  `OrderFree/` already has its own theory (order
-irrelevance under commutation, compositionality, node elimination), designs
-with substitution (no schedulability hypothesis needed), litmus cases, and a
-modularity example (pipelines of any shape from one two-stage proof):
-
-```
-lake build Graphiti.Projects.AtomicActions.OrderFree.Litmus Graphiti.Projects.AtomicActions.OrderFree.Chain
-```
-
-Next, the examples below move to the new semantics and the old one is removed,
-so that only one semantics remains.
 
 ## Why a new layer
 
@@ -56,14 +41,18 @@ what `⊑[cm]` adds.
 | File | Contents |
 |---|---|
 | `Event.lean` | `PortRef` (a port and its direction), `Ev` (a port firing with a value), `evStep` / `evFires` (one event, a batch back to back), `Moves` (Lipton movers), cast-free datasheet lemmas `evStep_inp_of_find` |
-| `Action.lean` | `hide` (remove ports), `addRules` (add internal rules), `Action` (a list of `Connection`s), `fireAction`, `addActions` |
+| `Action.lean` | `hide` (remove ports), `addRules` (add internal rules), `Action` (a list of `Connection`s) |
 | `ConflictMatrix.lean` | `CM`, `Admissible`, `⊑[cm]`, `refines_cm_bot`, the matrices `readsBeforeWrite`, `outputsFirst`, `top`, `CM.sum`, and `refines_φ_of_evStep` (event-based ordinary refinement) |
 | `Bridge.lean` | Proving `⊑[cm]` from ordinary `⊑` and pairwise mover facts |
-| `Congruence.lean` | `⊑[cm]` is preserved by everything a design is built from |
+| `Congruence.lean` | `⊑[cm]` is preserved by `addRules`, `hide`, product |
+| `Semantics.lean` | What an action does: `fireEv`, `fire`, void actions, the orderability lint, separation (`fireEv_product`, `fireEv_sum`), node elimination |
+| `Theory.lean` | `Commutes` and order irrelevance, directed wires as a stricter matrix (`CM.directed`) |
+| `Design.lean` | The language: `withActions`, substitution |
 | `Connect.lean` | A graph edge *is* a one-connection action |
-| `Design.lean` | The language: `Design`, `denote`, `Schedulable`, substitution |
-| `Primitives/` | `prim1` (one input and one output method), `register`, `fifo`, `slot`, with datasheets |
+| `Primitives/` | `prim1` (one input and one output method), `register`, `fifo`, `slot`; `pureNode` and `fork2Node` (`Nodes.lean`); all with datasheets |
+| `Examples/Litmus.lean` | The litmus cases of `notes/action-order.md`, proved |
 | `Examples/Swap.lean` | Register swap: from rule to correctness of an implementation |
+| `Examples/Chain.lean` | Modularity: one two-stage proof gives pipelines of any shape |
 | `Examples/Pipeline.lean` | Two-FIFO pipeline vs queue, both directions; the pipeline used inside a larger design |
 | `Examples/Inbox.lean` | Counterexample: `⊑` holds, `⊑[cm]` fails, and the failing mover fact |
 
@@ -73,20 +62,41 @@ what `⊑[cm]` adds.
 abbrev Action (Ident) := List (Connection Ident)
 ```
 
-An action is a bundle of ordinary connections.  Like a Bluespec rule, it
-**reads all its outputs first, then writes all its inputs**.  Each connection
-carries one value from its output to its input, and every connection fires
-(`fireAction`).  Actions stay outside `ExprLow`: a design is a module plus
-actions, so graphs, rewrites and their proofs are unchanged.
+An action is a bundle of ordinary connections.  Each connection is a *wire*:
+its output and its input carry the same value, and nothing more.  Actions stay
+outside `ExprLow`: a design is a module plus actions, so graphs, rewrites and
+their proofs are unchanged.
 
-`addActions m as` adds one internal rule per action, then hides every port the
-actions use.  Ports are hidden only once all the rules are in place, so several
-rules may call the same method.  It is built from two simpler operations, each
-with its own refinement lemma: `addRules` and `hide`.
+What an action does (`Semantics.lean`):
 
-`Connect.lean` proves `m.addAction [c] = m.connect' c.output c.input`.  That is
-an equality, so the action layer conservatively extends the graph layer: every
-`ExprLow.connect` is a one-connection action (`ExprLow.build_module'_connect`).
+```lean
+def fireEv (cm : CM Ident) (m : Module Ident S) (E : List (Ev Ident)) : RelInt S :=
+  fun s s' => ∃ o, o.Perm E ∧ cm.Admissible o ∧ m.evFires o s s'
+
+def fire (cm : CM Ident) (m : Module Ident S) (a : Action Ident) : RelInt S :=
+  fun s s' => ∃ vs, vs.length = a.length ∧ m.fireEv cm (a.events vs) s s'
+```
+
+The calls fire back to back, in *some* order the matrix allows.  The matrix is
+the only source of order.  If no order is allowed, the action never fires
+(`fire_void`); `Action.Orderable` checks this on ports, as a lint.  When the
+calls the matrix leaves unordered commute (`Commutes`, optional), every
+allowed order gives the same result (`Commutes.evFires_eq`).
+
+`m.withActions cm as` adds one internal rule per action, then hides every port
+the actions use.  Ports are hidden only once all the rules are in place, so
+several rules may call the same method.  It is built from `addRules` and
+`hide`, each with its own refinement lemma.
+
+Computation and fan-out are nodes in the body: `pureNode` applies a function,
+and `fork2Node` copies a value.  A node that every action leaves as it found it
+is only a constraint on the values of its calls (`fireEv_elim`).
+
+`Connect.lean` proves `m.withActions cm [[c]] = m.connect' c.output c.input`
+for every matrix that lets the edge's output come before its input and not the
+reverse.  That is an equality, so the action layer conservatively extends the
+graph layer: every `ExprLow.connect` is a one-connection action under
+`CM.readsBeforeWrite` (`ExprLow.build_module'_connect`).
 
 ### Conflict matrices and `⊑[cm]`
 
@@ -121,13 +131,14 @@ There are two matrices, kept apart on purpose:
 | `refines_cm.to_refines`, `refines_cm.mono` | forgetting or strengthening the matrix |
 | `refines_cm_refl`, `refines_cm_trans` | `⊑[cm]` is a preorder |
 | `refines_cm_addRules` | adding internal rules simulated by the spec |
-| `refines_cm_addActions` | **actions are free**: actions the matrix allows preserve `⊑[cm]` |
 | `refines_cm_hide` | hiding ports preserves `⊑[cm]` |
 | `refines_cm_product` | `⊑[cm₁]` and `⊑[cm₂]` give `⊑[CM.sum own cm₁ cm₂]` on the product |
 | `refines_cm_of_movers` | **bridge**: `⊑` plus pairwise mover facts gives `⊑[cm]` |
 | `refines_cm_of_refines_no_internals` | a spec without internal rules satisfies every matrix |
-| `addAction_single_eq_connect'` | a graph edge is a one-connection action |
-| `Design.refines`, `Design.refines_product` | **substitution** in a design |
+| `fire_void`, `fireEv_product`, `fireEv_sum`, `fireEv_elim` | void actions, separation, node elimination |
+| `Commutes.evFires_eq`, `Commutes.product`, `Commutes.withActions` | order irrelevance, and it is compositional |
+| `withActions_single_eq_connect'` | a graph edge is a one-connection action |
+| `refines_cm_withActions`, `refines_cm_withActions_product` | **substitution** in a design, with no hypothesis on the actions |
 
 The bridge assumes three things:
 
@@ -154,29 +165,31 @@ def regs : Module String (T × T) := (register T "r1" a).product (register T "r2
 def swapRule : Action String :=
   [⟨port "r1" "read", port "r2" "write"⟩, ⟨port "r2" "read", port "r1" "write"⟩]
 
-def swap : Design String (T × T) := ⟨regs T a b, [swapRule]⟩
-
 def regsCM : CM String := CM.sum (register T "r1" a).owns CM.readsBeforeWrite CM.readsBeforeWrite
+
+def swap : Module String (T × T) := (regs T a b).withActions (regsCM T a) [swapRule]
 ```
 
-- **Schedulability** is one `simp`: `Design.Schedulable (regsCM T a) [swapRule]`.
-  A rule writing `r2` twice is rejected the same way.
+- **The lint** is one `simp`: `swapRule.Orderable (regsCM T a)`.  A rule writing
+  `r2` twice fails it, so it is void (`twoWrites_void`).
 - **Behaviour** comes from the datasheets: `swap_rule` shows that the rule maps
-  `(x, y)` to `(y, x)`.
+  `(x, y)` to `(y, x)`, in every order the matrix allows.
 - **Substitution**: given `countedRegister_refines : countedRegister ⊑[cm] register`
   for every `cm`, the swap design built from counted registers refines the swap
   design built from registers:
 
   ```lean
-  Design.refines_product countedRegister_refines countedRegister_refines (swap_schedulable T a)
+  Module.refines_cm_withActions_product countedRegister_refines countedRegister_refines
   ```
 
 ## How to prove a refinement
 
 1. **Datasheets.**  State each module's port behaviour once, without casts, as
    in `register_write`, `fifo_deq` or `pipe_enq`.  For a design, the datasheet
-   follows from `Design.evStep_denote`, `Module.evStep_product` and the
-   primitives' datasheets by `simp`.
+   follows from `Module.evStep_withActions`, `Module.evStep_product` and the
+   primitives' datasheets by `simp`.  For an action, unfold `Module.fire`, split
+   the body with `Module.fireEv_sum` or `Module.fireEv_product`, and enumerate
+   the orders with `List.perm_pair_iff`.
 2. **Ordinary refinement.**  Use `Module.refines_φ_of_evStep`: simulate one input
    event, one output event and one internal rule at a time.
 3. **The matrix.**
@@ -184,9 +197,9 @@ def regsCM : CM String := CM.sum (register T "r1" a).owns CM.readsBeforeWrite CM
      and you are done.
    - Otherwise use `refines_cm_of_movers` and prove the mover facts, each about
      one port and one rule (`deq_moves_move`, `move_moves_enq`).
-4. **Compose.**  Use `Design.refines_product` (or `refines_cm_product`,
-   `refines_cm_addActions`, `refines_cm_hide`, `refines_cm_trans`).  Designs
-   nest: `Pipeline.producer_impl` uses the pipeline design as a submodule.
+4. **Compose.**  Use `refines_cm_withActions_product` (or `refines_cm_product`,
+   `refines_cm_withActions`, `refines_cm_trans`).  Designs nest:
+   `Chain.chain_queues` and `Pipeline.producer_impl` use designs as submodules.
 
 ## Limitations and next steps
 
@@ -195,16 +208,18 @@ def regsCM : CM String := CM.sum (register T "r1" a).owns CM.readsBeforeWrite CM
   call that atomically calls several submethods, is not supported yet.  The
   closest existing construction is the atomic fan-out (`atomicMergeProduct`) on
   the `ek/sequentialization` branch.
-- **No computation inside rules.**  A value flows along one connection.  To
-  compute, put a function module in the body; to use one value twice, read an
-  output that can be read twice (a register can, a FIFO `deq` cannot).  Guards
-  are implicit: an action fires only if all its connections can.
+- **Orderability is a lint, not yet a decision procedure.**  It is a
+  definition (`Action.Orderable`), checked by `simp` on concrete actions.
+- **Directed vs undirected wires.**  Directed wires are a stricter matrix
+  (`CM.directed`).  Whether the two agree on loop-free actions under
+  `Commutes` is open.
 - **Bridge scope.**  The bridge needs reads-before-writes matrices and only
   port × rule mover facts.  Specs whose internal rules interact with each other
   inside a batch would need internal × internal entries.
 - **Graph-level integration.**  A design's body is a `Module`.  Lifting designs
   to `ExprLow`/`ExprHigh` with an environment, and connecting the rewriter's
   correctness to `⊑[cm]`, is future work.  `Connect.lean` is the first step.
-- **Schedules.**  The semantics is the reference one: one rule per step.  Proving
+- **Schedules.**  The semantics is the reference one: one rule per step, and no
+  clocks.  Proving
   that a compiled schedule firing several rules per cycle refines it is future
   work, and is where the matrix between *rules* comes in.

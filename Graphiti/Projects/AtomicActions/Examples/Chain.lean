@@ -5,10 +5,10 @@ Released under Apache 2.0 license as described in the file LICENSE.
 
 module
 
-public import Graphiti.Projects.AtomicActions.OrderFree.Design
+public import Graphiti.Projects.AtomicActions.Design
 public import Graphiti.Projects.AtomicActions.Primitives.Fifo
 public import Graphiti.Projects.AtomicActions.Primitives.Register
-public import Graphiti.Projects.AtomicActions.OrderFree.Nodes
+public import Graphiti.Projects.AtomicActions.Primitives.Nodes
 
 @[expose] public section
 
@@ -34,6 +34,9 @@ row implement one queue.  Everything else is modularity:
 All refinements are relative to `CM.top`: every batch of the pipeline's methods,
 in any order, is a batch of the queue.  By `refines_cm.mono`, they hold for
 every other matrix too.
+
+`Pipeline.lean` uses the two-FIFO chain in both directions; `Inbox.lean` shows
+what goes wrong when the first stage has only one place.
 -/
 
 open Batteries (AssocList)
@@ -143,10 +146,6 @@ theorem chain_refines_queue (hi : i₁ ≠ i₂) (ho : o₁ ≠ o₂) :
 /-! ## Modularity -/
 
 variable {S S' : Type} {m : Module String S} {s : Module String S'}
-
-theorem CM.sum_top {own : PortRef String → Bool} : CM.sum own CM.top CM.top = CM.top := by
-  funext x y
-  simp
 
 /-- Substitution in the first stage. -/
 theorem chain_left {Q : Type} {q : Module String Q} {o i} (h : m ⊑[CM.top] s) :

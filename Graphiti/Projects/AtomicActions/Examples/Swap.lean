@@ -6,6 +6,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 module
 
 public import Graphiti.Projects.AtomicActions.Primitives.Register
+public import Graphiti.Projects.AtomicActions.Design
 
 @[expose] public section
 
@@ -20,18 +21,20 @@ module mkSwap;
   rule swap; r1 <= r2; r2 <= r1; endrule
 endmodule
 ```
-written as a `Design`, from definition to correctness proof:
+written as a design (`Module.withActions`), from definition to correctness
+proof:
 
-1. `swap_schedulable`: the rule is allowed by the registers' matrices.  Each
-   connection reads one register and writes the other, and all reads come first.
-2. `swap_rule`: the rule really swaps.  This needs atomicity: as two separate
-   graph edges, the second read would see the value the first edge just wrote.
-3. `twoWrites_not_schedulable`: a rule writing `r2` twice is rejected
-   (`_write C _write`).
+1. `swap_orderable`: the rule passes the orderability lint under the
+   registers' matrices (each register reads before it writes).
+2. `swap_rule`: the rule really swaps, in every order the matrix allows.  This
+   needs atomicity: as two separate graph edges, the second read would see the
+   value the first edge just wrote.
+3. `twoWrites_void`: a rule writing `r2` twice is void (`_write C _write`).
 4. `countedRegister_refines`: an implementation of the register that also counts
    writes refines it, relative to every matrix.
 5. `swap_refines`: the swap design built from counted registers refines the swap
-   design built from registers.  It is an instance of `Design.refines_product`.
+   design built from registers, by substitution
+   (`Module.refines_cm_withActions_product`).
 -/
 
 namespace Graphiti
@@ -49,39 +52,41 @@ def regs : Module String (T × T) := (register T "r1" a).product (register T "r2
 def swapRule : Action String :=
   [⟨port "r1" "read", port "r2" "write"⟩, ⟨port "r2" "read", port "r1" "write"⟩]
 
-/-- The design. -/
-def swap : Design String (T × T) := ⟨regs T a b, [swapRule]⟩
-
-/-- The interface matrix of the two registers. -/
+/-- Each register reads before it writes; the two registers are independent. -/
 def regsCM : CM String := CM.sum (register T "r1" a).owns CM.readsBeforeWrite CM.readsBeforeWrite
 
-/-! ## 1. Schedulability -/
+/-- The design. -/
+def swap : Module String (T × T) := (regs T a b).withActions (regsCM T a) [swapRule]
 
-theorem swap_schedulable : Design.Schedulable (regsCM T a) [swapRule] := by
-  simp [Design.Schedulable, swapRule, Action.ports, regsCM, CM.sum, CM.readsBeforeWrite]
+/-! ## 1. Orderability -/
+
+theorem swap_orderable : swapRule.Orderable (regsCM T a) := by
+  simp [Action.Orderable, swapRule, Action.ports, regsCM, CM.readsBeforeWrite]
 
 /-! ## 2. The rule swaps -/
 
 variable {T a b}
 
 theorem swap_rule {x y x' y' : T} :
-    (regs T a b).fireAction swapRule (x, y) (x', y') ↔ x' = y ∧ y' = x := by
-  simp [Module.fireAction, swapRule, Action.events, exists_vals_succ, regs, Module.evStep_product,
-    Ev.ref]
+    (regs T a b).fire (regsCM T a) swapRule (x, y) (x', y') ↔ x' = y ∧ y' = x := by
+  simp [Module.fire, regs, swapRule, Action.events, exists_vals_succ, regsCM, Ev.ref,
+    List.filter_cons]
+  simp [Module.fireEv, List.perm_pair_iff, Ev.ref, CM.readsBeforeWrite]
   grind
 
 /-- The design has exactly one internal step: the swap. -/
-theorem swap_internals : (swap T a b).denote.internals = [(regs T a b).fireAction swapRule] := rfl
+theorem swap_internals : (swap T a b).internals = [(regs T a b).fire (regsCM T a) swapRule] := rfl
 
-/-! ## 3. A rejected rule -/
+/-! ## 3. A void rule -/
 
-variable (T a) in
 /-- `rule bad; r2 <= r1; r2 <= r1; endrule` -/
 def twoWrites : Action String :=
   [⟨port "r1" "read", port "r2" "write"⟩, ⟨port "r1" "read", port "r2" "write"⟩]
 
-theorem twoWrites_not_schedulable : ¬ Design.Schedulable (regsCM T a) [twoWrites] := by
-  simp [Design.Schedulable, twoWrites, Action.ports, regsCM, CM.sum, CM.readsBeforeWrite]
+theorem twoWrites_void {s s'} : ¬ (regs T a b).fire (regsCM T a) twoWrites s s' :=
+  Module.fire_void_of_not_orderable (by
+    simp [Action.Orderable, twoWrites, Action.ports, regsCM, CM.readsBeforeWrite,
+      List.pairwise_cons])
 
 /-! ## 4. An implementation of the register -/
 
@@ -115,9 +120,9 @@ theorem countedRegister_refines {n : String} {init : T} {cm : CM String} :
 /-! ## 5. The design built from implementations refines the design -/
 
 theorem swap_refines :
-    (Design.mk ((countedRegister T "r1" a).product (countedRegister T "r2" b)) [swapRule]).denote
-      ⊑[regsCM T a] (swap T a b).denote :=
-  Design.refines_product countedRegister_refines countedRegister_refines (swap_schedulable T a)
+    ((countedRegister T "r1" a).product (countedRegister T "r2" b)).withActions (regsCM T a)
+        [swapRule] ⊑[regsCM T a] swap T a b :=
+  Module.refines_cm_withActions_product countedRegister_refines countedRegister_refines
 
 end Swap
 

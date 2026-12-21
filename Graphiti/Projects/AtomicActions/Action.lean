@@ -15,11 +15,11 @@ public import Graphiti.Core.Graph.ExprLow
 
 An `Action` is a bundle of ordinary `Connection`s that fire together as one
 internal step: the generalisation of `Module.connect'` (one connection) to
-Bluespec-style rules that call several methods atomically.  Like a Bluespec
-rule, an action first reads all the outputs it uses, then writes all its inputs.
+Bluespec-style rules that call several methods atomically.  In which order its
+calls fire is decided by a conflict matrix, not here (`Semantics.lean`).
 
-`addActions` is built from two simpler operations, each with its own refinement
-lemma:
+Designs (`Module.withActions`, `Design.lean`) are built from two simpler
+operations, each with its own refinement lemma:
 - `addRules`: add internal rules, keeping every port (`refines_φ_addRules`);
 - `hide`: remove ports from the interface (`refines_φ_hide`).
 -/
@@ -180,16 +180,17 @@ section Actions
 variable {Ident : Type _}
 
 
-/-- An action: a bundle of ordinary connections fired atomically.  Like a
-Bluespec rule, it first reads every output it uses, then writes every input:
-each connection carries its value from its output to its input. -/
+/-- An action: a bundle of ordinary connections fired atomically.  Each
+connection carries one value between its output and its input. -/
 abbrev Action (Ident : Type _) := List (Connection Ident)
 
-/-- The ports an action touches, in firing order: all outputs, then all inputs. -/
+/-- The ports an action touches, listed outputs first (a listing, not an order
+of firing). -/
 def Action.ports (a : Action Ident) : List (PortRef Ident) :=
   a.map (fun c => .out c.output) ++ a.map (fun c => .inp c.input)
 
-/-- The events of an action, given one value per connection. -/
+/-- The calls of an action, given one value per connection, listed outputs
+first (a listing, not an order of firing). -/
 def Action.events (a : Action Ident) (vs : List (Σ T : Type, T)) : List (Ev Ident) :=
   List.zipWith (fun c v => .out c.output v) a vs ++ List.zipWith (fun c v => .inp c.input v) a vs
 
@@ -225,21 +226,6 @@ namespace Module
 
 variable {Ident : Type _} [DecidableEq Ident] {S I : Type _}
 
-/-! ## Firing actions -/
-
-/-- The single atomic step of an action: every connection fires, with nothing in between. -/
-def fireAction (m : Module Ident S) (a : Action Ident) : RelInt S :=
-  fun s s' => ∃ vs : List (Σ T : Type, T), vs.length = a.length ∧ m.evFires (a.events vs) s s'
-
-/-- Add actions: one new internal rule each, and every port they use leaves the
-interface.  Several actions may share a port: it is hidden only once all rules
-are in place. -/
-def addActions (m : Module Ident S) (as : List (Action Ident)) : Module Ident S :=
-  (m.addRules (as.map m.fireAction)).hide (as.flatMap Action.inputs) (as.flatMap Action.outputs)
-
-/-- Add a single action. -/
-def addAction (m : Module Ident S) (a : Action Ident) : Module Ident S := m.addActions [a]
-
 /-! ## Batches on extended and hidden modules -/
 
 /-- Whether a port is removed by `hide ins outs`. -/
@@ -265,16 +251,6 @@ theorem evFires_hide {m : Module Ident S} {ins outs} {b : List (Ev Ident)} {s s'
   induction b generalizing s with
   | nil => simp
   | cons e es ih => simp only [evFires_cons, evStep_hide, ih, List.mem_cons, forall_eq_or_imp]; grind
-
-instance MatchInterface_addActions {imod : Module Ident I} {smod : Module Ident S}
-    [MatchInterface imod smod] {as : List (Action Ident)} :
-    MatchInterface (imod.addActions as) (smod.addActions as) :=
-  inferInstanceAs (MatchInterface ((imod.addRules _).hide _ _) ((smod.addRules _).hide _ _))
-
-instance MatchInterface_addAction {imod : Module Ident I} {smod : Module Ident S}
-    [MatchInterface imod smod] {a : Action Ident} :
-    MatchInterface (imod.addAction a) (smod.addAction a) :=
-  inferInstanceAs (MatchInterface (imod.addActions [a]) (smod.addActions [a]))
 
 end Module
 

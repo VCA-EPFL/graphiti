@@ -17,12 +17,11 @@ matrix, with the *same* matrix (or the combined one for products):
 
 - `refines_cm_refl`, `refines_cm_trans`: it is a preorder;
 - `refines_cm_addRules`: adding internal rules simulated by the spec;
-- `refines_cm_addActions`: adding actions the matrix allows;
 - `refines_cm_hide`: removing ports from the interface;
 - `refines_cm_product`: putting two modules side by side, relative to `CM.sum`.
 
-Because the matrix survives `addActions`, several rules may call the same
-method, and a design can itself be used as a submodule of a larger design.
+Adding actions (`refines_cm_withActions`, `Design.lean`) is built from the
+first two.
 -/
 
 open Batteries (AssocList)
@@ -102,31 +101,6 @@ theorem refines_cm_addRules {cm : CM Ident} {ris : List (RelInt I)} {rss : List 
   obtain ⟨mm, φ, href, hinit⟩ := h
   exact ⟨inferInstance, φ, refines_cm_φ_addRules href (hsim mm φ href), hinit⟩
 
-/-- One allowed action of the implementation is one action of the spec, with
-internal steps around it. -/
-theorem sim_fireAction [MatchInterface imod smod] {cm : CM Ident} {φ} {a : Action Ident}
-    (h : refines_cm_φ imod smod cm φ) (hadm : a.ports.Pairwise cm) {i s i'}
-    (hφ : φ i s) (hf : imod.fireAction a i i') :
-    ∃ s₁ s₂ s', existSR smod.internals s s₁ ∧ smod.fireAction a s₁ s₂
-      ∧ existSR smod.internals s₂ s' ∧ φ i' s' := by
-  obtain ⟨vs, hlen, hf⟩ := hf
-  have hadm' : cm.Admissible (a.events vs) := by
-    simpa [CM.Admissible, ← a.events_ref hlen, List.pairwise_map] using hadm
-  obtain ⟨s₁, s₂, m, hex₁, hfs, hex₂, hφ'⟩ := (h i s hφ).batch _ _ hadm' hf
-  exact ⟨s₁, s₂, m, hex₁, ⟨vs, hlen, hfs⟩, hex₂, hφ'⟩
-
-theorem refines_cm_φ_addActionRules [MatchInterface imod smod] {cm : CM Ident} {φ}
-    {as : List (Action Ident)} (h : refines_cm_φ imod smod cm φ)
-    (hadm : ∀ a ∈ as, a.ports.Pairwise cm) :
-    refines_cm_φ (imod.addRules (as.map imod.fireAction)) (smod.addRules (as.map smod.fireAction)) cm φ := by
-  apply refines_cm_φ_addRules h
-  intro ri hri i s i' hφ hr
-  obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hri
-  obtain ⟨s₁, s₂, s', hex₁, hfs, hex₂, hφ'⟩ := sim_fireAction h (hadm a ha) hφ hr
-  have hstep := existSR.step (rules := as.map smod.fireAction ++ smod.internals) s₁ s₂ s'
-    (smod.fireAction a) (List.mem_append_left _ (List.mem_map_of_mem ha)) hfs (existSR_append_right _ _ _ _ hex₂)
-  exact ⟨s', existSR_transitive _ _ _ _ (existSR_append_right _ _ _ _ hex₁) hstep, hφ'⟩
-
 theorem refines_cm_φ_hide [MatchInterface imod smod] {cm : CM Ident} {φ} {ins outs}
     (h : refines_cm_φ imod smod cm φ) :
     refines_cm_φ (imod.hide ins outs) (smod.hide ins outs) cm φ := by
@@ -141,20 +115,6 @@ theorem refines_cm_hide {cm : CM Ident} {ins outs} (h : imod ⊑[cm] smod) :
     imod.hide ins outs ⊑[cm] smod.hide ins outs := by
   obtain ⟨mm, φ, href, hinit⟩ := h
   exact ⟨inferInstance, φ, refines_cm_φ_hide href, hinit⟩
-
-/-- **Actions are free**: actions allowed by the interface matrix preserve
-refinement, and the matrix still holds for the remaining ports.  No mover
-reasoning is needed at this level. -/
-theorem refines_cm_addActions {cm : CM Ident} {as : List (Action Ident)}
-    (h : imod ⊑[cm] smod) (hadm : ∀ a ∈ as, a.ports.Pairwise cm) :
-    imod.addActions as ⊑[cm] smod.addActions as := by
-  obtain ⟨mm, φ, href, hinit⟩ := h
-  exact ⟨inferInstance, φ, refines_cm_φ_hide (refines_cm_φ_addActionRules href hadm), hinit⟩
-
-theorem refines_cm_addAction {cm : CM Ident} {a : Action Ident}
-    (h : imod ⊑[cm] smod) (hadm : a.ports.Pairwise cm) :
-    imod.addAction a ⊑[cm] smod.addAction a :=
-  refines_cm_addActions h (by simpa using hadm)
 
 end Actions
 
@@ -294,7 +254,5 @@ end Module
 end Graphiti
 
 #print axioms Graphiti.Module.refines_cm_trans
-#print axioms Graphiti.Module.refines_cm_addActions
-#print axioms Graphiti.Module.refines_cm_addAction
 #print axioms Graphiti.Module.refines_cm_hide
 #print axioms Graphiti.Module.refines_cm_product

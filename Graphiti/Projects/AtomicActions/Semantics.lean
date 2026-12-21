@@ -10,9 +10,9 @@ public import Graphiti.Projects.AtomicActions.Congruence
 @[expose] public section
 
 /-!
-# Order-free action semantics (experimental)
+# What an action does
 
-The direction worked out in `notes/action-order.md`:
+The semantics worked out in `notes/action-order.md`:
 - the conflict matrix is the only source of order: an action fires its calls in
   *some* order that the matrix allows, and no order is fixed by hand;
 - a wire is undirected: its two ends carry the same value, nothing more (W);
@@ -23,6 +23,8 @@ The direction worked out in `notes/action-order.md`:
 
 Main results:
 - `fire_void`: an action whose calls cannot be ordered never fires;
+  `Action.Orderable` is the corresponding check on ports (a lint, not a proof
+  obligation: see `Design.lean`);
 - `fireEv_product` (separation): if the matrix constrains nothing across the
   two sides of a product, the product fires a bag of calls exactly when each
   side fires its own; `fireEv_sum`: the same along a `CM.sum`, each side under
@@ -98,6 +100,10 @@ proved by unfolding: `simp` cannot discharge a side condition such as
     (readsBeforeWrite : CM Ident) (.out p) y :=
   trivial
 
+@[simp] theorem readsBeforeWrite_inp {p : InternalPort Ident} {y} :
+    ¬ (readsBeforeWrite : CM Ident) (.inp p) y :=
+  id
+
 @[simp] theorem writesBeforeReads_inp_out {p q : InternalPort Ident} :
     (writesBeforeReads : CM Ident) (.inp p) (.out q) :=
   trivial
@@ -123,6 +129,10 @@ def Separates (cm : CM Ident) (own : PortRef Ident → Bool) : Prop :=
 /-- Every pair may come in either order.  A lemma rather than unfolding `top`,
 so that `simp` can discharge side conditions like `top p q`. -/
 @[simp] theorem top_apply {p q : PortRef Ident} : (top : CM Ident) p q := trivial
+
+theorem sum_top {own : PortRef Ident → Bool} : sum own top top = (top : CM Ident) := by
+  funext x y
+  simp
 
 @[simp] theorem top_separates {own : PortRef Ident → Bool} : (top : CM Ident).Separates own := by
   simp [Separates]
@@ -167,6 +177,17 @@ theorem fire_void {cm : CM Ident} {m : Module Ident S} {a : Action Ident}
     {s s'} : ¬ m.fire cm a s s' := by
   rintro ⟨vs, hl, o, hp, ha, -⟩
   exact h vs hl (ha.orderable_of_perm hp)
+
+/-- **The orderability lint.**  Every two calls of the action may come in one
+order or the other.  Checked on ports, without values; an action that fails
+it never fires (`fire_void_of_not_orderable`). -/
+def _root_.Graphiti.Action.Orderable (cm : CM Ident) (a : Action Ident) : Prop :=
+  a.ports.Pairwise (fun x y => cm x y ∨ cm y x)
+
+theorem fire_void_of_not_orderable {cm : CM Ident} {m : Module Ident S} {a : Action Ident}
+    (h : ¬ a.Orderable cm) {s s'} : ¬ m.fire cm a s s' := by
+  refine fire_void fun vs hl ho => h ?_
+  simpa [Action.Orderable, CM.Orderable, ← a.events_ref hl, List.pairwise_map] using ho
 
 /-- An action with one wire fires its two calls in one of the two orders. -/
 theorem fire_single {cm : CM Ident} {m : Module Ident S} {c : Connection Ident} {s s'} :

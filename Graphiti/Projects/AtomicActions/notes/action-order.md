@@ -92,8 +92,9 @@ fire cm m a s s' := ∃ values, ∃ admissible order o, evFires o s s'
 - **Void.** If no admissible order exists (a C pair, a cycle in the CM, or
   under (D) a cycle through wires), the definition gives the empty relation: the action never fires. No separate
   legality condition is needed.
-- **`Schedulable`** becomes a decidable check that an action is not void. It is
-  a lint, not something the meaning depends on.
+- **`Schedulable`** becomes a check that an action is not void
+  (`Action.Orderable`, with `fire_void_of_not_orderable`). It is a lint, not
+  something the meaning depends on.
 - **Obligation.** This is a theorem about a module and its matrix, not part of
   the definition. `Commutes m cm` says: every CF pair of ports of `m` commutes
   exactly (`p;q = q;p`). With it, all admissible orders give the same relation,
@@ -404,7 +405,7 @@ orders give one spec result: each set of calls has a single meaning, and every
 
 ## 6. Option (iii): CM at the leaves, theorems for composites
 
-Proved in `OrderFree/Theory.lean` and `OrderFree/Design.lean`.
+Proved in `Theory.lean` and `Design.lean`.
 
 - **Leaves.** A primitive (`register`, `fifo`, `pure`) declares its matrix and
   proves `Commutes` once (`register_commutes`). A matrix without CF pairs gives
@@ -428,8 +429,9 @@ Proved in `OrderFree/Theory.lean` and `OrderFree/Design.lean`.
   firing it in some allowed order; its ports leave the interface.
 - **Substitution** (`refines_cm_withActions`): `bi ⊑[cm] bs` gives
   `bi.withActions cm rules ⊑[cm] bs.withActions cm rules`, with **no
-  schedulability hypothesis**. The fixed-order layer needed every rule to be
-  admissible (`Design.Schedulable`), because its fixed order might not be. Now an
+  schedulability hypothesis**. The first, fixed-order version of the layer
+  (removed since) needed every rule to be admissible, because its fixed order
+  might not be. Now an
   action that fires does so in an allowed order, which is exactly the kind of
   batch `⊑[cm]` transfers, and a void action is void on both sides. This is the
   payoff of Q3 (void by definition): schedulability becomes a lint.
@@ -442,7 +444,7 @@ Proved in `OrderFree/Theory.lean` and `OrderFree/Design.lean`.
   that (W) gives (`copy_bypass_directed`).
   - Open: (W) = (D) for loop-free actions in general (wires plus SB pairs
     acyclic, under `Commutes`). This needs a topological-sort argument.
-- **Modularity** (`OrderFree/Chain.lean`). `chain m₁ m₂ o i` is the design
+- **Modularity** (`Examples/Chain.lean`). `chain m₁ m₂ o i` is the design
   with one wire from `m₁` to `m₂`. The only design proof is
   `chain_refines_queue`: two queues in a row implement a queue. Then
   `chain_queues` (two queue implementations in a row implement a queue) follows
@@ -459,19 +461,28 @@ Proved in `OrderFree/Theory.lean` and `OrderFree/Design.lean`.
 
 ## 7. Lean files
 
-`OrderFree/` (build: `lake build Graphiti.Projects.AtomicActions.OrderFree.Litmus
-Graphiti.Projects.AtomicActions.OrderFree.Chain`), without `sorry`:
+This is now the only semantics of the layer (build: `lake build
+Graphiti.Projects.AtomicActions`), without `sorry`.  The first version, with
+outputs fired before inputs, has been removed; its examples were re-proved on
+this one.
 
 - `Semantics.lean`: `fire` (some order allowed by the CM, undirected wires),
-  `Commutes`, void-by-definition (`fire_void`), separation (`fireEv_product`,
-  `fireEv_sum`), node elimination (`fireEv_elim`), one wire across a product
-  (`fire_wire`).
-- `Nodes.lean`: `pure f` and `fork2`, with their datasheets.
+  `Commutes`, void-by-definition (`fire_void`), the orderability lint
+  (`Action.Orderable`), separation (`fireEv_product`, `fireEv_sum`), node
+  elimination (`fireEv_elim`), one wire across a product (`fire_wire`).
+- `Primitives/Nodes.lean`: `pure f` and `fork2`, with their datasheets.
 - `Theory.lean`: order irrelevance, compositionality of `Commutes`, directed
   wires as a matrix.
 - `Design.lean`: `withActions`, substitution.
-- `Chain.lean`: pipelines and their reuse (modularity).
-- `Litmus.lean`, the cases of §4:
+- `Connect.lean`: a graph edge is a one-connection action under any matrix
+  that orients it (`withActions_single_eq_connect'`).
+- `Examples/Chain.lean`: pipelines and their reuse (modularity).
+- `Examples/Swap.lean`, `Examples/Pipeline.lean`, `Examples/Inbox.lean`: the
+  examples of the first version, re-proved.  The pipeline and a queue replace
+  each other in both directions (`queue_refines_pipe` via movers under
+  `CM.outputsFirst`), and `dup` inside a producer enqueues the same value twice
+  (`dup_fire`).
+- `Examples/Litmus.lean`, the cases of §4:
   - L1: register reads commute (`register_commutes`).
   - L2: `r <= r` on a normal register changes nothing (`copy_register`).
   - L2/L9: `r <= r` on a bypass register stores any value (`copy_bypass`); with
@@ -506,9 +517,7 @@ which has no side condition.
 
 ## 8. Next steps
 
-- Migrate: re-express the fixed-order layer's examples on `withActions`
-  (Swap, Pipeline both directions, Inbox), then remove the fixed-order
-  `fireAction`/`addActions`/`Design`, so that one semantics remains.
 - (W) = (D) on loop-free actions, under `Commutes`.
-- The lints as definitions: orderable, loop-free, transient nodes used once.
+- The remaining lints as definitions: loop-free, transient nodes used once
+  (orderable is `Action.Orderable`).
 - Methods as actions, and the derived interface matrix of a design.
