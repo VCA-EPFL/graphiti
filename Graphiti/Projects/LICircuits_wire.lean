@@ -2889,16 +2889,14 @@ reduction_by
 def buffer_D_m (s : String := "") : StringModule (Named s (D × D)) :=
  {
   inputs := [(↑"in", ⟨ Named s!"{s}.in" D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩)].toAssocList,
-  outputs := [(↑"out", ⟨ Named s!"{s}.out" D, λ s tt s' => s = s' ∧ tt = s.2 ⟩)].toAssocList
-  internals := [λ s s' => s.2 <+: s'.2 ∧ s'.2 <+: s.1 ∧ s'.1 = s.1]
+  outputs := [(↑"out", ⟨ Named s!"{s}.out" D, λ s tt s' => s.2 <+: tt ∧ tt <+: s.1 ∧ s'.2 = tt ∧ s'.1 = s.1⟩)].toAssocList,
   init_state := λ s => s = default
  }
 
 def buffer_DV_m (s : String := "") : StringModule (Named s (DV × DV)) :=
  {
   inputs := [(↑"in", ⟨ Named s!"{s}.in" DV, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩)].toAssocList,
-  outputs := [(↑"out", ⟨ Named s!"{s}.out" DV, λ s tt s' => s = s' ∧ tt = s.2 ⟩)].toAssocList
-  internals := [λ s s' => s.2 <+: s'.2 ∧ s'.2 <+: s.1 ∧ s'.1 = s.1]
+  outputs := [(↑"out", ⟨ Named s!"{s}.out" DV, λ s tt s' => s.2 <+: tt ∧ tt <+: s.1 ∧ s'.2 = tt ∧ s'.1 = s.1⟩)].toAssocList,
   init_state := λ s => s = default
  }
 
@@ -2997,8 +2995,8 @@ def φ (i : wire_top_m_t) (s : h2t_t2h_buf_m_t) : Prop :=
   s_h_v = i_v ∧
   s_h_r = i_r ∧
   -- outputs
-  s_bd_out = i_d.take minLen ∧
-  s_bv_out = i_v.take minLen ∧
+  s_bd_out <+: i_d.take minLen ∧
+  s_bv_out <+: i_v.take minLen ∧
   s_t_ro = s_h_r ∧
 
   -- 2 buffers
@@ -3764,27 +3762,33 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
         dsimp [reducePortMapgetIO] at v hi
         obtain ⟨ hmid, hv ⟩ := hi
         subst hmid
+        have htake_pre : i_d.take (min i_d.length (min i_v.length i_r.length)) <+: s_bd_in := by
+          rw [h8, h14]; exact List.prefix_append _ _
         refine ⟨ ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, s_h_v, s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩,
-                 ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, s_h_v, s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩, ?_⟩
+                 ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, i_d.take (min i_d.length (min i_v.length i_r.length)) ⟩,
+                   ⟨ s_h_d, s_h_v, s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩, ?_⟩
         refine ⟨existSR.done _, ?_, ?_⟩
         · dsimp [reducePortMapgetIO, Module.liftL, Module.liftR]
-          rw [hv, h5]
-          and_intros <;> rfl
+          rw [hv]
+          repeat' first | exact h5 | exact htake_pre | rfl | constructor
         · simp only [φ]
-          exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩
+          exact ⟨h1, h2, h3, h4, List.prefix_refl _, h6, h7, h8, htake_pre, h10, h11, h12, h13, h14, h15, h16, h17⟩
       · -- vo output
         rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
         dsimp [reducePortMapgetIO] at v hi
         obtain ⟨ hmid, hv ⟩ := hi
         subst hmid
+        have htake_pre_v : i_v.take (min i_d.length (min i_v.length i_r.length)) <+: s_bv_in := by
+          rw [h15]; exact List.prefix_append _ _
         refine ⟨ ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, s_h_v, s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩,
-                 ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, s_h_v, s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩, ?_⟩
+                 ⟨⟨ s_bv_in, i_v.take (min i_d.length (min i_v.length i_r.length)) ⟩, ⟨ s_bd_in, s_bd_out ⟩,
+                   ⟨ s_h_d, s_h_v, s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩, ?_⟩
         refine ⟨existSR.done _, ?_, ?_⟩
         · dsimp [reducePortMapgetIO, Module.liftL, Module.liftR]
-          rw [hv, h6]
-          and_intros <;> rfl
+          rw [hv]
+          repeat' first | exact h6 | exact htake_pre_v | rfl | constructor
         · simp only [φ]
-          exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩
+          exact ⟨h1, h2, h3, h4, h5, List.prefix_refl _, h7, h8, h9, h10, htake_pre_v, h12, h13, h14, h15, h16, h17⟩
       · -- ri output
         rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
         dsimp [reducePortMapgetIO] at v hi
