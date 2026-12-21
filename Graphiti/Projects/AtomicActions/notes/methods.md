@@ -1,6 +1,6 @@
 # Methods as actions, and the matrix a design gets from its parts
 
-Discussion draft. Nothing here is implemented. It builds on
+Design note. Steps 1 and 2 are implemented (§7). It builds on
 `notes/action-order.md`: (W) wires, the CM as the only source of order, void
 by definition, optional `Commutes`, fan-out by `fork2` nodes.
 
@@ -373,3 +373,46 @@ unfused one. This is where a matrix between *rules* appears.
 several rules. Its "rule ordering" is the "inside one step" row. Without
 clocks, rules are separate steps unless merged, and the CM between rules only
 appears through merging.
+
+## 7. Implemented, and one finding
+
+`Ports.lean` and `Examples/Methods.lean`, without `sorry`.
+
+- `DPort`, `Module.withPorts cm meth B rules ins outs`: design ports (an
+  action with at most one open end, or a `Unit` input), rules under methods.
+  Only declared ports are visible; a leftover port is declared with an empty
+  action (`evStep_withPorts_leftover_inp/out`).
+- `evStep_withPorts`: a design port's step is its bag of calls, fired on the
+  body in some allowed order.
+- `CM.derived`: the derived matrix.
+- `Methods`, `fireM`, `fireM_void`: a rule that splits a method is void.
+  With every port its own method, the rules are those of `withActions`
+  (`withPorts_internals_single`).
+- `sim_batch_withPorts`: every batch of design ports allowed by the derived
+  matrix carries over from an implementation of the body to its spec.
+- `refines_cm_withPorts_of_no_internals`: substitution, when the body's spec
+  has no internal rules.
+- `Commutes.withPorts`: commutation lifts to the derived matrix (theorem 3).
+  It needs the body's `Commutes`, so Q-M7 (nodes) is still open.
+- Cases: counter (M3, `counter_matrix`, `counter_inc`), `exch` (M6,
+  `exch_order`, `exch_call`, `exch_commutes`, `exch_subst`), methods
+  (`split_void`, and `swap_via_exch`: a rule calling the whole `exch` method
+  swaps two registers atomically).
+
+**Finding: Graphiti's ordinary refinement is asymmetric.** In `comp_refines`,
+the spec takes an *input* step first (internal steps only after it), and an
+*output* step last (internal steps only before it). That shape fits a graph
+edge, "output, then input": internal steps before the output, after the input.
+A design port's bag can mix inputs and outputs in any allowed order, so the
+spec may need internal steps on both sides. The batch clause of `⊑[cm]` allows
+that; the single-step clauses do not. Hence full substitution is proved only
+when the body's spec has no internal rules (`existSR` is then trivial), and
+the general case is open. Options:
+- (a) Keep Graphiti's `⊑` and add a hypothesis: the spec fires the bag of each
+  input port without preparation, and of each output port without tidy-up.
+- (b) Base `⊑[cm]` on weak simulation (internal steps before and after every
+  step), which is what the batch clause already says. `⊑` still implies it,
+  but it is no longer equivalent to `⊑[⊥]`.
+- (c) Classify design ports by their bags: a port whose bag has no output of
+  a submodule with internal rules may be an input, and so on.
+

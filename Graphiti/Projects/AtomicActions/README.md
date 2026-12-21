@@ -49,12 +49,14 @@ what `⊑[cm]` adds.
 | `Theory.lean` | `Commutes` and order irrelevance, directed wires as a stricter matrix (`CM.directed`) |
 | `Design.lean` | The language: `withActions`, substitution |
 | `Connect.lean` | A graph edge *is* a one-connection action |
+| `Ports.lean` | Design ports (actions with an open end), methods, the derived matrix; batches carry over, substitution for specs without internal rules, commutation lifts |
 | `Primitives/` | `prim1` (one input and one output method), `register`, `fifo`, `slot`; `pureNode` and `fork2Node` (`Nodes.lean`); all with datasheets |
 | `Examples/Litmus.lean` | The litmus cases of `notes/action-order.md`, proved |
 | `Examples/Swap.lean` | Register swap: from rule to correctness of an implementation |
 | `Examples/Chain.lean` | Modularity: one two-stage proof gives pipelines of any shape |
 | `Examples/Pipeline.lean` | Two-FIFO pipeline vs queue, both directions; the pipeline used inside a larger design |
 | `Examples/Inbox.lean` | Counterexample: `⊑` holds, `⊑[cm]` fails, and the failing mover fact |
+| `Examples/Methods.lean` | Counter and `exch` as designs with ports; a call that splits a method is void |
 
 ### Actions
 
@@ -203,11 +205,12 @@ def swap : Module String (T × T) := (regs T a b).withActions (regsCM T a) [swap
 
 ## Limitations and next steps
 
-- **Methods are submodule ports.**  A design's methods are the ports its rules
-  do not use.  A Bluespec method that is itself an action, i.e. one external
-  call that atomically calls several submethods, is not supported yet.  The
-  closest existing construction is the atomic fan-out (`atomicMergeProduct`) on
-  the `ek/sequentialization` branch.
+- **Design ports and substitution.**  Design ports (`Ports.lean`) are
+  actions with an open end, and methods group ports that callers fire
+  together.  Full substitution for designs with ports is proved only when the
+  body's spec has no internal rules: Graphiti's `⊑` lets internal steps come
+  only after an input and only before an output, and a design port can mix
+  both (`notes/methods.md` §7).
 - **Orderability is a lint, not yet a decision procedure.**  It is a
   definition (`Action.Orderable`), checked by `simp` on concrete actions.
 - **Directed vs undirected wires.**  Directed wires are a stricter matrix

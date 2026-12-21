@@ -1,0 +1,201 @@
+/-
+Copyright (c) 2026 VCA Lab, EPFL. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+-/
+
+module
+
+public import Graphiti.Projects.AtomicActions.Ports
+public import Graphiti.Projects.AtomicActions.Examples.Litmus
+
+@[expose] public section
+
+/-!
+# Litmus cases for design ports and methods
+
+The cases of `notes/methods.md` §3.
+
+- **M3, counter.**  `get` (the register's `read`) and `inc` (a `Unit` port
+  firing `r <= f r`).  The derived matrix is Bluespec's: `get` before `inc`,
+  `inc` conflicts with itself (`counter_matrix`), and it follows from the
+  register's matrix alone.
+- **M6, argument and result.**  `exch(x)` returns the old value and stores
+  `x`: two ports, `exch_out` and `exch_in`, both opening on the register.
+  - The order between them is derived (`exch_order`).
+  - A caller firing both in one batch gets the old value and stores `x`
+    (`exch_call`).
+  - Commutation lifts from the register (`exch_commutes`).
+  - Substitution: `exch` on a register that counts its writes refines `exch`,
+    relative to the derived matrix (`exch_subst`).
+- **Methods.**  `exch_out` and `exch_in` form one method.  A rule of an outer
+  design that calls only `exch_in` is void (`split_void`).  A rule that calls
+  both swaps the register with another one, through the method
+  (`swap_via_exch`).
+-/
+
+namespace Graphiti
+
+namespace AtomicActions
+
+namespace MethodCases
+
+open Module
+
+variable {T : Type}
+
+/-! ## M3: counter -/
+
+section Counter
+
+variable {f : T → T} {init : T}
+
+/-- `inc`: a `Unit` port firing the counter's step. -/
+def counterIns : Ports String := [(port "x" "inc", ⟨Litmus.step, none⟩)]
+
+/-- `get`: the register's `read`, renamed. -/
+def counterOuts : Ports String := [(port "x" "get", ⟨[], some (port "r" "read")⟩)]
+
+variable (T f init) in
+def counter : Module String (T × List T) :=
+  (Litmus.counterBody T f init).withPorts (Litmus.counterCM T init) Methods.single [] counterIns
+    counterOuts
+
+variable (T init) in
+def counterDCM : CM String := CM.derived (Litmus.counterCM T init) counterIns counterOuts
+
+/-- The derived matrix: `get` before `inc`, `inc C inc`, `get CF get`. -/
+theorem counter_matrix :
+    counterDCM T init (.out (port "x" "get")) (.inp (port "x" "inc")) ∧
+      ¬ counterDCM T init (.inp (port "x" "inc")) (.out (port "x" "get")) ∧
+      ¬ counterDCM T init (.inp (port "x" "inc")) (.inp (port "x" "inc")) ∧
+      counterDCM T init (.out (port "x" "get")) (.out (port "x" "get")) := by
+  simp [counterDCM, CM.derived, portCalls, counterIns, counterOuts, DPort.calls, Action.ports,
+    Litmus.step, Litmus.counterCM]
+
+/-- `inc` applies `f`. -/
+theorem counter_inc {x x' : T} {q' : List T} :
+    (counter T f init).evStep (.inp (port "x" "inc") ⟨Unit, ()⟩) (x, []) (x', q') ↔
+      x' = f x ∧ q' = [] := by
+  rw [counter, evStep_withPorts_unit (a := Litmus.step) (by simp [counterIns])]
+  simp [Litmus.counter]
+
+end Counter
+
+/-! ## M6: argument and result in one call -/
+
+section Exch
+
+variable {init : T}
+
+def exchIns : Ports String := [(port "x" "exch_in", ⟨[], some (port "r" "write")⟩)]
+
+def exchOuts : Ports String := [(port "x" "exch_out", ⟨[], some (port "r" "read")⟩)]
+
+variable (T init) in
+/-- `exch(x)`: return the register's value and store `x`. -/
+def exch : Module String T :=
+  (register T "r" init).withPorts CM.readsBeforeWrite Methods.single [] exchIns exchOuts
+
+/-- The derived matrix of `exch`. -/
+def exchCM : CM String := CM.derived CM.readsBeforeWrite exchIns exchOuts
+
+@[simp] theorem exch_inp {p v s s'} :
+    (exch T init).evStep (.inp p v) s s' ↔ p = port "x" "exch_in" ∧ v = ⟨T, s'⟩ := by
+  by_cases hp : p = port "x" "exch_in"
+  · subst hp
+    rw [exch, evStep_withPorts_leftover_inp (ins := exchIns) (q := port "r" "write") (by simp [exchIns])]
+    simp
+  · have h : exchIns.lookup p = none := by simp [exchIns, lookup_cons_ite, hp]
+    simp [exch, evStep_withPorts_inp_none h, hp]
+
+@[simp] theorem exch_out {p v s s'} :
+    (exch T init).evStep (.out p v) s s' ↔ p = port "x" "exch_out" ∧ v = ⟨T, s⟩ ∧ s' = s := by
+  by_cases hp : p = port "x" "exch_out"
+  · subst hp
+    rw [exch, evStep_withPorts_leftover_out (outs := exchOuts) (q := port "r" "read") (by simp [exchOuts])]
+    simp
+  · have h : exchOuts.lookup p = none := by simp [exchOuts, lookup_cons_ite, hp]
+    simp [exch, evStep_withPorts_out_none h, hp]
+
+@[simp] theorem exch_owns_inp {p} : (exch T init).owns (.inp p) = decide (p = port "x" "exch_in") := by
+  simp [exch, exchIns, lookup_cons_ite, apply_ite]
+
+@[simp] theorem exch_owns_out {p} : (exch T init).owns (.out p) = decide (p = port "x" "exch_out") := by
+  simp [exch, exchOuts, lookup_cons_ite, apply_ite]
+
+/-- The order inside the method is derived from the register's: `exch_out`
+before `exch_in`, not the reverse. -/
+theorem exch_order :
+    exchCM (.out (port "x" "exch_out")) (.inp (port "x" "exch_in")) ∧
+      ¬ exchCM (.inp (port "x" "exch_in")) (.out (port "x" "exch_out")) := by
+  simp [exchCM, CM.derived, portCalls, exchIns, exchOuts, DPort.calls, Action.ports,
+    CM.readsBeforeWrite]
+
+/-- **M6.**  A caller firing both ports in the derived order gets the old value
+and stores `x`. -/
+theorem exch_call {x y r r' : T} :
+    (exch T init).evFires [.out (port "x" "exch_out") ⟨T, y⟩, .inp (port "x" "exch_in") ⟨T, x⟩] r r' ↔
+      y = r ∧ r' = x := by
+  simp
+  grind
+
+/-- Commutation lifts from the register to `exch`. -/
+theorem exch_commutes : (exch T init).Commutes exchCM :=
+  Commutes.withPorts Litmus.register_commutes
+
+/-- Substitution: `exch` built on a register that counts its writes refines
+`exch`, relative to the derived matrix. -/
+theorem exch_subst :
+    (Swap.countedRegister T "r" init).withPorts CM.readsBeforeWrite Methods.single [] exchIns exchOuts
+      ⊑[exchCM] exch T init :=
+  refines_cm_withPorts_of_no_internals rfl Swap.countedRegister_refines
+
+/-- `exch_out` and `exch_in` form one method. -/
+def exchMethods : Methods String := fun p =>
+  if p = .out (port "x" "exch_out") ∨ p = .inp (port "x" "exch_in") then
+    [.out (port "x" "exch_out"), .inp (port "x" "exch_in")]
+  else [p]
+
+variable {c₀ : T}
+
+/-- The outer body: `exch` and a register `c`. -/
+abbrev outer (T : Type) (init c₀ : T) : Module String (T × T) :=
+  (exch T init).product (register T "c" c₀)
+
+/-- The outer matrix: `exch`'s derived matrix, and `c`'s. -/
+def outerCM (T : Type) (init : T) : CM String :=
+  CM.sum (exch T init).owns exchCM CM.readsBeforeWrite
+
+/-- A rule that calls only `exch_in` splits the method: void. -/
+theorem split_void {s s'} :
+    ¬ (outer T init c₀).fireM (outerCM T init) exchMethods
+      [⟨port "c" "read", port "x" "exch_in"⟩] s s' :=
+  fireM_void (by simp [Methods.Complete, exchMethods, Action.ports])
+
+/-- A rule that calls the whole method swaps `r` and `c`, atomically. -/
+theorem swap_via_exch {r c r' c' : T} :
+    (outer T init c₀).fireM (outerCM T init) exchMethods
+      [⟨port "x" "exch_out", port "c" "write"⟩, ⟨port "c" "read", port "x" "exch_in"⟩]
+      (r, c) (r', c') ↔ r' = c ∧ c' = r := by
+  simp [fireM, Methods.Complete, exchMethods, Action.ports, fire, Action.events, exists_vals_succ,
+    outerCM, Ev.ref]
+  simp [fireEv, List.perm_pair_iff, Ev.ref, exchCM, CM.derived, portCalls, exchIns, exchOuts,
+    List.lookup, DPort.calls, Action.ports, CM.readsBeforeWrite]
+  grind
+
+end Exch
+
+end MethodCases
+
+end AtomicActions
+
+end Graphiti
+
+#print axioms Graphiti.AtomicActions.MethodCases.counter_matrix
+#print axioms Graphiti.AtomicActions.MethodCases.counter_inc
+#print axioms Graphiti.AtomicActions.MethodCases.exch_order
+#print axioms Graphiti.AtomicActions.MethodCases.exch_call
+#print axioms Graphiti.AtomicActions.MethodCases.exch_commutes
+#print axioms Graphiti.AtomicActions.MethodCases.exch_subst
+#print axioms Graphiti.AtomicActions.MethodCases.split_void
+#print axioms Graphiti.AtomicActions.MethodCases.swap_via_exch
