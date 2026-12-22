@@ -22,7 +22,10 @@ of the spec* at a time, which is what a Bluespec conflict matrix tabulates:
   rules move past every input that may follow another input, then ordinary
   refinement gives `⊑[cm]`;
 - `refines_cm_of_no_internals`: a spec without internal rules satisfies every
-  matrix.
+  matrix;
+- `refines_cm_of_lockstep`: so does a spec whose internal rules are not needed
+  around port events.  Movers matter only when a port of the implementation
+  does work that the spec does in internal rules.
 
 Proof idea (Lipton reduction): an admissible batch is "outputs, then inputs".
 The spec's preparation steps before each output are pulled to the front
@@ -159,6 +162,29 @@ theorem refines_cm_of_refines_no_internals {Ident : Type _} [DecidableEq Ident] 
   exact ⟨mm, φ, refines_cm_of_no_internals href hint, hinit⟩
 
 
+/-- **Lockstep.**  If the spec answers every port event with that event alone,
+no internal step around it, refinement holds relative to every matrix, with no
+mover fact.  Internal rules are still free on both sides. -/
+theorem refines_cm_of_lockstep {Ident : Type _} [DecidableEq Ident] {I S : Type _}
+    {imod : Module Ident I} {smod : Module Ident S} [MatchInterface imod smod] {φ : I → S → Prop}
+    (hev : ∀ e i s i', φ i s → imod.evStep e i i' → ∃ s', smod.evStep e s s' ∧ φ i' s')
+    (hint : ∀ r ∈ imod.internals, ∀ i s i', φ i s → r i i' →
+      ∃ s', existSR smod.internals s s' ∧ φ i' s') {cm : CM Ident} :
+    refines_cm_φ imod smod cm φ := by
+  intro i s hφ
+  refine ⟨fun r i' hr h => hint r hr i s i' hφ h, fun b i' hadm hf => ?_⟩
+  clear hadm
+  suffices H : ∃ s', smod.evFires b s s' ∧ φ i' s' by
+    obtain ⟨s', hfs, hφ'⟩ := H
+    exact ⟨s, s', s', .done _, hfs, .done _, hφ'⟩
+  induction b generalizing i s with
+  | nil => grind [evFires_nil]
+  | cons e es ih =>
+    obtain ⟨t, he, hf⟩ := hf
+    obtain ⟨u, hu, hφu⟩ := hev e i s t hφ he
+    obtain ⟨s', hfs, hφ'⟩ := ih t u hφu hf
+    exact ⟨s', ⟨u, hu, hfs⟩, hφ'⟩
+
 end Module
 
 end Graphiti
@@ -166,3 +192,4 @@ end Graphiti
 #print axioms Graphiti.Module.refines_cm_of_movers
 #print axioms Graphiti.Module.refines_cm_of_no_internals
 #print axioms Graphiti.Module.refines_cm_of_refines_no_internals
+#print axioms Graphiti.Module.refines_cm_of_lockstep

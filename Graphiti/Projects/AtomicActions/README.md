@@ -51,7 +51,9 @@ what `⊑[cm]` adds.
 | `Connect.lean` | A graph edge *is* a one-connection action |
 | `Ports.lean` | Design ports (actions with an open end), methods, the derived matrix; batches carry over, substitution, commutation lifts |
 | `Check.lean` | `CM.HasOrder` and its decision procedure (`by check_order`); `Design`: a design whose rules and ports are proved not void by the matrix |
+| `Movers.lean` | Movers of actions from movers of calls; calls of different components always move |
 | `Primitives/` | `prim1` (one input and one output method), `register`, `fifo`, `slot`; `pureNode` and `fork2Node` (`Nodes.lean`); `primN` (any number of ports) and `joinNode` (`Multi.lean`); all with datasheets |
+| `Examples/Tutorial.lean` | **Start here**: an accumulator, from parts to substitution |
 | `Examples/Litmus.lean` | The litmus cases of `notes/action-order.md`, proved |
 | `Examples/Swap.lean` | Register swap: from rule to correctness of an implementation |
 | `Examples/Chain.lean` | Modularity: one two-stage proof gives pipelines of any shape |
@@ -59,6 +61,7 @@ what `⊑[cm]` adds.
 | `Examples/Inbox.lean` | Counterexample: `⊑` holds, `⊑[cm]` fails, and the failing mover fact |
 | `Examples/Methods.lean` | Counter and `exch` as designs with ports; a call that splits a method is void; a rotating queue substituted into a pipeline that has internal rules |
 | `Examples/Cpu.lean` | A small processor on a register file, implemented with bypassing or a scoreboard, by substitution |
+| `Examples/PipelinedCpu.lean` | The processor in three rules, equivalent to the atomic one and to the instruction set, with movers over 11 components |
 
 ### Actions
 
@@ -148,6 +151,7 @@ There are two matrices, kept apart on purpose:
 | `refines_cm_hide` | hiding ports preserves `⊑[cm]` |
 | `refines_cm_product` | `⊑[cm₁]` and `⊑[cm₂]` give `⊑[CM.sum own cm₁ cm₂]` on the product |
 | `refines_cm_of_movers` | **bridge**: `⊑` plus pairwise mover facts gives `⊑[cm]` |
+| `refines_cm_of_lockstep` | the spec needs no internal step around port events: every matrix, no mover |
 | `refines_cm_of_refines_no_internals` | a spec without internal rules satisfies every matrix |
 | `CM.hasOrder_iff`, `Design.refines` | the order check is decidable; substitution in a checked design |
 | `fire_void`, `fireEv_product`, `fireEv_sum`, `fireEv_elim` | void actions, separation, node elimination |
@@ -232,9 +236,11 @@ def swap : Module String (T × T) := (regs T a b).withActions (regsCM T a) [swap
 - **Refinement is safety only.**  A module that never fires refines the spec
   (`Cpu.stuck_refines`), and the order check does not see rules blocked by the
   state.  Progress needs its own statements (`Cpu.cpu_run`).
-- **Directed vs undirected wires.**  Directed wires are a stricter matrix
-  (`CM.directed`).  Whether the two agree on loop-free actions under
-  `Commutes` is open.
+- **Directed vs undirected wires.**  There is one semantics, undirected wires.
+  "Directed" is a stricter matrix (`CM.directed`), used to state that a rule is
+  loop-free (`Action.LoopFree`, required by `Design`).  On loop-free rules the
+  two agree if the body commutes (`fire_directed_eq`).  Nodes under `CM.top` do
+  not commute, so the theorem does not cover designs that use them.
 - **Bridge scope.**  The bridge needs reads-before-writes matrices and only
   port × rule mover facts.  Specs whose internal rules interact with each other
   inside a batch would need internal × internal entries.

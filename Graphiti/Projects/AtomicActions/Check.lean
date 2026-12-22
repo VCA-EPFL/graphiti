@@ -22,6 +22,9 @@ matrix.
   cycle `a < b < c < a` (`MethodCases.cycle_orderable`, `MethodCases.cycle_void`).
 - `CM.hasOrder_iff`: it is decided by a greedy search, "take a call that may
   come before all the others".  `by check_order` runs it.
+- `Action.LoopFree`: the order also puts every wire's output before its input.
+  Then the undirected wires of the semantics behave as directed ones
+  (`fire_directed_eq`), if the body commutes.
 - `Design.refines`: substitution.  The checks do not mention the body, so they
   are proved once, for the spec and all its implementations.
 
@@ -117,10 +120,20 @@ instance : DecidableRel (writesBeforeReads : CM Ident) := fun x y =>
 
 instance : DecidableRel (top : CM Ident) := fun _ _ => isTrue trivial
 
+instance {cm : CM Ident} [DecidableRel cm] {a : Action Ident} : DecidableRel (cm.directed a) :=
+  fun _ _ => by
+    unfold directed
+    infer_instance
+
 instance {own : PortRef Ident → Bool} {cm₁ cm₂ : CM Ident} [DecidableRel cm₁] [DecidableRel cm₂] :
     DecidableRel (sum own cm₁ cm₂) := fun x y => by
   unfold sum
   infer_instance
+
+/-- The same with explicit arguments, for sums too long for instance search. -/
+@[reducible] def decidableSum {own : PortRef Ident → Bool} {cm₁ cm₂ : CM Ident}
+    (_ : DecidableRel cm₁) (_ : DecidableRel cm₂) : DecidableRel (sum own cm₁ cm₂) :=
+  inferInstance
 
 end CM
 
@@ -135,9 +148,56 @@ instance [DecidableEq Ident] {cm : CM Ident} [DecidableRel cm] {a : Action Ident
     Decidable (a.Schedulable cm) :=
   inferInstanceAs (Decidable (cm.HasOrder a.ports))
 
+/-- **Loop-free**: the action has an allowed order in which every wire's output
+comes before its input, so every value is computed before it is used. -/
+def Action.LoopFree (cm : CM Ident) (a : Action Ident) : Prop := a.Schedulable (cm.directed a)
+
+instance [DecidableEq Ident] {cm : CM Ident} [DecidableRel cm] {a : Action Ident} :
+    Decidable (a.LoopFree cm) :=
+  inferInstanceAs (Decidable (a.Schedulable (cm.directed a)))
+
+theorem Action.LoopFree.schedulable {cm : CM Ident} {a : Action Ident} (h : a.LoopFree cm) :
+    a.Schedulable cm := by
+  obtain ⟨o, hp, ho⟩ := h
+  exact ⟨o, hp, ho.imp fun h => h.1⟩
+
+/-- An order of the images comes from an order of the list. -/
+theorem exists_perm_of_map_perm {α β : Type _} {f : α → β} {l : List α} {o : List β}
+    (h : o.Perm (l.map f)) : ∃ l' : List α, l'.Perm l ∧ l'.map f = o := by
+  generalize hk : l.map f = k at h
+  induction h generalizing l with
+  | nil => exact ⟨l, .refl _, hk⟩
+  | cons x _ ih =>
+    obtain ⟨a, l, rfl, rfl, hl⟩ := List.map_eq_cons_iff.mp hk
+    obtain ⟨l', hp, rfl⟩ := ih hl
+    exact ⟨a :: l', hp.cons a, rfl⟩
+  | swap x y =>
+    obtain ⟨a, l, rfl, rfl, hl⟩ := List.map_eq_cons_iff.mp hk
+    obtain ⟨b, l, rfl, rfl, rfl⟩ := List.map_eq_cons_iff.mp hl
+    exact ⟨b :: a :: l, .swap _ _ _, rfl⟩
+  | trans _ _ ih₁ ih₂ =>
+    obtain ⟨l₂, hp₂, h₂⟩ := ih₂ hk
+    obtain ⟨l₁, hp₁, h₁⟩ := ih₁ h₂
+    exact ⟨l₁, hp₁.trans hp₂, h₁⟩
+
 namespace Module
 
 variable [DecidableEq Ident] {S : Type _} {cm : CM Ident} {m : Module Ident S}
+
+/-- **Directed and undirected wires agree** on loop-free actions, when the
+module commutes: some allowed order fires every output before the input wired
+to it, and all allowed orders have the same effect. -/
+theorem fire_directed_eq (hc : m.Commutes cm) {a : Action Ident} (h : a.LoopFree cm) :
+    m.fire (cm.directed a) a = m.fire cm a := by
+  funext s s'
+  refine propext ⟨fire_of_directed, ?_⟩
+  rintro ⟨vs, hl, o, hp, ho, hf⟩
+  obtain ⟨r, hr, hor⟩ := h
+  obtain ⟨o', hp', rfl⟩ := exists_perm_of_map_perm (f := Ev.ref) (l := a.events vs) (o := r)
+    (by rwa [a.events_ref hl])
+  have ho' : (cm.directed a).Admissible o' := by simpa [CM.Admissible, List.pairwise_map] using hor
+  refine ⟨vs, hl, o', hp', ho', ?_⟩
+  rwa [hc.evFires_eq (hp'.trans hp.symm) (ho'.imp fun h => h.1) ho]
 
 /-- **An action without an allowed order is void.** -/
 theorem fire_void_of_not_schedulable {a : Action Ident} (h : ¬ a.Schedulable cm) {s s'} :
@@ -150,8 +210,8 @@ end Module
 
 /-! ## Checked designs -/
 
-/-- A body with rules and ports, none of them void by the matrix, and no rule
-that splits a method. -/
+/-- A body with rules and ports, none of them void by the matrix.  Rules are
+loop-free and do not split methods. -/
 structure Design (Ident S : Type _) where
   body : Module Ident S
   cm : CM Ident
@@ -159,7 +219,7 @@ structure Design (Ident S : Type _) where
   rules : List (Action Ident)
   ins : Ports Ident
   outs : Ports Ident
-  rules_order : ∀ a ∈ rules, a.Schedulable cm
+  rules_order : ∀ a ∈ rules, a.LoopFree cm
   rules_meth : ∀ a ∈ rules, meth.Complete a.ports := by simp
   ins_order : ∀ p ∈ ins, cm.HasOrder (p.2.calls .inp)
   outs_order : ∀ p ∈ outs, cm.HasOrder (p.2.calls .out)
@@ -191,4 +251,5 @@ end Graphiti
 
 #print axioms Graphiti.CM.hasOrder_iff
 #print axioms Graphiti.Module.fire_void_of_not_schedulable
+#print axioms Graphiti.Module.fire_directed_eq
 #print axioms Graphiti.Design.refines

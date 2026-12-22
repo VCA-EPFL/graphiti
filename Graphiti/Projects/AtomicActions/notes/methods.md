@@ -471,3 +471,24 @@ either bypassing or a scoreboard.
 - Refinement is safety only: a register file that never answers also refines
   the spec (`stuck_refines`). The order check rules out actions void by the
   matrix, not rules blocked by the state.
+
+## 9. Several rules per instruction, and movers at scale (2026-12-22)
+
+`Examples/PipelinedCpu.lean`: `issue`, `exec`, `commit`, 11 components, with
+several instructions in flight and a scoreboard.
+- **Lockstep needs no mover** (`refines_cm_of_lockstep`). If every port event of
+  the implementation is matched by that event alone, all matrices hold, even
+  when the spec has internal rules. Pipeline ⊑ atomic processor ⊑ instruction
+  set are of this kind.
+- **Movers are needed when a port of the implementation does what the spec does
+  in rules.** Instruction set ⊑ pipeline is of this kind.
+- **They scale** (`Movers.lean`). A mover fact about a rule reduces to its calls,
+  and calls of different components always move. Of 48 (call, port) pairs, only
+  the `deq`/`enq` pairs on a shared queue need a proof, and it is one lemma.
+- **The matrix is where latency shows**: the instruction set does not implement
+  the pipeline if `in` may come before `out` in one step
+  (`isa_not_refines_pipelined`).
+
+**Wires.** One semantics, undirected. `fire_directed_eq`: on loop-free rules,
+directed wires mean the same, if the body commutes. `Design` requires loop-free
+rules. Open: bodies with nodes under `CM.top`, which do not commute (Q-M7).

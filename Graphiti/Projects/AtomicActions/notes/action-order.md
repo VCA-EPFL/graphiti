@@ -519,8 +519,8 @@ which has no side condition.
 
 ## 8. Next steps
 
-- (W) = (D) on loop-free actions, under `Commutes`.
-- The remaining lints as definitions: loop-free, transient nodes used once
-  (orderable is `Action.Orderable`).
+- (W) = (D) on loop-free actions, under `Commutes`: done, `fire_directed_eq`.
+- Lints: orderable and loop-free are done, and required by `Design`
+  (`Check.lean`).  Transient nodes used once: open.
 - Methods as actions, and the derived interface matrix of a design: litmus
   cases and open questions in `notes/methods.md`.

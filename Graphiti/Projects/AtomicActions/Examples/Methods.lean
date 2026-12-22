@@ -338,6 +338,23 @@ theorem cycle_void {S : Type} {m : Module String S} {s s'} : ¬ m.fire cycleCM c
 
 end Cycle
 
+/-! ## Loops: where directed and undirected wires differ -/
+
+/-- `r <= r` on a register that reads first is loop-free. -/
+theorem copy_loopFree : Litmus.copy.LoopFree CM.readsBeforeWrite := by check_order
+
+/-- There the two readings of a wire agree. -/
+theorem copy_directed_eq {init : T} :
+    (register T "r" init).fire (CM.readsBeforeWrite.directed Litmus.copy) Litmus.copy =
+      (register T "r" init).fire CM.readsBeforeWrite Litmus.copy :=
+  fire_directed_eq Litmus.register_commutes copy_loopFree
+
+/-- On a register that writes first it is a loop.  Undirected wires let it
+store any value (`Litmus.copy_bypass`); a `Design` refuses the rule. -/
+theorem copy_loop : ¬ Litmus.copy.LoopFree CM.writesBeforeReads := by
+  unfold Action.LoopFree Action.Schedulable
+  decide
+
 end MethodCases
 
 end AtomicActions
@@ -360,3 +377,5 @@ end Graphiti
 #print axioms Graphiti.AtomicActions.MethodCases.armed_design_refines_cm
 #print axioms Graphiti.AtomicActions.MethodCases.cycle_orderable
 #print axioms Graphiti.AtomicActions.MethodCases.cycle_void
+#print axioms Graphiti.AtomicActions.MethodCases.copy_directed_eq
+#print axioms Graphiti.AtomicActions.MethodCases.copy_loop

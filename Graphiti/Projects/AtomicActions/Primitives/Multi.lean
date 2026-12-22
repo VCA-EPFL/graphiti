@@ -16,6 +16,8 @@ public import Graphiti.Projects.AtomicActions.Primitives.Nodes
 `primN_inp` and `primN_out` are the datasheets, as a chain of `if`s that `simp`
 evaluates on concrete ports.
 
+`funNode f n`: `pure f` with different input and output types.
+
 `joinNode r n`: a transient node with inputs `in0 : A`, `in1 : B` and output
 `out : C`, constrained by `r a b c` (`joinNode_fireEv_events`).  With
 `r a b c := c = f a b` it is a binary `pure`; a partial `r` is a guard.
@@ -141,6 +143,34 @@ exactly when their values satisfy `r`, and the node is empty again. -/
   grind
 
 end Join
+
+/-! ## A node with one input, of any types -/
+
+section Fun
+
+variable {A B : Type}
+
+/-- `pureNode` with different input and output types. -/
+def funNode (f : A → B) (n : String) : Module String (Option A) :=
+  primN [(port n "in", ⟨A, fun s a s' => s = none ∧ s' = some a⟩)]
+    [(port n "out", ⟨B, fun s b s' => ∃ a, s = some a ∧ b = f a ∧ s' = none⟩)] (· = none)
+
+variable {f : A → B} {n : String}
+
+@[simp] theorem funNode_owns_inp {p} : (funNode f n).owns (.inp p) = decide (p = port n "in") := by
+  simp [funNode]
+
+@[simp] theorem funNode_owns_out {p} : (funNode f n).owns (.out p) = decide (p = port n "out") := by
+  simp [funNode]
+
+@[simp] theorem funNode_fireEv_events {cm : CM String}
+    (hcm : cm (.inp (port n "in")) (.out (port n "out"))) {a b s'} :
+    (funNode f n).fireEv cm [.out (port n "out") b, .inp (port n "in") a] none s' ↔
+      s' = none ∧ ∃ x, a = ⟨A, x⟩ ∧ b = ⟨B, f x⟩ := by
+  simp [Module.fireEv, List.perm_pair_iff, Ev.ref, hcm, funNode, PortList.Fires]
+  grind
+
+end Fun
 
 end AtomicActions
 
