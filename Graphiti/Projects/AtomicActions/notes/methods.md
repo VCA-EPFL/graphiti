@@ -492,3 +492,8 @@ several instructions in flight and a scoreboard.
 **Wires.** One semantics, undirected. `fire_directed_eq`: on loop-free rules,
 directed wires mean the same, if the body commutes. `Design` requires loop-free
 rules. Open: bodies with nodes under `CM.top`, which do not commute (Q-M7).
+
+**Back to `⊑`** (`Traces.lean`). `⊑[cm]` does not give `⊑` in general, but it
+does when the spec has no internal rules (`refines_cm_iff_refines`), so
+`pipelined ⊑ isa` holds in ordinary Graphiti. For every spec it gives inclusion
+of traces, so the weaker definition loses no safety property of traces.

@@ -9,6 +9,7 @@ public import Graphiti.Projects.AtomicActions.Event
 public import Graphiti.Projects.AtomicActions.Action
 public import Graphiti.Projects.AtomicActions.ConflictMatrix
 public import Graphiti.Projects.AtomicActions.Bridge
+public import Graphiti.Projects.AtomicActions.Traces
 public import Graphiti.Projects.AtomicActions.Congruence
 public import Graphiti.Projects.AtomicActions.Semantics
 public import Graphiti.Projects.AtomicActions.Theory

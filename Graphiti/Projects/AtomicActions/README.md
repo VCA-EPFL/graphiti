@@ -44,6 +44,7 @@ what `⊑[cm]` adds.
 | `Action.lean` | `hide` (remove ports), `addRules` (add internal rules), `Action` (a list of `Connection`s) |
 | `ConflictMatrix.lean` | `CM`, `Admissible`, `⊑[cm]` (a weak simulation of batches), `refines_cm_bot`, the matrices `readsBeforeWrite`, `outputsFirst`, `top`, `CM.sum`, and `refines_φ_of_evStep` (event-based ordinary refinement) |
 | `Bridge.lean` | Proving `⊑[cm]` from ordinary `⊑` and pairwise mover facts |
+| `Traces.lean` | Back to Graphiti: `⊑[cm]` gives `⊑` for a spec without internal rules, and inclusion of traces for every spec |
 | `Congruence.lean` | `⊑[cm]` is preserved by `addRules`, `hide`, product |
 | `Semantics.lean` | What an action does: `fireEv`, `fire`, void actions, the orderability lint, separation (`fireEv_product`, `fireEv_sum`), node elimination |
 | `Theory.lean` | `Commutes` and order irrelevance, directed wires as a stricter matrix (`CM.directed`) |
@@ -153,6 +154,8 @@ There are two matrices, kept apart on purpose:
 | `refines_cm_of_movers` | **bridge**: `⊑` plus pairwise mover facts gives `⊑[cm]` |
 | `refines_cm_of_lockstep` | the spec needs no internal step around port events: every matrix, no mover |
 | `refines_cm_of_refines_no_internals` | a spec without internal rules satisfies every matrix |
+| `refines_cm_iff_refines` | if the spec has no internal rules, `⊑[cm]` and `⊑` are equivalent, for every matrix |
+| `refines_cm_trace_inclusion` | `⊑[cm]` gives Graphiti's `trace_inclusion`, for every spec and matrix |
 | `CM.hasOrder_iff`, `Design.refines` | the order check is decidable; substitution in a checked design |
 | `fire_void`, `fireEv_product`, `fireEv_sum`, `fireEv_elim` | void actions, separation, node elimination |
 | `Commutes.evFires_eq`, `Commutes.product`, `Commutes.withActions` | order irrelevance, and it is compositional |

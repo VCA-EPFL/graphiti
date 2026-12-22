@@ -7,6 +7,7 @@ module
 
 public import Graphiti.Projects.AtomicActions.Examples.Cpu
 public import Graphiti.Projects.AtomicActions.Movers
+public import Graphiti.Projects.AtomicActions.Traces
 
 @[expose] public section
 
@@ -34,6 +35,8 @@ Three machines with the same interface, `cpu.in` and `cpu.out`:
 Results:
 1. `pipelined_refines`, `cpu_refines_isa`, hence `pipelined_refines_isa`:
    relative to every matrix.  The spec follows in lockstep, no mover is needed.
+   `isa` has no internal rule, so this also holds for Graphiti's own `⊑`
+   (`pipelined_refines_isa_graphiti`), hence for traces.
 2. `isa_refines_pipelined`, relative to `CM.outputsFirst`.  Here `isa` does at
    the port what the spec does in rules, so movers are needed: three rules, two
    ports, 48 pairs of calls.  All are automatic (`peel`) but the pairs that meet
@@ -343,6 +346,15 @@ theorem cpu_refines_isa {cm : CM String} : (cpu init).toModule ⊑[cm] isa init 
 theorem pipelined_refines_isa {cm : CM String} : (pipelined init).toModule ⊑[cm] isa init :=
   refines_cm_trans pipelined_refines cpu_refines_isa
 
+/-- The same for Graphiti's `⊑`: `isa` has no internal rule. -/
+theorem pipelined_refines_isa_graphiti : (pipelined init).toModule ⊑ isa init :=
+  refines_of_refines_cm (cm := CM.bot) rfl pipelined_refines_isa
+
+/-- Every trace of the pipeline is a trace of the atomic processor, which has
+an internal rule. -/
+theorem pipelined_traces : trace_inclusion (pipelined init).toModule (cpu init).toModule :=
+  refines_cm_trace_inclusion (cm := CM.bot) pipelined_refines
+
 /-! ## The instruction set implements the pipeline: movers -/
 
 instance : MatchInterface (isa init) (pipelined init).toModule :=
@@ -491,3 +503,5 @@ end Graphiti
 #print axioms Graphiti.AtomicActions.Cpu.pipelined_refines_isa
 #print axioms Graphiti.AtomicActions.Cpu.isa_refines_pipelined
 #print axioms Graphiti.AtomicActions.Cpu.isa_not_refines_pipelined
+#print axioms Graphiti.AtomicActions.Cpu.pipelined_refines_isa_graphiti
+#print axioms Graphiti.AtomicActions.Cpu.pipelined_traces
