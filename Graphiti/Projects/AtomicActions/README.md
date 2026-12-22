@@ -54,7 +54,8 @@ what `⊑[cm]` adds.
 | `Check.lean` | `CM.HasOrder` and its decision procedure (`by check_order`); `Design`: a design whose rules and ports are proved not void by the matrix |
 | `Movers.lean` | Movers of actions from movers of calls; calls of different components always move |
 | `Primitives/` | `prim1` (one input and one output method), `register`, `fifo`, `slot`; `pureNode` and `fork2Node` (`Nodes.lean`); `primN` (any number of ports) and `joinNode` (`Multi.lean`); all with datasheets |
-| `Examples/Tutorial.lean` | **Start here**: an accumulator, from parts to substitution |
+| `Examples/Tutorial.lean` | **Start here**: a running total, from the parts to a proof against its spec. Copy it to start a design |
+| `Examples/Accumulator.lean` | An accumulator: the computed matrix, and replacing a part |
 | `Examples/Litmus.lean` | The litmus cases of `notes/action-order.md`, proved |
 | `Examples/Swap.lean` | Register swap: from rule to correctness of an implementation |
 | `Examples/Chain.lean` | Modularity: one two-stage proof gives pipelines of any shape |

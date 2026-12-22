@@ -139,7 +139,9 @@ end CM
 
 /-- Evaluate the order check.  Not `decide`, which refuses goals that mention
 type variables, even when they do not matter. -/
-macro "check_order" : tactic => `(tactic| exact of_decide_eq_true rfl)
+macro "check_order" : tactic => `(tactic| first
+  | exact of_decide_eq_true rfl
+  | fail "check_order: the matrix allows no order for some action here.\nLook for two calls that conflict (a register written twice), or a wire that loops back.")
 
 /-- The action has an order that `cm` allows. -/
 def Action.Schedulable (cm : CM Ident) (a : Action Ident) : Prop := cm.HasOrder a.ports
