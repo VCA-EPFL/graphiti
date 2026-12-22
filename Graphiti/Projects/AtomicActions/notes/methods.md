@@ -442,3 +442,32 @@ What changed:
   (`Litmus.lazy_refines`, `Litmus.lazy_not_refines`). Results stated with `⊑`,
   such as the graph rewriter's correctness, no longer apply to `⊑[cm]`
   directly.
+
+## 8. Is the design right? What we tested (2026-12-22)
+
+**The weak base is necessary.** `rot` only shows that the spec may need `move`
+first. The real counterexample is `armed_design_not_refines`: the body refines
+its spec for `⊑`, a design around it does not. And `refines_cm_edge` makes the
+link precise: `⊑` gives `⊑[cm]` for the matrix of one edge.
+
+**The pairwise lint was too weak.** `Action.Orderable` accepts a cycle
+`a < b < c < a`, which is void (`cycle_orderable`, `cycle_void`). The right
+check is that some order exists: `CM.HasOrder`, decided by a greedy search
+(`CM.hasOrder_iff`). A `Design` must prove it for its rules and its ports.
+
+**A larger example** (`Examples/Cpu.lean`): a processor whose rule makes ten
+calls to five modules, on a register file implemented with a write buffer and
+either bypassing or a scoreboard.
+- Modularity works: the hazards are handled once, against the register file.
+  The processors follow by substitution, one line each.
+- Proofs scale as long as modules stay folded behind `simp` datasheets:
+  separation turns the ten calls into constraints on values, without listing
+  orders of ten calls.
+- The derived matrix is a safe default, not the best matrix. It forbids `wr`
+  before `rd`, which the bypassed register file supports, because it refines a
+  spec without internal rules. A module's matrix should come from its spec.
+- Mover proofs were not needed, so this does not test how they scale. That
+  needs a spec with internal rules.
+- Refinement is safety only: a register file that never answers also refines
+  the spec (`stuck_refines`). The order check rules out actions void by the
+  matrix, not rules blocked by the state.

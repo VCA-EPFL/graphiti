@@ -337,6 +337,8 @@ orders give one spec result: each set of calls has a single meaning, and every
 `impl` order maps into it.
 
 **Q3. Void vs. a legality check.** Decided: void by definition, plus the check as a lint.
+(2026-12-22: the check became part of a `Design`, and looks for a whole order,
+not at pairs only: `Check.lean`, `methods.md` §8.)
 - Void-by-definition keeps the meaning total.
 - The check (no C pair, no CM cycle) is still useful as a lint, and to prove an
   action is not dead.

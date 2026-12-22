@@ -31,17 +31,14 @@ Main results:
   body in some allowed order;
 - `sim_batch_withPorts`: every batch of design ports allowed by the derived
   matrix carries over from an implementation of the body to its spec;
-- `refines_cm_withPorts_of_no_internals`: substitution, when the body's spec
-  has no internal rules;
+- `refines_cm_withPorts`: substitution, with no condition;
 - `Commutes.withPorts`: commutation lifts from the body to the design, under
   the derived matrix.
 
-Substitution needs a spec without internal rules because Graphiti's ordinary
-refinement is asymmetric: an input step of the spec must come first (internal
-steps only after it), and an output step last (internal steps only before).
-A design port's bag can mix inputs and outputs, and then the spec may need
-internal steps on both sides.  The batch clause allows that; the single-step
-clauses do not.
+A design port's bag can mix inputs and outputs, so the spec may need internal
+steps on both sides of it.  Graphiti's `⊑` does not allow that, `⊑[cm]` does
+(`ConflictMatrix.lean`); `MethodCases.armed_design_not_refines` shows that
+substitution really fails for `⊑`.
 -/
 
 open Batteries (AssocList)

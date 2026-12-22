@@ -14,13 +14,16 @@ public import Graphiti.Projects.AtomicActions.Semantics
 public import Graphiti.Projects.AtomicActions.Theory
 public import Graphiti.Projects.AtomicActions.Design
 public import Graphiti.Projects.AtomicActions.Ports
+public import Graphiti.Projects.AtomicActions.Check
 public import Graphiti.Projects.AtomicActions.Connect
 public import Graphiti.Projects.AtomicActions.Primitives.Basic
 public import Graphiti.Projects.AtomicActions.Primitives.Register
 public import Graphiti.Projects.AtomicActions.Primitives.Fifo
 public import Graphiti.Projects.AtomicActions.Primitives.Nodes
+public import Graphiti.Projects.AtomicActions.Primitives.Multi
 public import Graphiti.Projects.AtomicActions.Examples.Swap
 public import Graphiti.Projects.AtomicActions.Examples.Pipeline
 public import Graphiti.Projects.AtomicActions.Examples.Inbox
 public import Graphiti.Projects.AtomicActions.Examples.Litmus
 public import Graphiti.Projects.AtomicActions.Examples.Methods
+public import Graphiti.Projects.AtomicActions.Examples.Cpu

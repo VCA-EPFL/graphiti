@@ -23,8 +23,8 @@ The semantics worked out in `notes/action-order.md`:
 
 Main results:
 - `fire_void`: an action whose calls cannot be ordered never fires;
-  `Action.Orderable` is the corresponding check on ports (a lint, not a proof
-  obligation: see `Design.lean`);
+  `Action.Orderable` is the corresponding check on pairs of ports; the full
+  check is `CM.HasOrder` (`Check.lean`);
 - `fireEv_product` (separation): if the matrix constrains nothing across the
   two sides of a product, the product fires a bag of calls exactly when each
   side fires its own; `fireEv_sum`: the same along a `CM.sum`, each side under
@@ -178,8 +178,8 @@ theorem fire_void {cm : CM Ident} {m : Module Ident S} {a : Action Ident}
   rintro ⟨vs, hl, o, hp, ha, -⟩
   exact h vs hl (ha.orderable_of_perm hp)
 
-/-- **The orderability lint.**  Every two calls of the action may come in one
-order or the other.  Checked on ports, without values; an action that fails
+/-- **Pairwise orderability.**  Every two calls of the action may come in one
+order or the other.  Necessary, not sufficient: see `CM.HasOrder`.  Checked on ports, without values; an action that fails
 it never fires (`fire_void_of_not_orderable`). -/
 def _root_.Graphiti.Action.Orderable (cm : CM Ident) (a : Action Ident) : Prop :=
   a.ports.Pairwise (fun x y => cm x y ∨ cm y x)

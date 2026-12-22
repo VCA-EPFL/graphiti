@@ -5,7 +5,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 
 module
 
-public import Graphiti.Projects.AtomicActions.Ports
+public import Graphiti.Projects.AtomicActions.Check
 public import Graphiti.Projects.AtomicActions.Examples.Litmus
 public import Graphiti.Projects.AtomicActions.Examples.Pipeline
 
@@ -35,10 +35,16 @@ The cases of `notes/methods.md` §3.
 - **A spec with internal rules.**  `rot` is a `Unit` port that takes the oldest
   value of a queue and puts it back at the end: `deq` wired to `enq`, in the
   order the queue's matrix allows (`rot_queue`).  Built on the two-FIFO
-  pipeline, `rot` needs the pipeline's `move` before it can fire
-  (`rot_pipe_blocked`): an internal step of the spec *before* an input port,
-  which Graphiti's `⊑` does not allow.  Substitution still holds, in one line
-  (`rot_subst`), because `⊑[cm]` is a weak simulation.
+  pipeline, `rot` may need the pipeline's `move` before it can fire
+  (`rot_pipe_blocked`): an internal step of the spec *before* an input port.
+  Substitution is one line (`rot_subst`).
+- **Why the base is weak.**  Substitution for design ports fails for
+  Graphiti's `⊑`: `armed_refines` holds for the body, and
+  `armed_design_not_refines` refutes it for a design around it.  It holds for
+  `⊑[cm]` (`armed_design_refines_cm`).
+- **The order check.**  Three calls whose pairs are all orderable, in a cycle:
+  the pairwise lint accepts the action (`cycle_orderable`), but it is void
+  (`cycle_void`).  `CM.HasOrder` rejects it.
 -/
 
 namespace Graphiti
@@ -237,6 +243,101 @@ theorem rot_subst :
 
 end Rotate
 
+/-! ## Why the base is weak: substitution fails for `⊑` -/
+
+section Armed
+
+/-- `go` fires at once; `take` accepts anything. -/
+def armedImpl : Module String Unit :=
+  (prim1 Unit (port "l" "take") (port "l" "go") (fun _ _ _ => True) (fun _ _ _ => True)
+    (fun _ => True)).addRules []
+
+/-- `go` fires once armed; an internal rule arms it. -/
+def armedSpec : Module String Bool :=
+  (prim1 Unit (port "l" "take") (port "l" "go") (fun b _ b' => b' = b)
+    (fun b _ b' => b = true ∧ b' = true) (· = false)).addRules [fun b b' => b = false ∧ b' = true]
+
+instance : MatchInterface armedImpl armedSpec := by
+  unfold armedImpl armedSpec
+  infer_instance
+
+/-- The body refines its spec, for Graphiti's `⊑`: the spec arms before the
+output. -/
+theorem armed_refines : armedImpl ⊑ armedSpec := by
+  refine ⟨inferInstance, fun _ _ => True, refines_φ_of_evStep ?_ ?_ ?_, fun _ _ => ⟨false, rfl, trivial⟩⟩
+  · intro p v i s i' _ he
+    refine ⟨s, s, ?_, .done _, trivial⟩
+    simp_all [armedImpl, armedSpec, prim1_inp]
+  · intro p v i s i' _ he
+    refine ⟨true, true, ?_, by simp_all [armedImpl, armedSpec, prim1_out], trivial⟩
+    cases s
+    · exact .step _ true _ (fun b b' => b = false ∧ b' = true) (by simp [armedSpec, addRules])
+        ⟨rfl, rfl⟩ (.done _)
+    · exact .done _
+  · simp [armedImpl, addRules]
+
+/-- `p`: a `Unit` input port that wires `go` to `take`. -/
+def armedIns : Ports String := [(port "x" "p", ⟨[⟨port "l" "go", port "l" "take"⟩], none⟩)]
+
+def armedDesign {S : Type} (m : Module String S) : Module String S :=
+  m.withPorts CM.edge Methods.single [] armedIns []
+
+/-- The same design around both does not: `p` is an input, so `⊑` wants the
+spec to fire it first, and the spec is not armed yet. -/
+theorem armed_design_not_refines : ¬ armedDesign armedImpl ⊑ armedDesign armedSpec := by
+  rintro ⟨mm, φ, h, hinit⟩
+  obtain ⟨s, hs, hφ⟩ := hinit () trivial
+  obtain rfl : s = false := hs
+  have he : (armedDesign armedImpl).evStep (.inp (port "x" "p") ⟨Unit, ()⟩) () () := by
+    rw [armedDesign, evStep_withPorts_unit (a := [⟨port "l" "go", port "l" "take"⟩])
+      (by simp [armedIns])]
+    simp [fire_single, armedImpl, prim1_inp, prim1_out, CM.edge]
+    exact ⟨⟨Unit, ()⟩, (), rfl⟩
+  obtain ⟨a, m, hsa, -, -⟩ := sim_inp h hφ he
+  rw [armedDesign, evStep_withPorts_unit (a := [⟨port "l" "go", port "l" "take"⟩])
+    (by simp [armedIns])] at hsa
+  simp [fire_single, armedSpec, prim1_inp, prim1_out, CM.edge] at hsa
+
+/-- For `⊑[cm]` it holds, from the same fact about the body. -/
+theorem armed_design_refines_cm :
+    armedDesign armedImpl ⊑[CM.derived CM.edge armedIns []] armedDesign armedSpec :=
+  refines_cm_withPorts (refines_cm_edge armed_refines)
+
+end Armed
+
+/-! ## Pairwise is not enough: a cycle -/
+
+section Cycle
+
+/-- `a` before `b` before `c` before `a`, and nothing else. -/
+def cycleCM : CM String := fun x y =>
+  (x = .out (port "l" "a") ∧ y = .inp (port "l" "b")) ∨
+  (x = .inp (port "l" "b") ∧ y = .out (port "l" "c")) ∨
+  (x = .out (port "l" "c") ∧ y = .out (port "l" "a")) ∨
+  y = .inp (port "l" "d")
+
+instance : DecidableRel cycleCM := fun _ _ => by
+  unfold cycleCM
+  infer_instance
+
+/-- Wires `a → b` and `c → d`; `d` comes last. -/
+def cycle : Action String :=
+  [⟨port "l" "a", port "l" "b"⟩, ⟨port "l" "c", port "l" "d"⟩]
+
+/-- Every pair of calls can be ordered. -/
+theorem cycle_orderable : cycle.Orderable cycleCM := by
+  simp [Action.Orderable, cycle, Action.ports, cycleCM]
+
+/-- The four calls together cannot. -/
+theorem cycle_not_schedulable : ¬ cycle.Schedulable cycleCM := by
+  unfold Action.Schedulable
+  decide
+
+theorem cycle_void {S : Type} {m : Module String S} {s s'} : ¬ m.fire cycleCM cycle s s' :=
+  fire_void_of_not_schedulable cycle_not_schedulable
+
+end Cycle
+
 end MethodCases
 
 end AtomicActions
@@ -254,3 +355,8 @@ end Graphiti
 #print axioms Graphiti.AtomicActions.MethodCases.rot_queue
 #print axioms Graphiti.AtomicActions.MethodCases.rot_pipe_blocked
 #print axioms Graphiti.AtomicActions.MethodCases.rot_subst
+#print axioms Graphiti.AtomicActions.MethodCases.armed_refines
+#print axioms Graphiti.AtomicActions.MethodCases.armed_design_not_refines
+#print axioms Graphiti.AtomicActions.MethodCases.armed_design_refines_cm
+#print axioms Graphiti.AtomicActions.MethodCases.cycle_orderable
+#print axioms Graphiti.AtomicActions.MethodCases.cycle_void

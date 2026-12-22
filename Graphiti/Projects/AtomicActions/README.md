@@ -50,13 +50,15 @@ what `⊑[cm]` adds.
 | `Design.lean` | The language: `withActions`, substitution |
 | `Connect.lean` | A graph edge *is* a one-connection action |
 | `Ports.lean` | Design ports (actions with an open end), methods, the derived matrix; batches carry over, substitution, commutation lifts |
-| `Primitives/` | `prim1` (one input and one output method), `register`, `fifo`, `slot`; `pureNode` and `fork2Node` (`Nodes.lean`); all with datasheets |
+| `Check.lean` | `CM.HasOrder` and its decision procedure (`by check_order`); `Design`: a design whose rules and ports are proved not void by the matrix |
+| `Primitives/` | `prim1` (one input and one output method), `register`, `fifo`, `slot`; `pureNode` and `fork2Node` (`Nodes.lean`); `primN` (any number of ports) and `joinNode` (`Multi.lean`); all with datasheets |
 | `Examples/Litmus.lean` | The litmus cases of `notes/action-order.md`, proved |
 | `Examples/Swap.lean` | Register swap: from rule to correctness of an implementation |
 | `Examples/Chain.lean` | Modularity: one two-stage proof gives pipelines of any shape |
 | `Examples/Pipeline.lean` | Two-FIFO pipeline vs queue, both directions; the pipeline used inside a larger design |
 | `Examples/Inbox.lean` | Counterexample: `⊑` holds, `⊑[cm]` fails, and the failing mover fact |
 | `Examples/Methods.lean` | Counter and `exch` as designs with ports; a call that splits a method is void; a rotating queue substituted into a pipeline that has internal rules |
+| `Examples/Cpu.lean` | A small processor on a register file, implemented with bypassing or a scoreboard, by substitution |
 
 ### Actions
 
@@ -122,9 +124,10 @@ ports and internal steps is built in.
 
 This is weaker than Graphiti's `⊑`, which lets the spec take internal steps
 only after an input and only before an output (the shape of a graph edge,
-"output, then input").  `⊑` gives `⊑[⊥]` (`refines_cm_bot`), not the converse
-(`Litmus.lazy_not_refines`).  The weak base is what makes substitution work for
-design ports, which may mix inputs and outputs (`notes/methods.md` §7).
+"output, then input").  `⊑` gives `⊑[edge]`, the matrix of one graph edge (`refines_cm_edge`), not the
+converse (`Litmus.lazy_not_refines`): its asymmetry is that order, built in.
+The weak base is needed for design ports, which may mix inputs and outputs:
+with `⊑`, substitution fails (`MethodCases.armed_design_not_refines`).
 
 There are two matrices, kept apart on purpose:
 
@@ -138,7 +141,7 @@ There are two matrices, kept apart on purpose:
 
 | Theorem | Statement |
 |---|---|
-| `refines_cm_bot` | `⊑` gives `⊑[⊥]`, the all-conflict matrix (strictly weaker: `lazy_refines`, `lazy_not_refines`) |
+| `refines_cm_edge`, `refines_cm_bot` | `⊑` gives `⊑[edge]` (an output, then an input), hence `⊑[⊥]`; strictly weaker: `lazy_refines`, `lazy_not_refines` |
 | `refines_cm.mono`, `refines_cm_φ.run` | strengthening the matrix; internal runs are simulated |
 | `refines_cm_refl`, `refines_cm_trans` | `⊑[cm]` is a preorder |
 | `refines_cm_addRules` | adding internal rules simulated by the spec |
@@ -146,6 +149,7 @@ There are two matrices, kept apart on purpose:
 | `refines_cm_product` | `⊑[cm₁]` and `⊑[cm₂]` give `⊑[CM.sum own cm₁ cm₂]` on the product |
 | `refines_cm_of_movers` | **bridge**: `⊑` plus pairwise mover facts gives `⊑[cm]` |
 | `refines_cm_of_refines_no_internals` | a spec without internal rules satisfies every matrix |
+| `CM.hasOrder_iff`, `Design.refines` | the order check is decidable; substitution in a checked design |
 | `fire_void`, `fireEv_product`, `fireEv_sum`, `fireEv_elim` | void actions, separation, node elimination |
 | `Commutes.evFires_eq`, `Commutes.product`, `Commutes.withActions` | order irrelevance, and it is compositional |
 | `withActions_single_eq_connect'` | a graph edge is a one-connection action |
@@ -222,8 +226,12 @@ def swap : Module String (T × T) := (regs T a b).withActions (regsCM T a) [swap
 - **`Commutes` with nodes.**  Commutation lifts to design ports
   (`Commutes.withPorts`) when the body commutes, but nodes under `CM.top` do
   not commute in the strict sense (`notes/methods.md`, Q-M7).
-- **Orderability is a lint, not yet a decision procedure.**  It is a
-  definition (`Action.Orderable`), checked by `simp` on concrete actions.
+- **Only `Design` is checked.**  `withActions` and `withPorts` accept void
+  actions; `Design` (`Check.lean`) requires every rule and port to have an
+  allowed order.  The older examples still use `withActions`.
+- **Refinement is safety only.**  A module that never fires refines the spec
+  (`Cpu.stuck_refines`), and the order check does not see rules blocked by the
+  state.  Progress needs its own statements (`Cpu.cpu_run`).
 - **Directed vs undirected wires.**  Directed wires are a stricter matrix
   (`CM.directed`).  Whether the two agree on loop-free actions under
   `Commutes` is open.

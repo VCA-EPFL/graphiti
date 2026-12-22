@@ -30,7 +30,8 @@ input".  A design port may mix inputs and outputs in any allowed order, which
 that shape cannot follow (notes/methods.md §7), hence the weak base.
 
 This file holds the definitions and the link with `⊑`:
-- `refines_cm_bot`: `⊑` gives `⊑[⊥]`; the converse fails
+- `refines_cm_edge`: `⊑` gives `⊑[edge]`, the matrix "an output, then an
+  input", hence `⊑[⊥]` (`refines_cm_bot`); the converse fails
   (`Litmus.lazy_not_refines`);
 - `refines_cm.mono`: a stricter matrix is easier to satisfy;
 - `refines_cm_φ.run`: internal runs of the implementation are simulated.
@@ -71,6 +72,16 @@ output.  This is the matrix of a pipeline FIFO used without bypass
 def outputsFirst : CM Ident
   | .inp _, .out _ => False
   | _, _ => True
+
+/-- The matrix of one graph edge: an output may be followed by an input, and
+nothing else may be batched. -/
+def edge : CM Ident
+  | .out _, .inp _ => True
+  | _, _ => False
+
+@[simp] theorem edge_inp {p : InternalPort Ident} {y} : ¬ (edge : CM Ident) (.inp p) y := id
+
+@[simp] theorem edge_out_out {p q : InternalPort Ident} : ¬ (edge : CM Ident) (.out p) (.out q) := id
 
 /-- The free matrix: every batch is allowed. -/
 def top : CM Ident := fun _ _ => True
@@ -220,13 +231,14 @@ theorem refines_φ_of_evStep
 
 end Basic
 
-/-- Ordinary refinement gives refinement relative to the all-conflict matrix.
-The converse fails: `⊑[⊥]` lets the spec take internal steps before an input
-and after an output. -/
-theorem refines_cm_bot {Ident : Type _} [DecidableEq Ident] {I S : Type _}
-    {imod : Module Ident I} {smod : Module Ident S} :
-    imod ⊑ smod → imod ⊑[CM.bot] smod := by
-  rintro ⟨mm, φ, h, hinit⟩
+/-- **Graphiti's `⊑` is refinement at the matrix of one edge** (this direction
+only; `Litmus.lazy_not_refines` refutes the converse).  The spec prepares
+before the output and tidies up after the input, so nothing comes between the
+two: the asymmetry of `⊑` is the order "output, then input", built in. -/
+theorem refines_cm_edge {Ident : Type _} [DecidableEq Ident] {I S : Type _}
+    {imod : Module Ident I} {smod : Module Ident S} (h : imod ⊑ smod) :
+    imod ⊑[CM.edge] smod := by
+  obtain ⟨mm, φ, h, hinit⟩ := h
   refine ⟨mm, φ, fun i s hφ => ⟨(h i s hφ).internals, fun b mid hadm hf => ?_⟩, hinit⟩
   match b, hadm, hf with
   | [], _, hf =>
@@ -239,12 +251,26 @@ theorem refines_cm_bot {Ident : Type _} [DecidableEq Ident] {I S : Type _}
   | [.out p v], _, ⟨_, he, rfl⟩ =>
     obtain ⟨a, m, hex, hs, hφ'⟩ := sim_out h hφ he
     exact ⟨a, m, m, hex, ⟨m, hs, rfl⟩, .done _, hφ'⟩
-  | _ :: _ :: _, hadm, _ =>
-    simp only [CM.Admissible, CM.bot, List.pairwise_cons] at hadm
-    exact absurd List.mem_cons_self (hadm.1 _)
+  | [.out p v, .inp q w], _, ⟨_, he, _, he', rfl⟩ =>
+    obtain ⟨a, m, hex, hs, hφ₁⟩ := sim_out h hφ he
+    obtain ⟨a', m', hs', hex', hφ₂⟩ := sim_inp h hφ₁ he'
+    exact ⟨a, a', m', hex, ⟨m, hs, a', hs', rfl⟩, hex', hφ₂⟩
+  | .inp _ _ :: _ :: _, hadm, _ =>
+    simp [CM.Admissible, List.pairwise_cons, Ev.ref] at hadm
+    grind
+  | .out _ _ :: .out _ _ :: _, hadm, _ => simp [CM.Admissible, List.pairwise_cons, Ev.ref] at hadm
+  | .out _ _ :: .inp _ _ :: _ :: _, hadm, _ =>
+    simp [CM.Admissible, List.pairwise_cons, Ev.ref] at hadm
+    grind
+
+/-- In particular, `⊑` gives refinement relative to the all-conflict matrix. -/
+theorem refines_cm_bot {Ident : Type _} [DecidableEq Ident] {I S : Type _}
+    {imod : Module Ident I} {smod : Module Ident S} (h : imod ⊑ smod) : imod ⊑[CM.bot] smod :=
+  (refines_cm_edge h).mono (fun _ _ => False.elim)
 
 end Module
 
 end Graphiti
 
 #print axioms Graphiti.Module.refines_cm_bot
+#print axioms Graphiti.Module.refines_cm_edge

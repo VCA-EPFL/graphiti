@@ -24,8 +24,8 @@ refines its spec relative to `cm`, the design does too, relative to the same
 layer, with a fixed order inside actions, needed one): an action that
 contradicts the matrix is void on both sides, and an action that fires does so
 in an allowed order, which is exactly the kind of batch `⊑[cm]` transfers.
-Orderability (`Action.Orderable`) is a lint (Q3 of `notes/action-order.md`),
-not a proof obligation.
+Substitution does not need the actions to be orderable; `Check.lean` requires it
+of a `Design`, so that no rule is void unnoticed.
 
 The result is again `⊑[cm]`, so a design can be used as a submodule of a bigger
 design, and facts proved about it carry over (see `Examples/Pipeline.lean`).
@@ -105,17 +105,23 @@ theorem refines_cm_withActions (h : imod ⊑[cm] smod) :
 
 end Substitution
 
+/-- `refines_cm_product`, with the matrix stated on the spec's ports. -/
+theorem refines_cm_product_spec {I₁ S₁ I₂ S₂ : Type _}
+    {i₁ : Module Ident I₁} {s₁ : Module Ident S₁} {i₂ : Module Ident I₂} {s₂ : Module Ident S₂}
+    {cm₁ cm₂ : CM Ident} (h₁ : i₁ ⊑[cm₁] s₁) (h₂ : i₂ ⊑[cm₂] s₂) :
+    i₁.product i₂ ⊑[CM.sum s₁.owns cm₁ cm₂] s₁.product s₂ := by
+  have h := refines_cm_product h₁ h₂
+  obtain ⟨_, _⟩ := h₁
+  rwa [owns_eq (imod := i₁) (smod := s₁)] at h
+
 /-- **Substitution, two submodules.**  Implement each submodule relative to its
 own matrix; the design is read against the sum of the matrices. -/
 theorem refines_cm_withActions_product {I₁ S₁ I₂ S₂ : Type _}
     {i₁ : Module Ident I₁} {s₁ : Module Ident S₁} {i₂ : Module Ident I₂} {s₂ : Module Ident S₂}
     {cm₁ cm₂ : CM Ident} (h₁ : i₁ ⊑[cm₁] s₁) (h₂ : i₂ ⊑[cm₂] s₂) :
     (i₁.product i₂).withActions (CM.sum s₁.owns cm₁ cm₂) as ⊑[CM.sum s₁.owns cm₁ cm₂]
-      (s₁.product s₂).withActions (CM.sum s₁.owns cm₁ cm₂) as := by
-  have h := refines_cm_product h₁ h₂
-  obtain ⟨_, _⟩ := h₁
-  rw [owns_eq (imod := i₁) (smod := s₁)] at h
-  exact refines_cm_withActions h
+      (s₁.product s₂).withActions (CM.sum s₁.owns cm₁ cm₂) as :=
+  refines_cm_withActions (refines_cm_product_spec h₁ h₂)
 
 end Module
 
