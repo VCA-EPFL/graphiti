@@ -2859,19 +2859,18 @@ theorem token_data_stalled_token_filled (d : DV) (v r : D)
       ((d.take n).getLastD default) (Or.inr rfl)
 
 def handshake_to_token_m (s : String := "") : StringModule (Named s (DV × D × D)) := -- (d, v, r)
-  { inputs := [(↑"di", ⟨ Named s!"{s}.di" DV, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ∧ dvr_stable tt s.2.1 s.2.2⟩),
-               (↑"vi", ⟨ Named s!"{s}.vi" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ∧ dvr_stable s.1 tt s.2.2 ∧ vr_stable tt s.2.2⟩)].toAssocList,
+  { inputs := [(↑"di", ⟨ Named s!"{s}.di" DV, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ∧ dvr_stable' tt s.2.1 s.2.2⟩),
+               (↑"vi", ⟨ Named s!"{s}.vi" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ∧ dvr_stable' s.1 tt s.2.2⟩)].toAssocList,
     outputs := [(↑"Do", ⟨ Named s!"{s}.Do" Tok, λ s tt s' => s = s' ∧ tt = to_tokens s.1 s.2.1 s.2.2⟩),
                 (↑"ri", ⟨ Named s!"{s}.ri" D, λ s tt s' => s = s' ∧ tt = s.2.2 ⟩)].toAssocList
-    internals := [λ s s' => s.2.2 <+: s'.2.2 ∧ dvr_stable s'.1 s'.2.1 s'.2.2 ∧ vr_stable s'.2.1 s'.2.2 ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1]
+    internals := [λ s s' => s.2.2 <+: s'.2.2 ∧ dvr_stable' s'.1 s'.2.1 s'.2.2 ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1]
     init_state := λ s => s = default
   }
 
 def token_to_handshake_m (s : String := "") : StringModule (Named s (Tok × D × DV)) := -- (Di , r, d)
   { inputs := [(↑"Di", ⟨ Named s!"{s}.Di" Tok, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2.1 = s.2.1 ∧ s'.2.2 = s.2.2⟩),
                (↑"ro", ⟨ Named s!"{s}.ro" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ∧
-                          dvr_stable s.2.2 (token_valid (token_to_stalled_token s.1 tt)) tt ∧
-                          vr_stable (token_valid (token_to_stalled_token s.1 tt)) tt⟩)].toAssocList, -- vr_stable of outputed valid and the ready in the input
+                          dvr_stable' s.2.2 (token_valid (token_to_stalled_token s.1 tt)) tt ⟩)].toAssocList,
     outputs := [(↑"do", ⟨ Named s!"{s}.do" DV, λ s tt s' => s.1 = s'.1 ∧ s.2.1 = s'.2.1 ∧ s.2.2 <<: tt ∧ token_data (token_to_stalled_token s.1 s.2.1) s'.2.2 ∧  s'.2.2 = tt ⟩),
                 (↑"vo", ⟨ Named s!"{s}.vo" D, λ s tt s' => s = s' ∧ tt = token_valid (token_to_stalled_token s.1 s.2.1)⟩)].toAssocList
     init_state := λ s => s = default
@@ -2884,9 +2883,9 @@ def token_to_handshake_m (s : String := "") : StringModule (Named s (Tok × D ×
 -- ===========================================================================
 
 def wire_m (s : String := "") : StringModule (Named s (DV × (D × D))) :=
-{ inputs := [(↑"di", ⟨ Named s!"{s}.di" DV, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2.1 = s.2.1 ∧ s'.2.2 = s.2.2 ∧ dvr_stable tt s.2.1 s.2.2⟩),
-            (↑"vi", ⟨ Named s!"{s}.vi" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ∧ dvr_stable s.1 tt s.2.2 ∧ vr_stable tt s.2.2⟩),
-            (↑"ro", ⟨ Named s!"{s}.ro" D, λ s tt s' => s.2.2 <<: tt ∧ s'.2.2 = tt ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ∧ dvr_stable s.1 s.2.1 tt ∧ vr_stable s.2.1 tt⟩)].toAssocList, -- Note : added to match the T2H rule
+{ inputs := [(↑"di", ⟨ Named s!"{s}.di" DV, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2.1 = s.2.1 ∧ s'.2.2 = s.2.2 ∧ dvr_stable' tt s.2.1 s.2.2⟩),
+            (↑"vi", ⟨ Named s!"{s}.vi" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ∧ dvr_stable' s.1 tt s.2.2 ∧ vr_stable tt s.2.2⟩),
+            (↑"ro", ⟨ Named s!"{s}.ro" D, λ s tt s' => s.2.2 <<: tt ∧ s'.2.2 = tt ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ∧ dvr_stable' s.1 s.2.1 tt ∧ vr_stable s.2.1 tt⟩)].toAssocList, -- Note : added to match the T2H rule
   outputs := [(↑"dto", ⟨ Named s!"{s}.dto" DV, λ s tt s' => s = s' ∧ tt = s.1.take (min s.1.length (min s.2.1.length s.2.2.length)) ⟩),
               (↑"vo", ⟨ Named s!"{s}.vo" D, λ s tt s' => s = s' ∧ tt = s.2.1.take (min s.1.length (min s.2.1.length s.2.2.length)) ⟩),
               (↑"ri", ⟨ Named s!"{s}.ri" D, λ s tt s' => s = s' ∧ tt = s.2.2 ⟩)].toAssocList
@@ -3054,7 +3053,7 @@ def φ (i : wire_top_m_t) (s : h2t_t2h_buf_m_t) : Prop :=
   let ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, s_h_v, s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩ := s
   let minLen := min i_d.length (min i_v.length i_r.length)
 
-  dvr_stable i_d i_v i_r ∧
+  dvr_stable' i_d i_v i_r ∧
   -- inputs
   s_h_d = i_d ∧
   s_h_v = i_v ∧
@@ -3078,9 +3077,9 @@ def φ (i : wire_top_m_t) (s : h2t_t2h_buf_m_t) : Prop :=
   s_bv_in = i_v.take minLen ++ List.replicate (s_bv_in.length - minLen) (true) ∧
 
   -- handshake-level v/r hold-state, independent of how short d currently is
-  vr_stable i_v i_r ∧
+  vr_stable' i_v i_r ∧
   -- token-level valid/ready hold-state, independent of how short s_t_do currently is
-  vr_stable (token_valid (token_to_stalled_token s_t_Di s_t_ro)) s_t_ro
+  vr_stable' (token_valid (token_to_stalled_token s_t_Di s_t_ro)) s_t_ro
 
 
 
