@@ -17,6 +17,11 @@ lake build Graphiti.Projects.AtomicActions
 ```
 
 It is not part of the default `lake build` target, like the other projects.
+Lowering to netlists is a separate target, because it needs the RTLIL project:
+
+```
+lake build Graphiti.Projects.AtomicActions.Lowering
+```
 
 ## Why a new layer
 
@@ -69,6 +74,26 @@ what `⊑[cm]` adds.
 | `Examples/Methods.lean` | Counter and `exch` as designs with ports; a call that splits a method is void; a rotating queue substituted into a pipeline that has internal rules |
 | `Examples/Cpu.lean` | A small processor on a register file, implemented with bypassing or a scoreboard, by substitution |
 | `Examples/PipelinedCpu.lean` | The processor in three rules, equivalent to the atomic one and to the instruction set, with movers over 11 components |
+
+### Lowering to a netlist
+
+A design is lowered inside Lean, with no external tool.  The netlist and its proof
+are written by hand, or by a model that follows the skill
+`.agents/skills/lower-actions-to-rtlil`.  Lean checks the result, so only the
+statement has to be trusted.
+
+| File | Contents |
+|---|---|
+| `Lowering/Contract.lean` | `Pinout` (which wires form which port), `Lowers rtl pins m` (the netlist implements the module), `Lowers.refines` (hence it refines every module `m` refines) |
+| `Lowering/Receptive.lean` | `YosysModule.wellFormed`, a check that computes: the netlist runs whatever its inputs are |
+| `Lowering/Machine.lean` | One clock cycle as a function on registers; splits the proof into design against cycle, and cycle against netlist |
+| `Examples/RunningTotalByte.lean`, `Examples/RunningTotalRTL.lean` | The running total on 8 bits, and its netlist |
+| `Examples/PairSum.lean`, `Examples/PairSumRTL.lean` | Two inputs, two outputs, two rules in one cycle; proved phase by phase |
+| `Examples/LoweringCheats.lean` | Useless netlists that the contract rejects |
+
+`Lowers` asks for the wires of the pinout, one clock, an execution for all inputs,
+and executions that follow the design and make progress.  Refinement alone would
+accept a circuit that does nothing.
 
 ### Actions
 
@@ -257,6 +282,9 @@ def swap : Module String (T × T) := (regs T a b).withActions (regsCM T a) [swap
   to `ExprLow`/`ExprHigh` with an environment, and connecting the rewriter's
   correctness to `⊑[cm]`, is future work.  `Connect.lean` is the first step.
 - **Schedules.**  The semantics is the reference one: one rule per step, and no
-  clocks.  Proving
-  that a compiled schedule firing several rules per cycle refines it is future
-  work, and is where the matrix between *rules* comes in.
+  clocks.  A netlist may fire several rules in one cycle, and `Lowers` asks that the
+  cycle equals them one after the other.  Which rules to fire is chosen, and
+  proved, for each design; deriving a schedule from the matrix between rules is
+  future work.
+- **Lowering.**  Memories are not supported by `wellFormed`.  Every port must be one
+  ready/valid channel.  Nothing is said about speed.

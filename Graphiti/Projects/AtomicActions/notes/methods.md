@@ -522,3 +522,28 @@ submodule, and aborts it otherwise. Its simulation has one case per method.
 - **Not done:** the other examples and the tutorial still pick matrices by hand,
   and a design's own matrix is still the derived one. Reads with an argument use
   an input port, and are not covered.
+
+## 11. Lowering to a netlist
+
+**Decided**: no compiler.  A model writes the netlist and its proof, following a
+skill, and Lean checks them.  Everything stays in Lean, down to an RTLIL value.
+
+What has to be right is then the statement, `Lowers`.  Each part of it rules out a
+netlist that would otherwise pass (`Examples/LoweringCheats.lean`):
+
+| Part | Without it |
+|---|---|
+| `clocked` | a register clocked by a data wire: the meaning of netlists ignores clock pins |
+| `runs` | contradictory equations: no execution, so every statement holds |
+| progress of inputs | a circuit that is never ready |
+| progress of outputs | a circuit that accepts everything and never outputs |
+
+- **One channel per method group.**  `first` and `deq` are one output channel: a
+  design port whose open end is `first` and which also fires `deq`.  Nothing new
+  was needed.
+- **One cycle is a sequence of rules and calls**, in an order the proof chooses.
+  The contract does not fix a schedule.
+- **Progress is stated against the design**, not the spec: `⊑` says nothing about
+  progress, so it cannot be carried over.
+- **Not asked**: that `valid` stays up until `ready`.  It is the condition used on the
+  branch `latencyInsensitive`, and would be one more field.

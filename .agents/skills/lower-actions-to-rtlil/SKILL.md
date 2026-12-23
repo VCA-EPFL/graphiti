@@ -1,0 +1,152 @@
+---
+name: lower-actions-to-rtlil
+description: Lowers an atomic-actions design (the Bluespec-like language in Graphiti/Projects/AtomicActions) to an RTLIL netlist, inside Lean and with no external tool, and proves that the netlist implements the design. Use when asked to compile, lower or synthesize a `Design`, or to write a circuit for one.
+---
+
+# Lower an atomic-actions design to an RTLIL netlist
+
+You write a netlist and a proof; Lean checks both. The result is one theorem:
+
+```lean
+theorem rtl_lowers : Lowers design.toModule rtl pins
+```
+
+Everything is a Lean value. `YosysModule` is only the name of the Lean type of
+RTLIL netlists: do not call Yosys or any other tool.
+
+Read these first, in this order:
+
+1. `Graphiti/Projects/AtomicActions/Lowering/Contract.lean`: what `Lowers` says.
+2. `Graphiti/Projects/AtomicActions/Lowering/Machine.lean`: the two-proof split.
+3. `Graphiti/Projects/AtomicActions/Examples/RunningTotalByte.lean` (a design) and
+   `Examples/RunningTotalRTL.lean` (its netlist): one rule, two ports.
+4. `Examples/PairSum.lean` and `Examples/PairSumRTL.lean`: two rules in one cycle, four
+   ports.
+
+**Copy** the first pair for a design with up to four control bits, the second otherwise.
+
+## What is fixed and what is yours
+
+| Fixed: ask before changing | Yours |
+|---|---|
+| the design and its spec | registers, queue sizes |
+| `pins : Pinout Wires`: wires, clock, channels | which rules fire in a cycle, in what order |
+| `Lowers` and everything in `Lowering/` | the netlist and the proofs |
+
+If no pinout is given, propose one and say so in your report: a wrong pinout makes
+the theorem say the wrong thing. Never weaken the design to make a proof pass. If
+the design cannot be lowered as written, stop and report why.
+
+## Steps
+
+### 1. Prepare the design
+
+- Every type must have a fixed size: `BitVec w`, not `Nat`.
+- Every port must be one ready/valid channel. A read `first` and an action `deq`
+  become one output port, whose open end is `first` and which also fires `deq`:
+  `(out, ⟨[⟨port "t" "out", port "o" "deq"⟩], some (port "o" "first")⟩)`.
+- Keep the design in its own file, a `module` that does not import RTLIL files.
+  Their `simp` lemmas can make the proofs below run forever.
+- In that file, prove what each rule and each port does on states where the nodes
+  are empty: one `<rule>_does` per rule, one `<port>_does` per port with the port's name
+  in the statement, and `design_internals` (one `fireM_single` rewrite per rule).
+  A port with an empty action uses `evStep_withPorts_leftover_inp` or `_out`. If it is
+  not first in its list, prove the lookup by `simp [design, lookup_cons_ite]`.
+- After changing the design file, `lake build` it, or the netlist file reads the old one.
+- `pins.Fits design.toModule` is proved by `⟨rfl, rfl, by simp [pins], by simp [pins]⟩`.
+  Prove it now: it checks the names and types of the channels.
+
+### 2. Choose the hardware
+
+- A queue becomes one register and a "full" bit (`slot`). Go to two places only if needed.
+- Choose an order of port calls and rules inside a cycle, and write it down in
+  a comment. Outputs first, then rules from the last stage to the first, then inputs
+  lets every stage refill in the cycle that empties it.
+- Start with each rule firing at most once per cycle.
+- A port that only reads a register is always valid: its `valid` wire is the constant bit
+  `.one`. Say whether it reads before or after the rules of the cycle.
+
+### 3. Write one cycle
+
+`structure Regs`, one small function per control signal, and `Regs.next`. Then
+`machine : Machine Wires Regs`: `start` lists the initial values you rely on, and
+`wires` gives every output wire.
+
+### 4. Prove that a cycle follows the design
+
+`machine_implements : machine.Implements design.toModule pins Rel`. No netlist here.
+
+- `Rel r s` is usually `s = r.toState`. Add invariants to it if the proof needs them.
+- State one `Does` lemma per port and per rule (`does_in`, `does_out`, `does_step`),
+  with `Does.inp`, `Does.out`, `Does.rule`.
+- `cycle`, up to four control bits: split on them with `bit_cases`, `simp`, then close
+  each case with a chain of `Does.trans`, as in `RunningTotalRTL.lean`.
+- `cycle`, more bits: one lemma per phase (port or rule), stated on `slot f x` with the
+  next full bit as an expression, such as `slot (f &&& ~~~rdy) x`. Each splits only on
+  its own bits. Chain them with `.trans` into `h`, then `convert h using 1`, split on the
+  full bits and the `ready` inputs, `simp`, `grind`, as in `PairSumRTL.lean`. `Does.when`
+  is for a phase that may not happen.
+- With several `ready` outputs, do not destructure the wires `v`: keep the equations of
+  `wires` as hypotheses and give them to `simp`.
+- `cycle` accepts any order of the handshakes: give a trace and a `List.Perm`.
+- `outputs`: if the design can output, `valid` comes. Bound the number of cycles by
+  hand (`hrun 0`, `hrun 1`, ...). To show that a state has nothing to output, use
+  `CanOutput.now`, or `Does.ind` for an invariant of runs.
+- `inputs`: when all outputs are taken and all inputs offered, `ready` comes. An input
+  that waits for its partner may need cycle 1; that is where "all offered" is used.
+- With several channels, split `hc` with `simp only [pins, List.mem_cons,
+  List.not_mem_nil, or_false] at hc`, then `rcases`. A lemma that says a state has
+  nothing to output must name its channel, since a read may always output.
+
+### 5. Write the netlist
+
+- Nets 0 and 1 are reserved. Every net has one driver.
+- Gates go in dependency order: a gate reads only inputs, registers and earlier gates.
+- Give an initial value to every register that `machine.start` mentions, in `inits`.
+- `bus w lo` is `w` nets from `lo` on.
+- Name internal registers in `netnames`, to read them with `netSig`.
+- Use `.dffe` or `.dff` with the clock of the pinout and rising edge. No `.ff`, no
+  `.unknown`. `wellFormed` does not support `.mem`: use registers and `.mux`.
+- The control signals of step 3 should be gates one for one. That is what makes step
+  6 automatic.
+
+### 6. Prove that the netlist computes the cycle
+
+`rtl_computes : Computes rtl pins machine regs`. As in the example: initial values
+with `evalBitsW_zero_of_inits`, then `yosys_simp [rtl]` on the equations `h`, `yosys_simp`
+on the goal, `simp only [h]`, and `trivial`. This needs the gates to match the control
+signals one for one. Otherwise end with `grind`, which is slower.
+
+### 7. Finish
+
+```lean
+theorem rtl_lowers : Lowers design.toModule rtl pins :=
+  Machine.lowers rfl (by decide +kernel) (by decide +kernel) rtl_computes machine_implements
+
+-- only if there is a spec, with `design_correct : design.toModule ⊑ spec`
+theorem rtl_correct : circuit rtl pins ⊑_sync downliftRV spec :=
+  rtl_lowers.refines pins_fit design_correct
+```
+
+If the third argument fails, `rtl.wellFormed` is false: look for a net driven twice, a
+gate listed too early, or an initial value on a net that is not a register.
+
+## Checks before you report
+
+1. `#print axioms rtl_lowers` prints only `propext`, `Classical.choice`, `Quot.sound`.
+   No `sorry`, `native_decide` or `bv_decide`.
+2. The statement is exactly `Lowers design.toModule rtl pins`, with the given
+   `design` and `pins`.
+3. Run Lean with a time limit (`timeout 60 lake env lean File.lean`). A proof that takes
+   longer needs to be split, not a longer limit.
+
+Report: the registers and gates, the order inside a cycle, which rules can fire in the
+same cycle, and anything you assumed.
+
+## What the theorem does not say
+
+- Nothing about speed: latency, throughput, clock period or area.
+- Progress of a port assumes that every output is taken from some point on, and for
+  inputs also that every input is offered.
+- `valid` may drop before `ready` comes. If a neighbour needs it to stay up, prove
+  that separately.
