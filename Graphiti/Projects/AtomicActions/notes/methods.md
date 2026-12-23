@@ -497,3 +497,22 @@ rules. Open: bodies with nodes under `CM.top`, which do not commute (Q-M7).
 does when the spec has no internal rules (`refines_cm_iff_refines`), so
 `pipelined ⊑ isa` holds in ordinary Graphiti. For every spec it gives inclusion
 of traces, so the weaker definition loses no safety property of traces.
+
+## 10. One action per submodule, as in Fjfj (2026-12-23)
+
+Fjfj (PLDI 2025) lets a rule make any reads and at most one action on each
+submodule, and aborts it otherwise. Its simulation has one case per method.
+
+- **It is a matrix here**: `CM.readsBeforeWrite`, for modules whose outputs are
+  pure reads and whose inputs are the actions. The language does not change.
+- **Proved** (`PerMethod.lean`): one simulation case per method gives
+  `⊑[CM.readsBeforeWrite]`, and `⊑`. The converse fails (`lazy_not_per_method`).
+- **`⊑` alone is not enough**, even without actions: two reads in one rule can
+  see two states of the spec (`torn_refines`, `torn_not_refines_cm`). The
+  per-method cases ask one spec state to answer all reads.
+- **Direction agreed:** make this the default matrix, and let a module declare a
+  richer one (bypass, several `enq`s) with the extra proof.
+- **Not done:** primitives have no default matrix; each design picks one. The
+  `fifo` primitive's `deq` is an output that removes the item, so it is not a
+  pure read: the default needs a queue with `first` and `deq`. Reads with an
+  argument use an input port, and are not covered.

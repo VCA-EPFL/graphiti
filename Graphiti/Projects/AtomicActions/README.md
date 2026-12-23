@@ -45,6 +45,7 @@ what `⊑[cm]` adds.
 | `ConflictMatrix.lean` | `CM`, `Admissible`, `⊑[cm]` (a weak simulation of batches), `refines_cm_bot`, the matrices `readsBeforeWrite`, `outputsFirst`, `top`, `CM.sum`, and `refines_φ_of_evStep` (event-based ordinary refinement) |
 | `Bridge.lean` | Proving `⊑[cm]` from ordinary `⊑` and pairwise mover facts |
 | `Traces.lean` | Back to Graphiti: `⊑[cm]` gives `⊑` for a spec without internal rules, and inclusion of traces for every spec |
+| `PerMethod.lean` | One simulation case per method gives `⊑[CM.readsBeforeWrite]` (any reads, then at most one action, as in Fjfj) and `⊑` |
 | `Congruence.lean` | `⊑[cm]` is preserved by `addRules`, `hide`, product |
 | `Semantics.lean` | What an action does: `fireEv`, `fire`, void actions, the orderability lint, separation (`fireEv_product`, `fireEv_sum`), node elimination |
 | `Theory.lean` | `Commutes` and order irrelevance, directed wires as a stricter matrix (`CM.directed`) |
@@ -61,6 +62,7 @@ what `⊑[cm]` adds.
 | `Examples/Chain.lean` | Modularity: one two-stage proof gives pipelines of any shape |
 | `Examples/Pipeline.lean` | Two-FIFO pipeline vs queue, both directions; the pipeline used inside a larger design |
 | `Examples/Inbox.lean` | Counterexample: `⊑` holds, `⊑[cm]` fails, and the failing mover fact |
+| `Examples/PerMethod.lean` | The inbox proved one method at a time; torn reads: `⊑` holds, `⊑[cm]` fails with reads only |
 | `Examples/Methods.lean` | Counter and `exch` as designs with ports; a call that splits a method is void; a rotating queue substituted into a pipeline that has internal rules |
 | `Examples/Cpu.lean` | A small processor on a register file, implemented with bypassing or a scoreboard, by substitution |
 | `Examples/PipelinedCpu.lean` | The processor in three rules, equivalent to the atomic one and to the instruction set, with movers over 11 components |

@@ -9,6 +9,7 @@ public import Graphiti.Projects.AtomicActions.Event
 public import Graphiti.Projects.AtomicActions.Action
 public import Graphiti.Projects.AtomicActions.ConflictMatrix
 public import Graphiti.Projects.AtomicActions.Bridge
+public import Graphiti.Projects.AtomicActions.PerMethod
 public import Graphiti.Projects.AtomicActions.Traces
 public import Graphiti.Projects.AtomicActions.Congruence
 public import Graphiti.Projects.AtomicActions.Semantics
@@ -29,6 +30,7 @@ public import Graphiti.Projects.AtomicActions.Examples.Swap
 public import Graphiti.Projects.AtomicActions.Examples.Pipeline
 public import Graphiti.Projects.AtomicActions.Examples.Inbox
 public import Graphiti.Projects.AtomicActions.Examples.Litmus
+public import Graphiti.Projects.AtomicActions.Examples.PerMethod
 public import Graphiti.Projects.AtomicActions.Examples.Methods
 public import Graphiti.Projects.AtomicActions.Examples.Cpu
 public import Graphiti.Projects.AtomicActions.Examples.PipelinedCpu
