@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 -/
 
 import Graphiti.Projects.AtomicActions.Lowering.Machine
+import Graphiti.Projects.AtomicActions.Lowering.Steady
 import Graphiti.Projects.AtomicActions.Examples.PairSum
 
 /-!
@@ -300,6 +301,52 @@ progress. -/
 theorem rtl_lowers : Lowers design.toModule rtl pins :=
   Machine.lowers rfl (by decide +kernel) (by decide +kernel) rtl_computes machine_implements
 
+/-! ## Steady handshakes: all channels but `sum` -/
+
+/-- An offer on `out` stays until it is taken, and `ready` until something comes. -/
+theorem rtl_steady : Steady rtl { pins with outs := pins.outs.take 1 } :=
+  Machine.steady (i := { pins with outs := pins.outs.take 1 }) rtl_computes fun r v v' h h' => by
+    obtain ⟨h₁, h₂, h₃, h₄, -⟩ := h
+    obtain ⟨h₁', h₂', h₃', h₄', -⟩ := h'
+    simp only [pins, List.take, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
+      forall_eq, h₁, h₂, h₃, h₄, h₁', h₂', h₃', h₄']
+    refine ⟨fun hv hr => ?_, fun hr hv => ?_, fun hr hv => ?_⟩
+    · simp [machine, Regs.next, Regs.room, Regs.counts, hv, hr]
+    · have : (r.next v).aFull = 0#1 := by simp [Regs.next, hr, hv]
+      simp [machine, Regs.aReady, this]
+    · have : (r.next v).bFull = 0#1 := by simp [Regs.next, hr, hv]
+      simp [machine, Regs.bReady, this]
+
+/-- `sum` shows a register, which `count` changes also when nobody reads it. -/
+theorem sum_not_steady : ¬ Steady rtl pins := by
+  intro h
+  obtain ⟨env, hv, hin⟩ := rtl_lowers.runs fun p w _ => if p = "sum_ready" then 0 else BitVec.ofNat w 1
+  obtain ⟨r, ⟨ha, hb, -, hs, -⟩, hrun⟩ := rtl_computes env hv
+  have hold := (h env hv).1 _ (List.mem_cons_of_mem _ List.mem_cons_self)
+  yosys_simp [YosysModule.inputPorts, rtl] at hin
+  have hw : ∀ t, let v := pins.view rtl env t; v.aValid = 1#1 ∧ v.aData = 1#16 ∧
+      v.bValid = 1#1 ∧ v.bData = 1#16 ∧ v.outReady = 1#1 ∧ v.sumReady = 0#1 := by
+    yosys_simp [Pinout.view, pins, rtl]
+    simp [hin]
+  generalize pins.view rtl env = v at *
+  have same : ∀ t, (r (t + 1)).s = (r t).s := fun t => by
+    have w := fun t => (hrun t).1.2.2.2.2
+    simpa [w] using (hold t (w t).1 (hw t).2.2.2.2.2).2
+  have n := fun t => (hrun t).2
+  have go : ∀ t, (r t).counts (v t) = (r t).mFull ∧ (r t).mFree (v t) = 1#1 := fun t => by
+    rcases bit_cases (r t).mFull with hm | hm <;>
+      simp [Regs.mFree, Regs.counts, Regs.room, hw, hm]
+  -- cycle 0 accepts 1 and 1, cycle 1 adds them, cycle 2 counts the result
+  have h₁ : (r 1).both = 1#1 ∧ (r 1).a = 1#16 ∧ (r 1).b = 1#16 := by
+    simp [n 0, machine, Regs.next, Regs.both, Regs.aReady, Regs.bReady, hw, ha, hb]
+  have h₂ : (r 2).mFull = 1#1 ∧ (r 2).m = 2#16 := by
+    simp [n 1, machine, Regs.next, Regs.adds, go, h₁]
+  have h₃ : (r 3).s = 2#16 + (r 2).s := by
+    simp [n 2, machine, Regs.next, go, h₂]
+  simp [same, hs] at h₃
+
 end Graphiti.AtomicActions.PairSum
 
 #print axioms Graphiti.AtomicActions.PairSum.rtl_lowers
+#print axioms Graphiti.AtomicActions.PairSum.rtl_steady
+#print axioms Graphiti.AtomicActions.PairSum.sum_not_steady

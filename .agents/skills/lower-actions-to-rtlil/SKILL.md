@@ -180,6 +180,12 @@ theorem rtl_correct : circuit rtl pins ⊑_sync downliftRV spec :=
   rtl_lowers.refines pins_fit design_correct
 ```
 
+If neighbours need steady handshakes (an offer stays, with its data, until it is taken;
+`ready` stays until something comes), also prove `rtl_steady : Steady rtl pins` with
+`Machine.steady`, as in the examples. It looks at two cycles only. A port that shows a
+register which may change cannot satisfy it: leave it out as `PairSumRTL.lean` does, and
+say so in your report.
+
 If the third argument fails, `rtl.wellFormed` is false: look for a net driven twice, a
 gate listed too early, or an initial value on a net that is not a register.
 
@@ -203,5 +209,4 @@ same cycle, and anything you assumed.
 - Nothing about speed: latency, throughput, clock period or area.
 - Progress of a port assumes that every output is taken from some point on, and for
   inputs also that every input is offered.
-- `valid` may drop before `ready` comes. If a neighbour needs it to stay up, prove
-  that separately.
+- `valid` may drop before `ready` comes, unless you prove `Steady`.

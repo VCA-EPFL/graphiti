@@ -7,6 +7,7 @@ import Graphiti.Projects.AtomicActions.Lowering.Receptive
 import Graphiti.Projects.AtomicActions.Lowering.Contract
 import Graphiti.Projects.AtomicActions.Lowering.Machine
 import Graphiti.Projects.AtomicActions.Lowering.Ram
+import Graphiti.Projects.AtomicActions.Lowering.Steady
 import Graphiti.Projects.AtomicActions.Examples.RunningTotalByte
 import Graphiti.Projects.AtomicActions.Examples.RunningTotalRTL
 import Graphiti.Projects.AtomicActions.Examples.LoweringCheats

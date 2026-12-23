@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 -/
 
 import Graphiti.Projects.AtomicActions.Lowering.Ram
+import Graphiti.Projects.AtomicActions.Lowering.Steady
 import Graphiti.Projects.AtomicActions.Examples.PipelinedCpu
 
 /-!
@@ -466,7 +467,18 @@ theorem rtl_correct :
     circuit rtl pins ⊑_sync downliftRV (isa (R := Reg) (V := Word) fun _ => 0#16) :=
   correct_of_lowers rtl_lowers
 
+/-- An offer stays until it is taken, and `in_ready` until something comes. -/
+theorem rtl_steady : Steady rtl pins := Machine.steady rtl_computes fun r v v' h h' => by
+  obtain ⟨h₁, h₂, h₃⟩ := h
+  obtain ⟨h₁', h₂', h₃'⟩ := h'
+  simp only [pins, List.mem_singleton, forall_eq, h₁, h₂, h₃, h₁', h₂', h₃']
+  refine ⟨fun hv hr => ?_, fun hr hv => ?_⟩
+  · simp [machine, Regs.next, Regs.room, Regs.commits, hv, hr]
+  · have : (r.next v).fFull = 0#1 := by simp [Regs.next, hr, hv]
+    simp [machine, Regs.ready, this]
+
 end Graphiti.AtomicActions.Cpu
 
 #print axioms Graphiti.AtomicActions.Cpu.rtl_lowers
 #print axioms Graphiti.AtomicActions.Cpu.rtl_correct
+#print axioms Graphiti.AtomicActions.Cpu.rtl_steady
