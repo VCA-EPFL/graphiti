@@ -292,8 +292,8 @@ def vr_stable' (v r: D) (vstay : Bool := false ) (rstay: Bool := false): Prop:=
       else if (r0 = true ∧ v0 = false) then vr_stable' vs rs false true
       else vr_stable' vs rs true false  -- r0 = false ∧ v0 = true
       )
-example : vr_stable [true,false, false, false] [false] false false := by trivial
-example : vr_stable' [true,false, false, false] [false] false false := by trivial
+example : vr_stable [true,false] [false] false false := by trivial
+example : vr_stable' [true,false] [false] false false := by trivial
 
 -- `vr_stable v r` only ever inspects `r` up to `v`'s own length (the recursion stops as soon
 -- as either list runs out), so extending `r` further (while `r` stays long enough for `v`)
@@ -320,6 +320,156 @@ theorem vr_stable_extend_r (v : D) : ∀ (r r' : D) (vstay rstay : Bool),
       · exact ih rs (rs ++ c) false false hvs hrspre hrest
       · exact ih rs (rs ++ c) false true hvs hrspre hrest
       · exact ih rs (rs ++ c) true false hvs hrspre hrest
+
+
+def dvr_stable (d : DV) (v r: D) (d0 : BitVec 32:= 0) (vstay : Bool := false ) (rstay: Bool := false) : Prop:=
+  match d, v, r with
+  | [], _, _              => True
+  | _, [], _              => True
+  | _, _, []             => True
+  | d1 :: ds, v0 :: vs, r0 :: rs =>
+      (vstay -> d0 = d1) ∧ (vstay -> v0 = true) ∧  (rstay -> r0 = true) ∧
+      (if (r0 == v0) then dvr_stable ds vs rs d1 false false  -- if there were any data it is transfered
+      else if (r0 = true ∧ v0 = false) then dvr_stable ds vs rs d1 false true
+      else dvr_stable ds vs rs d1 true false  -- r0 = false ∧ v0 = true
+      )
+def dvr_stable' (d : DV) (v r: D) (d0 : BitVec 32:= 0) (vstay : Bool := false ) (rstay: Bool := false) : Prop:=
+  match d, v, r with
+  | [], _, _                     => vr_stable' v r vstay rstay
+  | d1 :: ds, [], []             => (vstay -> d0 = d1)
+  | d1 :: ds, [], r0 :: rs       => (vstay -> d0 = d1) ∧ (rstay -> r0 = true) ∧
+                                    (if (vstay ∧ ¬r0) then dvr_stable' ds v rs d1 true false
+                                    else True)
+  | d1 :: ds, v0 :: vs, []       => (vstay -> d0 = d1) ∧ (vstay -> v0 = true)
+  | d1 :: ds, v0 :: vs, r0 :: rs =>
+      (vstay -> d0 = d1) ∧ (vstay -> v0 = true) ∧  (rstay -> r0 = true) ∧
+      (if (r0 == v0) then dvr_stable' ds vs rs d1 false false  -- if there were any data it is transfered
+      else if (r0 = true ∧ v0 = false) then dvr_stable' ds vs rs d1 false true
+      else dvr_stable' ds vs rs d1 true false  -- r0 = false ∧ v0 = true
+      )
+
+example : dvr_stable [5,6] [true] [false] 0 false false := by simp [dvr_stable, vr_stable]
+example : dvr_stable' [5,5,6] [true] [false, false] 0 false false := by simp [dvr_stable', vr_stable']
+
+theorem dvr_stable'_imp_vr_stable' :
+    ∀ (d : DV) (v r : D) (d0 : BitVec 32) (vstay rstay : Bool),
+      dvr_stable' d v r d0 vstay rstay → vr_stable' v r vstay rstay := by
+  intro d
+  induction d with
+  | nil =>
+    intro v r d0 vstay rstay h
+    exact h
+  | cons d1 ds ih =>
+    intro v r d0 vstay rstay h
+    cases v with
+    | nil =>
+      cases r with
+      | nil => simp [vr_stable']
+      | cons r0 rs =>
+        simp only [dvr_stable'] at h
+        exact h.2.1
+    | cons v0 vs =>
+      cases r with
+      | nil =>
+        simp only [dvr_stable'] at h
+        exact h.2
+      | cons r0 rs =>
+        simp only [dvr_stable'] at h
+        obtain ⟨hv0, hr0, hrest⟩ := h.2
+        simp only [vr_stable']
+        refine ⟨hv0, hr0, ?_⟩
+        split_ifs at hrest ⊢
+        · exact ih vs rs d1 false false hrest
+        · exact ih vs rs d1 false true hrest
+        · exact ih vs rs d1 true false hrest
+
+-- dvr_stable hold lemma: while r stays false (active hold), d stays pinned at d0, v stays true
+theorem dvr_stable_hold (d : DV) (v r : D) (d0 : BitVec 32) (n : Nat) :
+    n ≤ d.length → n ≤ v.length → n ≤ r.length →
+    r.take n = List.replicate n false →
+    dvr_stable d v r d0 true false →
+    d.take n = List.replicate n d0 ∧ v.take n = List.replicate n true := by
+  induction n generalizing d v r d0 with
+  | zero => intro _ _ _ _ _; simp
+  | succ n ih =>
+    intro hd hv hr hrfalse hstable
+    cases d with
+    | nil => simp at hd
+    | cons d1 ds =>
+    cases v with
+    | nil => simp at hv
+    | cons v0 vs =>
+    cases r with
+    | nil => simp at hr
+    | cons r0 rs =>
+      simp only [dvr_stable] at hstable
+      obtain ⟨hd0, hv0, -, hrest⟩ := hstable
+      have hd0' : d0 = d1 := hd0 trivial
+      have hv0' : v0 = true := hv0 trivial
+      subst hv0'
+      have hr0 : r0 = false ∧ rs.take n = List.replicate n false := by
+        rw [List.take_succ_cons, List.replicate_succ, List.cons.injEq] at hrfalse
+        exact hrfalse
+      rw [hr0.1] at hrest
+      have hrest' : dvr_stable ds vs rs d1 true false := by
+        rw [if_neg (show ¬((false:Bool) == true) = true by decide),
+            if_neg (show ¬((false = true) ∧ (true = false)) by decide)] at hrest
+        exact hrest
+      have hd' : n ≤ ds.length := by simp only [List.length_cons] at hd; omega
+      have hv' : n ≤ vs.length := by simp only [List.length_cons] at hv; omega
+      have hr' : n ≤ rs.length := by simp only [List.length_cons] at hr; omega
+      obtain ⟨ihd, ihv⟩ := ih ds vs rs d1 hd' hv' hr' hr0.2 hrest'
+      rw [← hd0'] at ihd
+      refine ⟨?_, ?_⟩
+      · rw [List.take_succ_cons, List.replicate_succ, ← hd0', ihd]
+      · rw [List.take_succ_cons, List.replicate_succ, ihv]
+
+-- dvr_stable drop: unfolding n steps leaves *some* valid continuation state
+theorem dvr_stable_drop (d : DV) (v r : D) (d0 : BitVec 32) (vstay rstay : Bool) (n : Nat) :
+    n ≤ d.length → n ≤ v.length → n ≤ r.length →
+    dvr_stable d v r d0 vstay rstay →
+    ∃ d0' vstay' rstay', dvr_stable (d.drop n) (v.drop n) (r.drop n) d0' vstay' rstay' := by
+  induction n generalizing d v r d0 vstay rstay with
+  | zero => intro _ _ _ hstable; exact ⟨d0, vstay, rstay, by simpa using hstable⟩
+  | succ n ih =>
+    intro hd hv hr hstable
+    cases d with
+    | nil => simp at hd
+    | cons d1 ds =>
+    cases v with
+    | nil => simp at hv
+    | cons v0 vs =>
+    cases r with
+    | nil => simp at hr
+    | cons r0 rs =>
+      simp only [dvr_stable] at hstable
+      obtain ⟨-, -, -, hrest⟩ := hstable
+      simp only [List.drop_succ_cons]
+      have hd' : n ≤ ds.length := by simp only [List.length_cons] at hd; omega
+      have hv' : n ≤ vs.length := by simp only [List.length_cons] at hv; omega
+      have hr' : n ≤ rs.length := by simp only [List.length_cons] at hr; omega
+      by_cases h1 : (r0 == v0) = true
+      · rw [if_pos h1] at hrest
+        exact ih ds vs rs d1 false false hd' hv' hr' hrest
+      · by_cases h2 : r0 = true ∧ v0 = false
+        · rw [if_neg h1, if_pos h2] at hrest
+          exact ih ds vs rs d1 false true hd' hv' hr' hrest
+        · rw [if_neg h1, if_neg h2] at hrest
+          exact ih ds vs rs d1 true false hd' hv' hr' hrest
+
+-- single step of the recurse branch, independent of the incoming (d0,vstay,rstay)
+theorem dvr_stable_step (d1 : BitVec 32) (ds : DV) (v0 r0 : Bool) (vs rs : D)
+    (d0 : BitVec 32) (vstay rstay : Bool)
+    (hstable : dvr_stable (d1 :: ds) (v0 :: vs) (r0 :: rs) d0 vstay rstay)
+    (hv0 : v0 = true) (hr0 : r0 = false) :
+    dvr_stable ds vs rs d1 true false := by
+  simp only [dvr_stable] at hstable
+  obtain ⟨-, -, -, hrest⟩ := hstable
+  subst hv0; subst hr0
+  rw [if_neg (show ¬((false:Bool) == true) = true by decide),
+      if_neg (show ¬((false = true) ∧ (true = false)) by decide)] at hrest
+  exact hrest
+
 
 -- ===========================================================================
 -- the generalized round-trip theorem `vr_stable_round_trip_aux`, ported verbatim from
@@ -1358,105 +1508,6 @@ theorem vr_stable_round_trip_free (v r : D) (d : DV) (hstable : vr_stable v r) :
 -- ===========================================================================
 -- end of `vr_stable_round_trip_aux` port
 -- ===========================================================================
-
-def dvr_stable (d : DV) (v r: D) (d0 : BitVec 32:= 0) (vstay : Bool := false ) (rstay: Bool := false) : Prop:=
-  match d, v, r with
-  | [], _, _              => True
-  | _, [], _              => True
-  | _, _, []             => True
-  | d1 :: ds, v0 :: vs, r0 :: rs =>
-      (vstay -> d0 = d1) ∧ (vstay -> v0 = true) ∧  (rstay -> r0 = true) ∧
-      (if (r0 == v0) then dvr_stable ds vs rs d1 false false  -- if there were any data it is transfered
-      else if (r0 = true ∧ v0 = false) then dvr_stable ds vs rs d1 false true
-      else dvr_stable ds vs rs d1 true false  -- r0 = false ∧ v0 = true
-      )
-
--- dvr_stable hold lemma: while r stays false (active hold), d stays pinned at d0, v stays true
-theorem dvr_stable_hold (d : DV) (v r : D) (d0 : BitVec 32) (n : Nat) :
-    n ≤ d.length → n ≤ v.length → n ≤ r.length →
-    r.take n = List.replicate n false →
-    dvr_stable d v r d0 true false →
-    d.take n = List.replicate n d0 ∧ v.take n = List.replicate n true := by
-  induction n generalizing d v r d0 with
-  | zero => intro _ _ _ _ _; simp
-  | succ n ih =>
-    intro hd hv hr hrfalse hstable
-    cases d with
-    | nil => simp at hd
-    | cons d1 ds =>
-    cases v with
-    | nil => simp at hv
-    | cons v0 vs =>
-    cases r with
-    | nil => simp at hr
-    | cons r0 rs =>
-      simp only [dvr_stable] at hstable
-      obtain ⟨hd0, hv0, -, hrest⟩ := hstable
-      have hd0' : d0 = d1 := hd0 trivial
-      have hv0' : v0 = true := hv0 trivial
-      subst hv0'
-      have hr0 : r0 = false ∧ rs.take n = List.replicate n false := by
-        rw [List.take_succ_cons, List.replicate_succ, List.cons.injEq] at hrfalse
-        exact hrfalse
-      rw [hr0.1] at hrest
-      have hrest' : dvr_stable ds vs rs d1 true false := by
-        rw [if_neg (show ¬((false:Bool) == true) = true by decide),
-            if_neg (show ¬((false = true) ∧ (true = false)) by decide)] at hrest
-        exact hrest
-      have hd' : n ≤ ds.length := by simp only [List.length_cons] at hd; omega
-      have hv' : n ≤ vs.length := by simp only [List.length_cons] at hv; omega
-      have hr' : n ≤ rs.length := by simp only [List.length_cons] at hr; omega
-      obtain ⟨ihd, ihv⟩ := ih ds vs rs d1 hd' hv' hr' hr0.2 hrest'
-      rw [← hd0'] at ihd
-      refine ⟨?_, ?_⟩
-      · rw [List.take_succ_cons, List.replicate_succ, ← hd0', ihd]
-      · rw [List.take_succ_cons, List.replicate_succ, ihv]
-
--- dvr_stable drop: unfolding n steps leaves *some* valid continuation state
-theorem dvr_stable_drop (d : DV) (v r : D) (d0 : BitVec 32) (vstay rstay : Bool) (n : Nat) :
-    n ≤ d.length → n ≤ v.length → n ≤ r.length →
-    dvr_stable d v r d0 vstay rstay →
-    ∃ d0' vstay' rstay', dvr_stable (d.drop n) (v.drop n) (r.drop n) d0' vstay' rstay' := by
-  induction n generalizing d v r d0 vstay rstay with
-  | zero => intro _ _ _ hstable; exact ⟨d0, vstay, rstay, by simpa using hstable⟩
-  | succ n ih =>
-    intro hd hv hr hstable
-    cases d with
-    | nil => simp at hd
-    | cons d1 ds =>
-    cases v with
-    | nil => simp at hv
-    | cons v0 vs =>
-    cases r with
-    | nil => simp at hr
-    | cons r0 rs =>
-      simp only [dvr_stable] at hstable
-      obtain ⟨-, -, -, hrest⟩ := hstable
-      simp only [List.drop_succ_cons]
-      have hd' : n ≤ ds.length := by simp only [List.length_cons] at hd; omega
-      have hv' : n ≤ vs.length := by simp only [List.length_cons] at hv; omega
-      have hr' : n ≤ rs.length := by simp only [List.length_cons] at hr; omega
-      by_cases h1 : (r0 == v0) = true
-      · rw [if_pos h1] at hrest
-        exact ih ds vs rs d1 false false hd' hv' hr' hrest
-      · by_cases h2 : r0 = true ∧ v0 = false
-        · rw [if_neg h1, if_pos h2] at hrest
-          exact ih ds vs rs d1 false true hd' hv' hr' hrest
-        · rw [if_neg h1, if_neg h2] at hrest
-          exact ih ds vs rs d1 true false hd' hv' hr' hrest
-
--- single step of the recurse branch, independent of the incoming (d0,vstay,rstay)
-theorem dvr_stable_step (d1 : BitVec 32) (ds : DV) (v0 r0 : Bool) (vs rs : D)
-    (d0 : BitVec 32) (vstay rstay : Bool)
-    (hstable : dvr_stable (d1 :: ds) (v0 :: vs) (r0 :: rs) d0 vstay rstay)
-    (hv0 : v0 = true) (hr0 : r0 = false) :
-    dvr_stable ds vs rs d1 true false := by
-  simp only [dvr_stable] at hstable
-  obtain ⟨-, -, -, hrest⟩ := hstable
-  subst hv0; subst hr0
-  rw [if_neg (show ¬((false:Bool) == true) = true by decide),
-      if_neg (show ¬((false = true) ∧ (true = false)) by decide)] at hrest
-  exact hrest
 
 ----------------------------------------------------------------------------
 -- ported from LICircuits_scratch.lean: the equal-length round-trip theorem
