@@ -23,7 +23,10 @@ Read these first, in this order:
 4. `Examples/PairSum.lean` and `Examples/PairSumRTL.lean`: two rules in one cycle, four
    ports.
 
-**Copy** the first pair for a design with up to four control bits, the second otherwise.
+5. `Examples/PipelinedCpuRTL.lean`: three rules in one cycle, a memory, a rule that also
+   depends on data, and gates that compute.
+
+**Copy** the example closest to your design.
 
 ## What is fixed and what is yours
 
@@ -41,14 +44,18 @@ the design cannot be lowered as written, stop and report why.
 
 ### 1. Prepare the design
 
-- Every type must have a fixed size: `BitVec w`, not `Nat`.
+- Every value must be fixed by a known number of bits: `BitVec w`, not `Nat`. The type
+  itself may be richer. If a channel carries, say, an instruction with a function in it,
+  the `data` of its `Chan` decodes the wires; the registers of step 3 keep the bits, and
+  `Rel` decodes them. The design does not change.
 - Every port must be one ready/valid channel. A read `first` and an action `deq`
   become one output port, whose open end is `first` and which also fires `deq`:
   `(out, ⟨[⟨port "t" "out", port "o" "deq"⟩], some (port "o" "first")⟩)`.
 - Keep the design in its own file, a `module` that does not import RTLIL files.
   Their `simp` lemmas can make the proofs below run forever.
 - In that file, prove what each rule and each port does on states where the nodes
-  are empty: one `<rule>_does` per rule, one `<port>_does` per port with the port's name
+  are empty (skip what the design file already proves, under any name): one
+  `<rule>_does` per rule, one `<port>_does` per port with the port's name
   in the statement, and `design_internals` (one `fireM_single` rewrite per rule).
   A port with an empty action uses `evStep_withPorts_leftover_inp` or `_out`. If it is
   not first in its list, prove the lookup by `simp [design, lookup_cons_ite]`.
@@ -58,11 +65,17 @@ the design cannot be lowered as written, stop and report why.
 
 ### 2. Choose the hardware
 
-- A queue becomes one register and a "full" bit (`slot`). Go to two places only if needed.
+- A queue becomes one register and a "full" bit (`held`). Go to two places only if needed.
 - Choose an order of port calls and rules inside a cycle, and write it down in
   a comment. Outputs first, then rules from the last stage to the first, then inputs
   lets every stage refill in the cycle that empties it.
 - Start with each rule firing at most once per cycle.
+- An array becomes a `ram` (`Lowering/Ram.lean`): one write per cycle, reads that answer in
+  the same cycle and show the value from before the write. If a rule reads after a write in
+  the order you chose, show that the addresses differ, or forward the written value.
+- State that repeats other state (a scoreboard, a count) needs no register: say in `Rel`
+  how it follows from the others. State that nobody reads later needs none either: use
+  `Rel r s := ∃ x, s = r.toState x`.
 - A port that only reads a register is always valid: its `valid` wire is the constant bit
   `.one`. Say whether it reads before or after the rules of the cycle.
 
@@ -78,14 +91,16 @@ the design cannot be lowered as written, stop and report why.
 
 - `Rel r s` is usually `s = r.toState`. Add invariants to it if the proof needs them.
 - State one `Does` lemma per port and per rule (`does_in`, `does_out`, `does_step`),
-  with `Does.inp`, `Does.out`, `Does.rule`.
+  with `Does.inp`, `Does.out`, `Does.fire`.
 - `cycle`, up to four control bits: split on them with `bit_cases`, `simp`, then close
   each case with a chain of `Does.trans`, as in `RunningTotalRTL.lean`.
-- `cycle`, more bits: one lemma per phase (port or rule), stated on `slot f x` with the
-  next full bit as an expression, such as `slot (f &&& ~~~rdy) x`. Each splits only on
+- `cycle`, more bits: one lemma per phase (port or rule), stated on `held f x` with the
+  next full bit as an expression, such as `held (f &&& ~~~rdy) x`. Each splits only on
   its own bits. Chain them with `.trans` into `h`, then `convert h using 1`, split on the
   full bits and the `ready` inputs, `simp`, `grind`, as in `PairSumRTL.lean`. `Does.when`
   is for a phase that may not happen.
+- A rule that also depends on data (a hazard, a comparison): give its phase a parameter
+  `go : BitVec 1` and a hypothesis `go = 1#1 → guard`, as in `does_issue`.
 - With several `ready` outputs, do not destructure the wires `v`: keep the equations of
   `wires` as hypotheses and give them to `simp`.
 - `cycle` accepts any order of the handshakes: give a trace and a `List.Perm`.
@@ -94,6 +109,9 @@ the design cannot be lowered as written, stop and report why.
   `CanOutput.now`, or `Does.ind` for an invariant of runs.
 - `inputs`: when all outputs are taken and all inputs offered, `ready` comes. An input
   that waits for its partner may need cycle 1; that is where "all offered" is used.
+- With three stages or more, first prove what the full bits become in one cycle when the
+  outputs are taken (`Regs.flow`), about any `r' = r.next v`. Use it once per cycle; do
+  not unfold `next` several times.
 - With several channels, split `hc` with `simp only [pins, List.mem_cons,
   List.not_mem_nil, or_false] at hc`, then `rcases`. A lemma that says a state has
   nothing to output must name its channel, since a read may always output.
@@ -106,16 +124,50 @@ the design cannot be lowered as written, stop and report why.
 - `bus w lo` is `w` nets from `lo` on.
 - Name internal registers in `netnames`, to read them with `netSig`.
 - Use `.dffe` or `.dff` with the clock of the pinout and rising edge. No `.ff`, no
-  `.unknown`. `wellFormed` does not support `.mem`: use registers and `.mux`.
+  `.unknown`.
+- A memory is a definition of its own, outside `yosys_eval%`, and goes before the gates
+  that use what it reads (its addresses then come from inputs or registers):
+  ```lean
+  def rfCell : Cell := ⟨"rf", ram 3 16 (.net 2) wAddr wData wEn [(addr1, data1), (addr2, data2)]⟩
+  def core : YosysModule := yosys_eval% { ... }                       -- everything else
+  def rtl : YosysModule := { core with cells := rfCell :: core.cells }
+  ```
 - The control signals of step 3 should be gates one for one. That is what makes step
   6 automatic.
 
 ### 6. Prove that the netlist computes the cycle
 
-`rtl_computes : Computes rtl pins machine regs`. As in the example: initial values
+`rtl_computes : Computes rtl pins machine`. You give the values of the registers, `regs env`.
+As in the example: initial values
 with `evalBitsW_zero_of_inits`, then `yosys_simp [rtl]` on the equations `h`, `yosys_simp`
 on the goal, `simp only [h]`, and `trivial`. This needs the gates to match the control
-signals one for one. Otherwise end with `grind`, which is slower.
+signals one for one.
+
+With more than about ten gates, do it in two steps, as in `PipelinedCpuRTL.lean`:
+
+1. `gates`: each control signal of the machine equals its net.
+2. `simp only [machine, Regs.next, gates, ...]`, then the registers as above.
+
+Helpers for the second step:
+
+- A register that holds a record, a pair or an array needs a lemma that pushes
+  `if p then a else b` to the fields: `pair_ite`, `code_ite`, `upd_ite`. The last one also
+  turns the array update of the design into the one of `ram_valid`.
+- If the gates compute something in another way than the machine (one adder for two
+  operations), prove that as a lemma about `evalMux` and `BitVec.ofBool`: `alu16_shared`.
+- For `eq` gates, give `beq_extended` and `beq_extended_const` to `yosys_simp`. If `simp`
+  merges two of them on one side only, add `BitVec.ofBool_or_ofBool`.
+
+The contents of a memory are on no wire. Get them from `ram_valid`, and never unfold `rfCell`:
+
+```lean
+obtain ⟨hmem, h⟩ := List.forall_mem_cons.mp hv.2
+obtain ⟨f, h0, hs, hr⟩ := ram_valid hmem        -- f t a : word at address a in cycle t
+yosys_simp [core] at h
+yosys_simp [bus, List.range_succ] at hr hs
+```
+
+Then the registers of the machine are `regs env` with `f t` for the array.
 
 ### 7. Finish
 
@@ -137,7 +189,10 @@ gate listed too early, or an initial value on a net that is not a register.
    No `sorry`, `native_decide` or `bv_decide`.
 2. The statement is exactly `Lowers design.toModule rtl pins`, with the given
    `design` and `pins`.
-3. Run Lean with a time limit (`timeout 60 lake env lean File.lean`). A proof that takes
+3. If `grind` ends with a "(kernel) application type mismatch" about `decide (1#1 = 1)`,
+   that is a bug of `grind` in Lean 4.34.1. Prove the step for a variable `p : Prop` in
+   place of `c = 1#1`, by `split <;> simp`.
+4. Run Lean with a time limit (`timeout 60 lake env lean File.lean`). A proof that takes
    longer needs to be split, not a longer limit.
 
 Report: the registers and gates, the order inside a cycle, which rules can fire in the

@@ -12,6 +12,7 @@ Refinement alone is satisfied by a circuit that does nothing.  Each part of
 `Lowers` rules out one of these:
 
 - `gated` has a register clocked by a data wire: rejected by `clocked`;
+- `unclocked` has a memory written without a clock: rejected by `clocked`;
 - `loop` has contradictory equations: rejected by `runs`;
 - `dead` is never ready: rejected by the progress of inputs;
 - `sink` accepts everything and never outputs: rejected by the progress of
@@ -30,6 +31,15 @@ def gated : YosysModule :=
   { rtl with cells := ⟨"bad", .dff 1 true [.net 3] [.net 3] [.net 99]⟩ :: rtl.cells }
 
 theorem gated_rejected : ¬ Lowers total.toModule gated pins :=
+  fun h => absurd h.clocked (by decide +kernel)
+
+/-- A memory whose write port has no clock.  Its meaning is that of a clocked one. -/
+def unclocked : YosysModule :=
+  { rtl with cells := ⟨"bad", .mem 1 2 0 1 []
+      [{ clkEnable := false, addrBits := [.net 3], dataBits := [.net 3], enBits := [.net 3] }] []⟩ ::
+    rtl.cells }
+
+theorem unclocked_rejected : ¬ Lowers total.toModule unclocked pins :=
   fun h => absurd h.clocked (by decide +kernel)
 
 /-! ## A wire equal to its own negation -/
@@ -143,6 +153,7 @@ theorem sink_rejected : ¬ Lowers total.toModule (const .one) pins := by
 end Graphiti.AtomicActions.RunningTotalRTL.Cheats
 
 #print axioms Graphiti.AtomicActions.RunningTotalRTL.Cheats.gated_rejected
+#print axioms Graphiti.AtomicActions.RunningTotalRTL.Cheats.unclocked_rejected
 #print axioms Graphiti.AtomicActions.RunningTotalRTL.Cheats.loop_rejected
 #print axioms Graphiti.AtomicActions.RunningTotalRTL.Cheats.dead_rejected
 #print axioms Graphiti.AtomicActions.RunningTotalRTL.Cheats.sink_rejected

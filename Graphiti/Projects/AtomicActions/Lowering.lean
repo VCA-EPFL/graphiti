@@ -6,8 +6,10 @@ Released under Apache 2.0 license as described in the file LICENSE.
 import Graphiti.Projects.AtomicActions.Lowering.Receptive
 import Graphiti.Projects.AtomicActions.Lowering.Contract
 import Graphiti.Projects.AtomicActions.Lowering.Machine
+import Graphiti.Projects.AtomicActions.Lowering.Ram
 import Graphiti.Projects.AtomicActions.Examples.RunningTotalByte
 import Graphiti.Projects.AtomicActions.Examples.RunningTotalRTL
 import Graphiti.Projects.AtomicActions.Examples.LoweringCheats
 import Graphiti.Projects.AtomicActions.Examples.PairSum
 import Graphiti.Projects.AtomicActions.Examples.PairSumRTL
+import Graphiti.Projects.AtomicActions.Examples.PipelinedCpuRTL

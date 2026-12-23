@@ -95,7 +95,7 @@ def machine : Machine Wires Regs where
 
 /-- The registers as a state of the design. -/
 def Regs.toState (r : Regs) : State :=
-  st (slot r.aFull r.a) (slot r.bFull r.b) (slot r.mFull r.m) r.s (slot r.oFull r.o)
+  st (held r.aFull r.a) (held r.bFull r.b) (held r.mFull r.m) r.s (held r.oFull r.o)
 
 /-! ### The phases of a cycle
 
@@ -105,10 +105,10 @@ section
 
 variable {a b m o : List Word} {s x y z : Word} {f g h : BitVec 1}
 
-theorem does_out (rdy : BitVec 1) : Does design.toModule (st a b m s (slot f x))
+theorem does_out (rdy : BitVec 1) : Does design.toModule (st a b m s (held f x))
     (if f = 1#1 ∧ rdy = 1#1 then [.output (port "pair" "out") ⟨_, x⟩] else [])
-    (st a b m s (slot (f &&& ~~~rdy) x)) := by
-  rcases bit_cases f with rfl | rfl <;> rcases bit_cases rdy with rfl | rfl <;> simp [slot]
+    (st a b m s (held (f &&& ~~~rdy) x)) := by
+  rcases bit_cases f with rfl | rfl <;> rcases bit_cases rdy with rfl | rfl <;> simp [held]
   all_goals first
     | exact .refl
     | exact .out (out_does.mpr ⟨x, [], rfl, rfl, rfl⟩)
@@ -117,35 +117,35 @@ theorem does_sum (rdy : BitVec 1) : Does design.toModule (st a b m s o)
     (if rdy = 1#1 then [.output (port "pair" "sum") ⟨_, s⟩] else []) (st a b m s o) := by
   simpa using Does.when (b := rdy = 1#1) fun _ => .out (sum_does.mpr ⟨rfl, rfl⟩)
 
-theorem does_count : Does design.toModule (st a b (slot f x) s (slot g y)) []
-    (st a b (slot (f &&& g) x) (if f &&& ~~~g = 1#1 then x + s else s)
-      (slot (f ||| g) (if f &&& ~~~g = 1#1 then x else y))) := by
-  rcases bit_cases f with rfl | rfl <;> rcases bit_cases g with rfl | rfl <;> simp [slot]
+theorem does_count : Does design.toModule (st a b (held f x) s (held g y)) []
+    (st a b (held (f &&& g) x) (if f &&& ~~~g = 1#1 then x + s else s)
+      (held (f ||| g) (if f &&& ~~~g = 1#1 then x else y))) := by
+  rcases bit_cases f with rfl | rfl <;> rcases bit_cases g with rfl | rfl <;> simp [held]
   all_goals first
     | exact .refl
-    | exact .rule (by simp [design_internals]) (count_does.mpr ⟨x, [], rfl, rfl⟩)
+    | exact .fire (by simp [design]) (count_does.mpr ⟨x, [], rfl, rfl⟩)
 
-theorem does_add : Does design.toModule (st (slot f x) (slot g y) (slot h z) s o) []
-    (st (slot (f &&& (~~~g ||| h)) x) (slot (g &&& (~~~f ||| h)) y)
-      (slot (f &&& g ||| h) (if f &&& g &&& ~~~h = 1#1 then x + y else z)) s o) := by
+theorem does_add : Does design.toModule (st (held f x) (held g y) (held h z) s o) []
+    (st (held (f &&& (~~~g ||| h)) x) (held (g &&& (~~~f ||| h)) y)
+      (held (f &&& g ||| h) (if f &&& g &&& ~~~h = 1#1 then x + y else z)) s o) := by
   rcases bit_cases f with rfl | rfl <;> rcases bit_cases g with rfl | rfl <;>
-    rcases bit_cases h with rfl | rfl <;> simp [slot]
+    rcases bit_cases h with rfl | rfl <;> simp [held]
   all_goals first
     | exact .refl
-    | exact .rule (by simp [design_internals]) (add_does.mpr ⟨x, [], y, [], rfl, rfl, rfl⟩)
+    | exact .fire (by simp [design]) (add_does.mpr ⟨x, [], y, [], rfl, rfl, rfl⟩)
 
-theorem does_a (vld : BitVec 1) : Does design.toModule (st (slot f x) b m s o)
+theorem does_a (vld : BitVec 1) : Does design.toModule (st (held f x) b m s o)
     (if vld = 1#1 ∧ f = 0#1 then [.input (port "pair" "a") ⟨_, y⟩] else [])
-    (st (slot (f ||| vld) (if f = 0#1 then y else x)) b m s o) := by
-  rcases bit_cases f with rfl | rfl <;> rcases bit_cases vld with rfl | rfl <;> simp [slot]
+    (st (held (f ||| vld) (if f = 0#1 then y else x)) b m s o) := by
+  rcases bit_cases f with rfl | rfl <;> rcases bit_cases vld with rfl | rfl <;> simp [held]
   all_goals first
     | exact .refl
     | exact .inp (a_does.mpr ⟨y, rfl, rfl⟩)
 
-theorem does_b (vld : BitVec 1) : Does design.toModule (st a (slot f x) m s o)
+theorem does_b (vld : BitVec 1) : Does design.toModule (st a (held f x) m s o)
     (if vld = 1#1 ∧ f = 0#1 then [.input (port "pair" "b") ⟨_, y⟩] else [])
-    (st a (slot (f ||| vld) (if f = 0#1 then y else x)) m s o) := by
-  rcases bit_cases f with rfl | rfl <;> rcases bit_cases vld with rfl | rfl <;> simp [slot]
+    (st a (held (f ||| vld) (if f = 0#1 then y else x)) m s o) := by
+  rcases bit_cases f with rfl | rfl <;> rcases bit_cases vld with rfl | rfl <;> simp [held]
   all_goals first
     | exact .refl
     | exact .inp (b_does.mpr ⟨y, rfl, rfl⟩)
@@ -164,7 +164,7 @@ theorem cycle (r : Regs) (v : Wires) (hw : machine.wires r v) :
     rcases bit_cases mFull with rfl | rfl <;> rcases bit_cases oFull with rfl | rfl <;>
     rcases bit_cases v.outReady with ht | ht <;>
     simp [h₁, h₂, h₃, h₄, h₅, ht, Pinout.handshakes, pins, List.filter_cons, Regs.toState,
-      slot, Regs.next, Regs.aReady, Regs.bReady, Regs.adds, Regs.both, Regs.mFree, Regs.counts,
+      held, Regs.next, Regs.aReady, Regs.bReady, Regs.adds, Regs.both, Regs.mFree, Regs.counts,
       Regs.room]
   all_goals grind
 
@@ -186,7 +186,7 @@ theorem machine_implements :
   start := by
     rintro r ⟨h₁, h₂, h₃, h₄, h₅⟩
     refine ⟨_, ?_, rfl⟩
-    simp only [Regs.toState, slot, h₁, h₂, h₃, h₄, h₅]
+    simp only [Regs.toState, held, h₁, h₂, h₃, h₄, h₅]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, trivial, trivial⟩
   cycle := by
     rintro r v _ hw rfl
@@ -203,7 +203,7 @@ theorem machine_implements :
         · by_cases hab : (r 0).both = 1#1
           · refine ⟨2, (w 2).2.2.1.trans ?_⟩
             simp [n 1, n 0, Regs.next, Regs.room, Regs.mFree, ho, hm, hab]
-          · refine (out_silent rfl ?_ (by simpa [Regs.toState, slot, ho, hm] using hcan)).elim
+          · refine (out_silent rfl ?_ (by simpa [Regs.toState, held, ho, hm] using hcan)).elim
             revert hab
             rcases bit_cases (r 0).aFull with ha | ha <;>
               rcases bit_cases (r 0).bFull with hb | hb <;> simp [Regs.both, ha, hb]
@@ -279,9 +279,9 @@ def regs (env : NetEnv) (t : Nat) : Regs :=
     rtl.portSig env "sum_data" 16 t, rtl.portSig env "out_valid" 1 t,
     rtl.portSig env "out_data" 16 t⟩
 
-theorem rtl_computes : Computes rtl pins machine regs := by
+theorem rtl_computes : Computes rtl pins machine := by
   intro env hv
-  refine ⟨⟨evalBitsW_zero_of_inits (rtl.netBits "aFull") 0#1 hv,
+  refine ⟨regs env, ⟨evalBitsW_zero_of_inits (rtl.netBits "aFull") 0#1 hv,
     evalBitsW_zero_of_inits (rtl.netBits "bFull") 0#1 hv,
     evalBitsW_zero_of_inits (rtl.netBits "mFull") 0#1 hv,
     evalBitsW_zero_of_inits (rtl.portBits "sum_data") 0#16 hv,

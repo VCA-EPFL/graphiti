@@ -88,7 +88,9 @@ statement has to be trusted.
 | `Lowering/Receptive.lean` | `YosysModule.wellFormed`, a check that computes: the netlist runs whatever its inputs are |
 | `Lowering/Machine.lean` | One clock cycle as a function on registers; splits the proof into design against cycle, and cycle against netlist |
 | `Examples/RunningTotalByte.lean`, `Examples/RunningTotalRTL.lean` | The running total on 8 bits, and its netlist |
+| `Lowering/Ram.lean` | A memory with one write port, and what its cell means as a function |
 | `Examples/PairSum.lean`, `Examples/PairSumRTL.lean` | Two inputs, two outputs, two rules in one cycle; proved phase by phase |
+| `Examples/PipelinedCpuRTL.lean` | The pipelined processor: a memory, a hazard, three rules in one cycle; down to the instruction set |
 | `Examples/LoweringCheats.lean` | Useless netlists that the contract rejects |
 
 `Lowers` asks for the wires of the pinout, one clock, an execution for all inputs,
@@ -286,5 +288,6 @@ def swap : Module String (T × T) := (regs T a b).withActions (regsCM T a) [swap
   cycle equals them one after the other.  Which rules to fire is chosen, and
   proved, for each design; deriving a schedule from the matrix between rules is
   future work.
-- **Lowering.**  Memories are not supported by `wellFormed`.  Every port must be one
+- **Lowering.**  Memories have reads that answer in the
+  same cycle; clocked read ports are not supported by `wellFormed`.  Every port must be one
   ready/valid channel.  Nothing is said about speed.

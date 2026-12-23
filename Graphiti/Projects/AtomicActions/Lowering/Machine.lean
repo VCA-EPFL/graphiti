@@ -5,6 +5,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 
 import Graphiti.Projects.AtomicActions.Lowering.Contract
 import Graphiti.Projects.AtomicActions.Traces
+import Graphiti.Projects.AtomicActions.Check
 
 /-!
 # Lowering in two proofs
@@ -17,7 +18,7 @@ the proof of `Lowers` in two:
 - `Computes`: the netlist computes the machine.  This is about gates; it
   mentions no design.
 
-`Machine.lowers` puts them together.  `Does.inp`, `Does.out` and `Does.rule`
+`Machine.lowers` puts them together.  `Does.inp`, `Does.out` and `Does.fire`
 turn what a port or a rule does into one step of a cycle.
 -/
 
@@ -45,6 +46,11 @@ theorem Does.out {p v} (h : m.evStep (.out p v) s s') : Does m s [.output p v] s
 
 theorem Does.rule {r} (hr : r ∈ m.internals) (h : r s s') : Does m s [] s' :=
   @star.plus_one _ _ (state_transition m) _ _ _ (.internal hr h)
+
+/-- A rule of a design fires. -/
+theorem Does.fire {D : Design String S} {a} (ha : a ∈ D.rules) (h : D.body.fire D.cm a s s') :
+    Does D.toModule s [] s' :=
+  .rule (List.mem_append_left _ (List.mem_map_of_mem ha)) ⟨D.rules_meth a ha, h⟩
 
 /-- A step taken only when `b` holds. -/
 theorem Does.when {b : Prop} [Decidable b] (h : b → Does m s tr s') :
@@ -94,13 +100,35 @@ theorem bit_cases (x : BitVec 1) : x = 0#1 ∨ x = 1#1 := by revert x; decide
 
 @[simp] theorem bit_or_one (x : BitVec 1) : x ||| 1#1 = 1#1 := by revert x; decide
 
+@[simp] theorem bit_and_one (x : BitVec 1) : x &&& 1#1 = x := by revert x; decide
+
+@[simp] theorem bit_one_and (x : BitVec 1) : 1#1 &&& x = x := by revert x; decide
+
+@[simp] theorem bit_not_eq_one (x : BitVec 1) : ~~~x = 1#1 ↔ x = 0#1 := by revert x; decide
+
 @[simp] theorem bit_one_or (x : BitVec 1) : 1#1 ||| x = 1#1 := by revert x; decide
 
-/-- A queue of one place: a "full" bit and a register. -/
-def slot {T : Type} (full : BitVec 1) (x : T) : List T := if full = 1#1 then [x] else []
+/-- The content of a queue of one place: a "full" bit and a register. -/
+def held {T : Type} (full : BitVec 1) (x : T) : List T := if full = 1#1 then [x] else []
 
 /-- `w` nets from `lo` on. -/
 def bus (w lo : Nat) : List Bit := (List.range w).map fun k => .net (lo + k)
+
+/-- An `eq` gate extends its inputs to the width `max w w`.  For `yosys_simp`. -/
+theorem beq_extended {w : Nat} (a b : BitVec w) :
+    (a.setWidth (max w w) == b.setWidth (max w w)) = (a == b) := by
+  rw [Bool.eq_iff_iff]
+  simp [← BitVec.toNat_inj]
+
+theorem beq_extended_const {w n : Nat} (a : BitVec w) :
+    (a.setWidth (max w w) == BitVec.ofNat (max w w) n) = (a == BitVec.ofNat w n) := by
+  rw [Bool.eq_iff_iff]
+  simp [← BitVec.toNat_inj]
+
+/-- A register that holds a pair is two registers. -/
+theorem pair_ite {S T : Type} {p : Prop} [Decidable p] {a b : S × T} :
+    (if p then a else b) = (if p then a.1 else b.1, if p then a.2 else b.2) := by
+  split <;> rfl
 
 /-! ## Machines -/
 
@@ -131,29 +159,29 @@ structure Machine.Implements (mach : Machine V R) (m : StringModule S) (i : Pino
   inputs : ∀ r v s, mach.Run r v → Rel (r 0) s → ∀ c ∈ i.ins, CanInput m c s →
     i.Taking v → i.Offering v → ∃ k, c.ready (v k) = 1#1
 
-/-- The netlist computes the machine; `regs` reads the registers. -/
-def Computes (rtl : YosysModule) (i : Pinout V) (mach : Machine V R)
-    (regs : NetEnv → Nat → R) : Prop :=
-  ∀ env, rtl.valid env → mach.start (regs env 0) ∧ mach.Run (regs env) (i.view rtl env)
+/-- The netlist computes the machine: the wires are those of a run, for some values
+of the registers.  "Some", because the contents of a memory are on no wire. -/
+def Computes (rtl : YosysModule) (i : Pinout V) (mach : Machine V R) : Prop :=
+  ∀ env, rtl.valid env → ∃ r : Nat → R, mach.start (r 0) ∧ mach.Run r (i.view rtl env)
 
-theorem Machine.lowers {mach : Machine V R} {m : StringModule S} {i : Pinout V} {Rel regs}
+theorem Machine.lowers {mach : Machine V R} {m : StringModule S} {i : Pinout V} {Rel}
     {rtl : YosysModule}
     (hports : rtl.ports.map (fun p => (p.name, p.direction, p.bits.length)) = i.ports)
-    (hclk : ClockedBy rtl i.clock = true) (hwf : rtl.wellFormed = true) (hcomp : Computes rtl i mach regs)
+    (hclk : ClockedBy rtl i.clock = true) (hwf : rtl.wellFormed = true) (hcomp : Computes rtl i mach)
     (himp : mach.Implements m i Rel) : Lowers m rtl i := by
   refine ⟨hports, hclk, receptive_of_wellFormed hwf, fun env hv => ?_⟩
-  obtain ⟨hstart, hrun⟩ := hcomp env hv
+  obtain ⟨r, hstart, hrun⟩ := hcomp env hv
   obtain ⟨s₀, hs₀, hrel₀⟩ := himp.start _ hstart
   have : Nonempty S := ⟨s₀⟩
   choose! tr next hperm hdoes hnext using
-    fun t s => himp.cycle (regs env t) (i.view rtl env t) s (hrun t).1
+    fun t s => himp.cycle (r t) (i.view rtl env t) s (hrun t).1
   let s : Nat → S := fun t => t.rec s₀ next
-  have hrel : ∀ t, Rel (regs env t) (s t) := by
+  have hrel : ∀ t, Rel (r t) (s t) := by
     intro t
     induction t with
     | zero => exact hrel₀
     | succ t ih => exact (hrun t).2 ▸ hnext t _ ih
-  have later : ∀ t, mach.Run (fun k => regs env (t + k)) (fun k => i.view rtl env (t + k)) :=
+  have later : ∀ t, mach.Run (fun k => r (t + k)) (fun k => i.view rtl env (t + k)) :=
     fun t k => hrun (t + k)
   exact ⟨s, hs₀, fun t => ⟨_, hperm t _ (hrel t), hdoes t _ (hrel t)⟩,
     fun t => himp.outputs _ _ _ (later t) (hrel t), fun t => himp.inputs _ _ _ (later t) (hrel t)⟩

@@ -78,7 +78,7 @@ def machine : Machine Wires Regs where
   next := Regs.next
 
 /-- The registers as a state of the design. -/
-def Regs.toState (s : Regs) : State := st (slot s.iFull s.i) s.r (slot s.oFull s.o)
+def Regs.toState (s : Regs) : State := st (held s.iFull s.i) s.r (held s.oFull s.o)
 
 theorem does_in {i r o} (x : Byte) : Does total.toModule (st i r o)
     [.input (port "total" "in") ⟨_, x⟩] (st (i ++ [x]) r o) :=
@@ -100,7 +100,7 @@ theorem cycle (s : Regs) (v : Wires) (h : machine.wires s v) :
   rcases bit_cases iFull with rfl | rfl <;> rcases bit_cases outValid with rfl | rfl <;>
     rcases bit_cases inValid with rfl | rfl <;> rcases bit_cases outReady with rfl | rfl <;>
     simp [Regs.ready, Regs.steps, Regs.room] at h₁ <;> subst h₁ <;>
-    simp [Pinout.handshakes, pins, Regs.toState, slot, Regs.next, Regs.ready, Regs.steps,
+    simp [Pinout.handshakes, pins, Regs.toState, held, Regs.next, Regs.ready, Regs.steps,
       Regs.room]
   all_goals first
     | exact .refl
@@ -126,7 +126,7 @@ theorem machine_implements :
   start := by
     rintro s ⟨h₁, h₂, h₃⟩
     refine ⟨_, ?_, rfl⟩
-    simp only [Regs.toState, slot, h₁, h₂, h₃]
+    simp only [Regs.toState, held, h₁, h₂, h₃]
     exact ⟨rfl, rfl, rfl, rfl, rfl, trivial⟩
   cycle := by
     rintro s v _ hw rfl
@@ -138,7 +138,7 @@ theorem machine_implements :
     have h₁ := hrun 1
     rcases bit_cases (s 0).oFull with ho | ho
     · rcases bit_cases (s 0).iFull with hi | hi
-      · simp only [Regs.toState, slot, hi, ho] at hcan
+      · simp only [Regs.toState, held, hi, ho] at hcan
         exact (empty_silent hcan).elim
       · refine ⟨1, h₁.1.2.1.trans ?_⟩
         simp [h₀.2, machine, Regs.next, Regs.room, hi, ho]
@@ -178,9 +178,9 @@ def regs (env : NetEnv) (t : Nat) : Regs :=
   ⟨rtl.netSig env "iFull" 1 t, rtl.netSig env "i" 8 t, rtl.netSig env "r" 8 t,
     rtl.portSig env "out_valid" 1 t, rtl.portSig env "out_data" 8 t⟩
 
-theorem rtl_computes : Computes rtl pins machine regs := by
+theorem rtl_computes : Computes rtl pins machine := by
   intro env hv
-  refine ⟨⟨evalBitsW_zero_of_inits (rtl.netBits "iFull") 0#1 hv,
+  refine ⟨regs env, ⟨evalBitsW_zero_of_inits (rtl.netBits "iFull") 0#1 hv,
     evalBitsW_zero_of_inits (rtl.netBits "r") 0#8 hv,
     evalBitsW_zero_of_inits (rtl.portBits "out_valid") 0#1 hv⟩, fun t => ?_⟩
   have h := hv.2

@@ -15,7 +15,8 @@ the module `m` on this pinout:
 
 - `ports`: the netlist has exactly the wires of the pinout;
 - `clocked`: every register is clocked by the clock of the pinout.  The meaning of
-  a netlist ignores clock pins, so this has to be asked for;
+  a netlist ignores clock pins, so this has to be asked for.  The same for the write
+  ports of memories;
 - `runs`: it has an execution for all inputs, so nothing below is vacuous;
 - `cycles`: every execution follows a run of `m`.  One clock cycle is any number
   of internal steps of `m`, together with one port event per handshake of the
@@ -114,6 +115,8 @@ structure Follows (i : Pinout V) (v : Nat → V) (s : Nat → S) : Prop where
 def ClockedBy (rtl : YosysModule) (clk : String) : Bool :=
   rtl.cells.all fun c => match c.spec with
     | .ff .. | .unknown _ => false
+    | .mem _ _ _ _ _ wps _ =>
+      wps.all (·.clkEnable) && c.spec.clockDomains.all (· == (rtl.portBits clk, true))
     | s => s.clockDomains.all (· == (rtl.portBits clk, true))
 
 /-- The netlist `rtl` implements the module `m` on the pinout `i`. -/
