@@ -24,7 +24,10 @@ public import Graphiti.Projects.AtomicActions.Primitives.Register
 public import Graphiti.Projects.AtomicActions.Primitives.Fifo
 public import Graphiti.Projects.AtomicActions.Primitives.Nodes
 public import Graphiti.Projects.AtomicActions.Primitives.Multi
+public import Graphiti.Projects.AtomicActions.Primitives.Queue
+public import Graphiti.Projects.AtomicActions.Part
 public import Graphiti.Projects.AtomicActions.Examples.Tutorial
+public import Graphiti.Projects.AtomicActions.Examples.RunningTotalDefault
 public import Graphiti.Projects.AtomicActions.Examples.Accumulator
 public import Graphiti.Projects.AtomicActions.Examples.Swap
 public import Graphiti.Projects.AtomicActions.Examples.Pipeline

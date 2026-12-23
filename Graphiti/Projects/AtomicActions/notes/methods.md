@@ -512,7 +512,13 @@ submodule, and aborts it otherwise. Its simulation has one case per method.
   per-method cases ask one spec state to answer all reads.
 - **Direction agreed:** make this the default matrix, and let a module declare a
   richer one (bypass, several `enq`s) with the extra proof.
-- **Not done:** primitives have no default matrix; each design picks one. The
-  `fifo` primitive's `deq` is an output that removes the item, so it is not a
-  pure read: the default needs a queue with `first` and `deq`. Reads with an
-  argument use an input port, and are not covered.
+- **The default is attached to parts** (`Part.lean`): `{ mod := m }` gets
+  `CM.readsBeforeWrite`, `p ∥ q` combines the matrices. A richer matrix is one
+  field: `{ mod := m, cm := .outputsFirst }`.
+- **`queue` and `tick`** (`Primitives/Queue.lean`): `first` is a pure read, `deq`
+  a `Unit` input. A rule calls `deq` by wiring `tick` to it.
+- **Tried** on the running total (`Examples/RunningTotalDefault.lean`): the
+  matrix disappears from the design; the proof stays about as long.
+- **Not done:** the other examples and the tutorial still pick matrices by hand,
+  and a design's own matrix is still the derived one. Reads with an argument use
+  an input port, and are not covered.

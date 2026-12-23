@@ -46,6 +46,7 @@ what `⊑[cm]` adds.
 | `Bridge.lean` | Proving `⊑[cm]` from ordinary `⊑` and pairwise mover facts |
 | `Traces.lean` | Back to Graphiti: `⊑[cm]` gives `⊑` for a spec without internal rules, and inclusion of traces for every spec |
 | `PerMethod.lean` | One simulation case per method gives `⊑[CM.readsBeforeWrite]` (any reads, then at most one action, as in Fjfj) and `⊑` |
+| `Part.lean` | A module with its matrix, `CM.readsBeforeWrite` by default; `p ∥ q` combines both |
 | `Congruence.lean` | `⊑[cm]` is preserved by `addRules`, `hide`, product |
 | `Semantics.lean` | What an action does: `fireEv`, `fire`, void actions, the orderability lint, separation (`fireEv_product`, `fireEv_sum`), node elimination |
 | `Theory.lean` | `Commutes` and order irrelevance, directed wires as a stricter matrix (`CM.directed`) |
@@ -55,6 +56,7 @@ what `⊑[cm]` adds.
 | `Check.lean` | `CM.HasOrder` and its decision procedure (`by check_order`); `Design`: a design whose rules and ports are proved not void by the matrix |
 | `Movers.lean` | Movers of actions from movers of calls; calls of different components always move |
 | `Primitives/` | `prim1` (one input and one output method), `register`, `fifo`, `slot`; `pureNode` and `fork2Node` (`Nodes.lean`); `primN` (any number of ports) and `joinNode` (`Multi.lean`); all with datasheets |
+| `Primitives/Queue.lean` | A queue with a pure read `first` and an action `deq`; `tick`, a source of `Unit` |
 | `Examples/Tutorial.lean` | **Start here**: a running total, from the parts to a proof against its spec. Copy it to start a design |
 | `Examples/Accumulator.lean` | An accumulator: the computed matrix, and replacing a part |
 | `Examples/Litmus.lean` | The litmus cases of `notes/action-order.md`, proved |
@@ -63,6 +65,7 @@ what `⊑[cm]` adds.
 | `Examples/Pipeline.lean` | Two-FIFO pipeline vs queue, both directions; the pipeline used inside a larger design |
 | `Examples/Inbox.lean` | Counterexample: `⊑` holds, `⊑[cm]` fails, and the failing mover fact |
 | `Examples/PerMethod.lean` | The inbox proved one method at a time; torn reads: `⊑` holds, `⊑[cm]` fails with reads only |
+| `Examples/RunningTotalDefault.lean` | The tutorial's design from parts: no matrix written, one proof case per method |
 | `Examples/Methods.lean` | Counter and `exch` as designs with ports; a call that splits a method is void; a rotating queue substituted into a pipeline that has internal rules |
 | `Examples/Cpu.lean` | A small processor on a register file, implemented with bypassing or a scoreboard, by substitution |
 | `Examples/PipelinedCpu.lean` | The processor in three rules, equivalent to the atomic one and to the instruction set, with movers over 11 components |

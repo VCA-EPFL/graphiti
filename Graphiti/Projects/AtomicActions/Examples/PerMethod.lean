@@ -6,7 +6,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 module
 
 public import Graphiti.Projects.AtomicActions.PerMethod
-public import Graphiti.Projects.AtomicActions.Primitives.Multi
+public import Graphiti.Projects.AtomicActions.Primitives.Queue
 public import Graphiti.Projects.AtomicActions.Examples.Litmus
 
 @[expose] public section
@@ -43,41 +43,33 @@ section Inbox
 
 variable (T : Type)
 
-/-- One queue, with a read `first` and an action `deq`. -/
-def queue : Module String (List T) :=
-  (primN [(port "q" "enq", ⟨T, fun q x q' => q' = q ++ [x]⟩),
-      (port "q" "deq", ⟨Unit, fun q _ q' => ∃ x, q = x :: q'⟩)]
-    [(port "q" "first", ⟨T, fun q x q' => q.head? = some x ∧ q' = q⟩)] (· = [])).addRules []
-
 /-- An inbox of one place, then a queue; an internal rule moves the item. -/
 def inbox : Module String (Option T × List T) :=
   (primN [(port "q" "enq", ⟨T, fun s x s' => s.1 = none ∧ s' = (some x, s.2)⟩),
       (port "q" "deq", ⟨Unit, fun s _ s' => ∃ x, s.2 = x :: s'.2 ∧ s'.1 = s.1⟩)]
-    [(port "q" "first", ⟨T, fun s x s' => s.2.head? = some x ∧ s' = s⟩)] (· = (none, []))).addRules
+    [(port "q" "first", ⟨T, fun s x s' => s' = s ∧ ∃ r, s.2 = x :: r⟩)] (· = (none, []))).addRules
     [fun s s' => ∃ x, s.1 = some x ∧ s' = (none, s.2 ++ [x])]
 
 variable {T}
 
-instance : MatchInterface (queue T) (inbox T) := by
+instance : MatchInterface (queue T "q") (inbox T) := by
   apply MatchInterface_simpler <;> intro p <;>
     simp [queue, inbox, addRules, primN, PortList.toMap, -AssocList.find?_eq]
 
 /-- The spec moves right after each `enq`, so its inbox is always empty. -/
-theorem queue_per_method : refines_per_method (queue T) (inbox T) := by
+theorem queue_per_method : refines_per_method (queue T "q") (inbox T) := by
   refine ⟨inferInstance, fun q s => s = (none, q), ⟨?read, ?act, ?rule⟩, ?start⟩
   case read => simp +contextual [queue, inbox, PortList.Fires]
   case act =>
     rintro p v q _ q' rfl he
-    simp only [queue, evStep_addRules, primN_inp, PortList.Fires] at he
-    split at he
-    · obtain ⟨x, rfl, rfl⟩ := he
-      refine ⟨(some x, q), _, by simp_all [inbox, PortList.Fires], ?_, rfl⟩
+    rcases queue_inp.mp he with ⟨rfl, x, rfl, rfl⟩ | ⟨rfl, rfl, x, rfl⟩
+    · refine ⟨(some x, q), _, by simp_all [inbox, PortList.Fires], ?_, rfl⟩
       exact .step _ _ _ _ (List.mem_singleton.mpr rfl) ⟨x, rfl, rfl⟩ (.done _)
     · exact ⟨(none, q'), _, by simp_all [inbox, PortList.Fires], .done _, rfl⟩
   case rule => simp [queue, addRules]
   case start => simp [refines_initial, queue, inbox, addRules, primN]
 
-theorem queue_refines_inbox : queue T ⊑[CM.readsBeforeWrite] inbox T :=
+theorem queue_refines_inbox : queue T "q" ⊑[CM.readsBeforeWrite] inbox T :=
   refines_cm_of_per_method queue_per_method
 
 end Inbox
