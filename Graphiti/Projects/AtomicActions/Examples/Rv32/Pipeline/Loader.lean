@@ -1,0 +1,331 @@
+/-
+Copyright (c) 2026 VCA Lab, EPFL. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+-/
+
+import Graphiti.Projects.AtomicActions.Examples.Rv32.Pipeline
+import Graphiti.Projects.AtomicActions.Examples.Rv32.Rules
+import Graphiti.Projects.AtomicActions.Lowering.Line
+import Graphiti.Projects.AtomicActions.Lowering.Slots
+
+/-!
+# A circuit for a port to a memory
+
+Three queues: `out`, two requests that are not sent yet; `due`, a note for each of the four
+answers to come; `kept`, two answers.
+
+Where the answers go differs, so the circuit has parameters.  A note is `t` bits of the
+request, from bit `at'` on.  An answer is kept with the first `m` bits of its note, and it is
+dropped if `drops` is set and bit 0 of the note is 1.
+- For instructions, the note is the address, kept with the word: `t = m = 32`.
+- For data, the note is the bit "this is a store", whose answer is dropped: `t = 1`, `m = 0`.
+-/
+
+namespace Graphiti.AtomicActions.Rv32.Loader
+
+open Module
+open Graphiti.RTLIL Graphiti.RTLIL.Stream Graphiti.RTLIL.Json
+open Graphiti.RTLIL.GeneralizedRV32ISpec
+open Lowering
+
+structure Wires (q m : Nat) where
+  (sendValid : BitVec 1) (sendReady : BitVec 1) (sendData : BitVec q)
+  (reqValid : BitVec 1) (reqReady : BitVec 1) (reqData : BitVec q)
+  (respValid : BitVec 1) (respReady : BitVec 1) (respData : Word)
+  (recvValid : BitVec 1) (recvReady : BitVec 1) (recvData : BitVec (32 + m))
+
+variable {Q A : Type} [Request Q] {n : String} {view : Word × Word → A} {q t m : Nat}
+  {dq : BitVec q → Q} {da : BitVec (32 + m) → A}
+
+def pins (n : String) (dq : BitVec q → Q) (da : BitVec (32 + m) → A) : Pinout (Wires q m) where
+  ports := [("clk", .input, 1), ("send_valid", .input, 1), ("send_ready", .output, 1),
+    ("send_data", .input, q), ("req_valid", .output, 1), ("req_ready", .input, 1),
+    ("req_data", .output, q), ("resp_valid", .input, 1), ("resp_ready", .output, 1),
+    ("resp_data", .input, 32), ("recv_valid", .output, 1), ("recv_ready", .input, 1),
+    ("recv_data", .output, 32 + m)]
+  clock := "clk"
+  read r := ⟨r "send_valid" 1, r "send_ready" 1, r "send_data" q, r "req_valid" 1, r "req_ready" 1,
+    r "req_data" q, r "resp_valid" 1, r "resp_ready" 1, r "resp_data" 32, r "recv_valid" 1,
+    r "recv_ready" 1, r "recv_data" (32 + m)⟩
+  ins := [⟨port n "send", Q, Wires.sendValid, Wires.sendReady, fun v => dq v.sendData⟩,
+    ⟨port n "resp", Word, Wires.respValid, Wires.respReady, Wires.respData⟩]
+  outs := [⟨port n "req", Q, Wires.reqValid, Wires.reqReady, fun v => dq v.reqData⟩,
+    ⟨port n "recv", A, Wires.recvValid, Wires.recvReady, fun v => da v.recvData⟩]
+
+theorem pins_fit : (pins n dq da).Fits (loader Q view n) :=
+  ⟨rfl, rfl, by simp [pins], by simp [pins]⟩
+
+abbrev order (n : String) : List (PortRef String) :=
+  [.out (port n "req"), .out (port n "recv"), .inp (port n "resp"), .inp (port n "send")]
+
+structure Regs (q t m : Nat) where
+  out : List (BitVec q) := []
+  due : List (BitVec t) := []
+  kept : List (BitVec (32 + m)) := []
+
+/-- What the bits of `due` and `kept` stand for. -/
+structure Reads (dq : BitVec q → Q) (da : BitVec (32 + m) → A) (view : Word × Word → A)
+    (at' : Nat) (drops : Bool) (D : Option Word → BitVec t → Prop)
+    (K : Word × Word → BitVec (32 + m) → Prop) : Prop where
+  asks : ∀ x, D (Request.loads (dq x)) (x.extractLsb' at' t)
+  keeps : ∀ {d b}, D d b → d.isSome = !(drops && b.getLsbD 0)
+  word : ∀ {a b} w, D (some a) b → K (a, w) (w ++ b.extractLsb' 0 m)
+  shows : ∀ {x b}, K x b → da b = view x
+
+def machine (q t m : Nat) (at' : Nat) (drops : Bool) : Machine (Wires q m) (Regs q t m) where
+  start r := r = {}
+  wires r v := v.reqValid = .ofBool (decide (0 < r.out.length)) ∧
+    (∀ x, r.out[0]? = some x → v.reqData = x) ∧
+    v.recvValid = .ofBool (decide (0 < r.kept.length)) ∧
+    (∀ x, r.kept[0]? = some x → v.recvData = x) ∧
+    (v.respReady = 1#1 → 0 < r.due.length)
+  next r v := {
+    out := (if v.reqReady = 1#1 then r.out.tail else r.out) ++
+      if v.sendValid = 1#1 ∧ v.sendReady = 1#1 then [v.sendData] else []
+    due := (if v.respValid = 1#1 ∧ v.respReady = 1#1 then r.due.tail else r.due) ++
+      if v.sendValid = 1#1 ∧ v.sendReady = 1#1 then [v.sendData.extractLsb' at' t] else []
+    kept := (if v.recvReady = 1#1 then r.kept.tail else r.kept) ++
+      if v.respValid = 1#1 ∧ v.respReady = 1#1 then
+        (r.due.head?.filter fun b => !(drops && b.getLsbD 0)).toList.map
+          fun b => v.respData ++ b.extractLsb' 0 m
+      else [] }
+
+structure Rel (dq : BitVec q → Q) (D : Option Word → BitVec t → Prop)
+    (K : Word × Word → BitVec (32 + m) → Prop) (r : Regs q t m) (s : LoadBuffer Q) : Prop where
+  out : s.out = r.out.map dq
+  due : List.Forall₂ D s.due r.due
+  kept : List.Forall₂ K s.kept r.kept
+
+section
+
+variable {at' : Nat} {drops : Bool} {D : Option Word → BitVec t → Prop}
+  {K : Word × Word → BitVec (32 + m) → Prop} {r : Regs q t m} {v : Wires q m} {s : LoadBuffer Q}
+
+/-- The calls of each method, one after the other. -/
+theorem does_req (hr : Rel dq D K r s) (h₁ : v.reqValid = .ofBool (decide (0 < r.out.length)))
+    (h₂ : ∀ x, r.out[0]? = some x → v.reqData = x) : ∃ s', (loader Q view n).evFires
+      (Offer.shown ⟨v.reqValid, v.reqReady, .out (port n "req") ⟨_, dq v.reqData⟩⟩) s s' ∧
+      Rel dq D K { r with out := if v.reqReady = 1#1 then r.out.tail else r.out } s' := by
+  obtain ⟨out, due, kept⟩ := r
+  obtain ⟨sout, sdue, skept⟩ := s
+  obtain ⟨rfl, hd, hk⟩ := hr
+  cases out <;> by_cases h : v.reqReady = 1#1 <;> simp_all [Offer.shown, LoadBuffer.Send]
+  all_goals exact ⟨rfl, hd, hk⟩
+
+theorem does_recv (hr : Rel dq D K r s) (hw : ∀ {x b}, K x b → da b = view x)
+    (h₁ : v.recvValid = .ofBool (decide (0 < r.kept.length)))
+    (h₂ : ∀ x, r.kept[0]? = some x → v.recvData = x) : ∃ s', (loader Q view n).evFires
+      (Offer.shown ⟨v.recvValid, v.recvReady, .out (port n "recv") ⟨_, da v.recvData⟩⟩) s s' ∧
+      Rel dq D K { r with kept := if v.recvReady = 1#1 then r.kept.tail else r.kept } s' := by
+  obtain ⟨out, due, kept⟩ := r
+  obtain ⟨sout, sdue, skept⟩ := s
+  obtain ⟨rfl, hd, hk⟩ := hr
+  cases hk <;> by_cases h : v.recvReady = 1#1 <;> simp_all [Offer.shown]
+  · exact ⟨rfl, hd, .nil⟩
+  · exact ⟨rfl, hd, .nil⟩
+  · rename_i a _ _ _ ha hl
+    exact ⟨⟨a.1, a.2, hw _ _ ha, rfl⟩, rfl, hd, hl⟩
+  · exact ⟨rfl, hd, .cons ‹_› ‹_›⟩
+
+theorem does_resp (hr : Rel dq D K r s) (h : Reads dq da view at' drops D K)
+    (h₁ : v.respReady = 1#1 → 0 < r.due.length) : ∃ s', (loader Q view n).evFires
+      (Offer.shown ⟨v.respReady, v.respValid, .inp (port n "resp") ⟨_, v.respData⟩⟩) s s' ∧
+      Rel dq D K { r with
+        due := if v.respValid = 1#1 ∧ v.respReady = 1#1 then r.due.tail else r.due
+        kept := r.kept ++ if v.respValid = 1#1 ∧ v.respReady = 1#1 then
+          (r.due.head?.filter fun b => !(drops && b.getLsbD 0)).toList.map
+            fun b => v.respData ++ b.extractLsb' 0 m
+          else [] } s' := by
+  obtain ⟨out, due, kept⟩ := r
+  obtain ⟨sout, sdue, skept⟩ := s
+  obtain ⟨rfl, hd, hk⟩ := hr
+  cases hd <;> by_cases hv : v.respValid = 1#1 <;> by_cases hr : v.respReady = 1#1 <;>
+    simp_all [Offer.shown]
+  · exact ⟨rfl, .nil, hk⟩
+  · exact ⟨rfl, .nil, hk⟩
+  · rename_i d b _ _ hd' hl
+    refine ⟨rfl, hl, List.rel_append hk ?_⟩
+    have := h.keeps hd'
+    cases d <;> simp_all [Option.filter]
+    exact h.word _ hd'
+  all_goals exact ⟨rfl, .cons ‹_› ‹_›, hk⟩
+
+theorem does_send (hr : Rel dq D K r s) (h : ∀ x, D (Request.loads (dq x)) (x.extractLsb' at' t)) :
+    ∃ s', (loader Q view n).evFires
+      (Offer.shown ⟨v.sendReady, v.sendValid, .inp (port n "send") ⟨_, dq v.sendData⟩⟩) s s' ∧
+      Rel dq D K { r with
+        out := r.out ++ if v.sendValid = 1#1 ∧ v.sendReady = 1#1 then [v.sendData] else []
+        due := r.due ++ if v.sendValid = 1#1 ∧ v.sendReady = 1#1 then
+          [v.sendData.extractLsb' at' t] else [] } s' := by
+  obtain ⟨out, due, kept⟩ := r
+  obtain ⟨sout, sdue, skept⟩ := s
+  obtain ⟨rfl, hd, hk⟩ := hr
+  by_cases hv : v.sendValid = 1#1 <;> by_cases hr : v.sendReady = 1#1 <;>
+    simp [Offer.shown, hv, hr, LoadBuffer.ask]
+  · exact ⟨by simp, List.rel_append hd (.cons (h _) .nil), hk⟩
+  all_goals exact ⟨rfl, hd, hk⟩
+
+end
+
+theorem machine_obeys {at' drops D K} (h : Reads dq da view at' drops D K) :
+    (machine q t m at' drops).Obeys (loader Q view n) (.line (order n)) (pins n dq da)
+      (Rel dq D K) :=
+  .of_line (fun v => [⟨v.reqValid, v.reqReady, .out (port n "req") ⟨_, dq v.reqData⟩⟩,
+      ⟨v.recvValid, v.recvReady, .out (port n "recv") ⟨_, da v.recvData⟩⟩,
+      ⟨v.respReady, v.respValid, .inp (port n "resp") ⟨_, v.respData⟩⟩,
+      ⟨v.sendReady, v.sendValid, .inp (port n "send") ⟨_, dq v.sendData⟩⟩])
+    (fun _ => rfl) (by simp) (fun _ => ((List.Perm.swap _ _ _).cons _).cons _)
+    (((List.Perm.swap _ _ _).cons _).cons _)
+    (fun r (hr : r = {}) => ⟨{}, rfl, by subst hr; exact ⟨rfl, .nil, .nil⟩⟩) (by
+      rintro r v s ⟨h₁, h₂, h₃, h₄, h₅⟩ hr
+      obtain ⟨s₁, f₁, hr⟩ := does_req (n := n) (view := view) hr h₁ h₂
+      obtain ⟨s₂, f₂, hr⟩ := does_recv (n := n) (view := view) hr h.shows h₃ h₄
+      obtain ⟨s₃, f₃, hr⟩ := does_resp (n := n) hr h h₅
+      obtain ⟨s₄, f₄, hr⟩ := does_send (n := n) (view := view) (v := v) hr h.asks
+      refine ⟨s₄, ?_, hr⟩
+      simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, evFires_append]
+      exact ⟨s₁, f₁, s₂, f₂, s₃, f₃, f₄⟩)
+
+/-- The three queues, from nets 1000, 3000 and 5000 on. -/
+abbrev outs (q : Nat) : Slots := ⟨"out", 2, q, 1000⟩
+abbrev dues (t : Nat) : Slots := ⟨"due", 4, t, 3000⟩
+abbrev keeps (m : Nat) : Slots := ⟨"kept", 2, 32 + m, 5000⟩
+
+def rtl (q t m : Nat) (at' : Nat) (drops : Bool) : YosysModule where
+  name := "loader"
+  ports := [⟨"clk", .input, [.net 2]⟩, ⟨"send_valid", .input, [.net 3]⟩,
+    ⟨"send_ready", .output, [.net 4]⟩, ⟨"send_data", .input, bus q 100⟩,
+    ⟨"req_valid", .output, [.net ((outs q).full 0)]⟩, ⟨"req_ready", .input, [.net 6]⟩,
+    ⟨"req_data", .output, bus q ((outs q).data 0)⟩, ⟨"resp_valid", .input, [.net 7]⟩,
+    ⟨"resp_ready", .output, [.net 8]⟩, ⟨"resp_data", .input, bus 32 300⟩,
+    ⟨"recv_valid", .output, [.net ((keeps m).full 0)]⟩, ⟨"recv_ready", .input, [.net 10]⟩,
+    ⟨"recv_data", .output, bus (32 + m) ((keeps m).data 0)⟩]
+  cells := (outs q).cells (.net 2) (.net 6) (.net 11) (bus q 100) ++
+    (dues t).cells (.net 2) (.net 12) (.net 11) (bus t (100 + at')) ++
+    (keeps m).cells (.net 2) (.net 10) (.net 13) (bus m ((dues t).data 0) ++ bus 32 300) ++ [
+    ⟨"out_room", .unary .not false 1 1 [.net ((outs q).full 1)] [.net 14]⟩,
+    ⟨"due_room", .unary .not false 1 1 [.net ((dues t).full 3)] [.net 15]⟩,
+    ⟨"send_ready", .binary .and false false 1 1 1 [.net 14] [.net 15] [.net 4]⟩,
+    ⟨"sends", .binary .and false false 1 1 1 [.net 3] [.net 4] [.net 11]⟩,
+    ⟨"kept_room", .unary .not false 1 1 [.net ((keeps m).full 1)] [.net 16]⟩,
+    ⟨"resp_ready", .binary .and false false 1 1 1 [.net ((dues t).full 0)] [.net 16] [.net 8]⟩,
+    ⟨"answers", .binary .and false false 1 1 1 [.net 7] [.net 8] [.net 12]⟩,
+    ⟨"keep", .unary .not false 1 1 [if drops then .net ((dues t).data 0) else .zero] [.net 17]⟩,
+    ⟨"keeps", .binary .and false false 1 1 1 [.net 12] [.net 17] [.net 13]⟩]
+  inits := (outs q).inits ++ (dues t).inits ++ (keeps m).inits
+  netnames := []
+
+omit [Request Q] in
+theorem rtl_computes {at' : Nat} {drops : Bool} (ht : at' + t ≤ q) (hm : m ≤ t) (hd : drops → 0 < t) :
+    Computes (rtl q t m at' drops) (pins n dq da) (machine q t m at' drops) := by
+  intro env hv
+  have h := hv.2
+  simp only [rtl, List.forall_mem_append] at h
+  obtain ⟨⟨⟨ho, hu⟩, hk⟩, h⟩ := h
+  have h0 := hv.1
+  simp only [rtl, List.forall_mem_append] at h0
+  obtain ⟨out, o0, ho⟩ := Slots.runs ho h0.1.1
+  obtain ⟨due, u0, hu⟩ := Slots.runs hu h0.1.2
+  obtain ⟨kept, k0, hk⟩ := Slots.runs hk h0.2
+  gates [] at h
+  refine ⟨fun k => ⟨out k, due k, kept k⟩, by simp [machine, o0, u0, k0], fun k => ?_⟩
+  obtain ⟨on, -, onext⟩ := ho k
+  obtain ⟨un, -, unext⟩ := hu k
+  obtain ⟨kn, -, knext⟩ := hk k
+  have ports : (pins n dq da).view (rtl q t m at' drops) env k =
+      ⟨evalBitsW env k 1 [.net 3], evalBitsW env k 1 [.net 4], evalBitsW env k q (bus q 100),
+        evalBitsW env k 1 [.net ((outs q).full 0)], evalBitsW env k 1 [.net 6],
+        evalBitsW env k q (bus q ((outs q).data 0)), evalBitsW env k 1 [.net 7],
+        evalBitsW env k 1 [.net 8], evalBitsW env k 32 (bus 32 300),
+        evalBitsW env k 1 [.net ((keeps m).full 0)], evalBitsW env k 1 [.net 10],
+        evalBitsW env k (32 + m) (bus (32 + m) ((keeps m).data 0))⟩ := rfl
+  obtain ⟨oroom, uroom, sendReady, sends, kroom, respReady, answers, keep, keeps⟩ := h
+  have ol := on.length
+  have ul := un.length
+  have kl := kn.length
+  have send : evalBitsW env k 1 [.net 4] = 1#1 → (out k).length < 2 ∧ (due k).length < 4 := by
+    simp [sendReady, oroom, uroom, on.full 1, un.full 3, ofBool_eq_one]
+    omega
+  have resp : evalBitsW env k 1 [.net 8] = 1#1 → 0 < (due k).length ∧ (kept k).length < 2 := by
+    simp [respReady, kroom, un.full 0, kn.full 1, ofBool_eq_one]
+    omega
+  have note : evalBitsW env k t (bus t (100 + at')) = (evalBitsW env k q (bus q 100)).extractLsb' at' t :=
+    bus_part _ (by omega)
+  have kept_eq : evalBitsW env k (32 + m) (bus m ((dues t).data 0) ++ bus 32 300) =
+      evalBitsW env k 32 (bus 32 300) ++
+        (evalBitsW env k t (bus t ((dues t).data 0))).extractLsb' 0 m := by
+    rw [append_eq bus_length, ← bus_part 0 (by omega), Nat.add_zero]
+  have keep_eq : evalBitsW env k 1 [.net 17] =
+      .ofBool (!(drops && (evalBitsW env k t (bus t ((dues t).data 0))).getLsbD 0)) := by
+    rw [keep]
+    cases drops
+    · simp [evalBitsW_singleton, evalBit]
+    · simpa using congrArg (~~~ ·) (bus_bit (env := env) (t := k) (lo := (dues t).data 0) 0 (hd rfl))
+  rw [ports]
+  refine ⟨⟨on.full 0 (by simp), on.data 0, kn.full 0 (by simp), kn.data 0, fun h => (resp h).1⟩, ?_⟩
+  simp only [machine, Regs.mk.injEq]
+  refine ⟨?_, ?_, ?_⟩
+  · rw [onext, List.take_of_length_le]
+    · simp only [sends, bit_and_eq_one]
+    · simp only [Slots.left, sends, bit_and_eq_one, List.length_append]
+      split <;> split <;> simp <;> grind
+  · rw [unext, List.take_of_length_le]
+    · simp only [Slots.left, sends, answers, bit_and_eq_one, note]
+    · simp only [Slots.left, sends, bit_and_eq_one, List.length_append]
+      split <;> split <;> simp <;> grind
+  · rw [knext, List.take_of_length_le]
+    · simp only [Slots.left, keeps, answers, bit_and_eq_one]
+      by_cases ha : evalBitsW env k 1 [.net 7] = 1#1 ∧ evalBitsW env k 1 [.net 8] = 1#1
+      · have first := un.data 0
+        obtain ⟨b, l, hb⟩ := List.exists_cons_of_length_pos (resp ha.2).1
+        rw [first b (by simp [hb])] at kept_eq keep_eq
+        simp only [ha, hb, keep_eq, kept_eq, ofBool_eq_one, true_and, and_self, ite_true,
+          List.head?_cons, Option.filter_some]
+        generalize (!(drops && b.getLsbD 0)) = p
+        cases p <;> rfl
+      · simp [ha]
+    · simp only [Slots.left, keeps, answers, bit_and_eq_one, List.length_append]
+      split <;> split <;> simp <;> grind
+
+theorem rtl_tracks {env at' drops} {D : Option Word → BitVec t → Prop} {K} (h : Reads dq da view at' drops D K)
+    (ht : at' + t ≤ q)
+    (hm : m ≤ t) (hd : drops → 0 < t) (hv : (rtl q t m at' drops).valid env) :
+    ∃ Inv, Tracks (loader Q view n) (.line (order n))
+      (fun k => (pins n dq da).handshakes ((pins n dq da).view (rtl q t m at' drops) env k)) Inv := by
+  obtain ⟨r, hs, hr⟩ := rtl_computes (n := n) (dq := dq) (da := da) ht hm hd env hv
+  exact ⟨_, (machine_obeys h).tracks hs hr⟩
+
+/-! ## The two ports -/
+
+/-- An instruction with its address. -/
+def fetchedOf (b : BitVec (32 + 32)) : Fetched := (b.extractLsb' 0 32, b.extractLsb' 32 32)
+
+/-- For instructions, a note is the address, and it is kept with the word. -/
+theorem reads_ib : Reads (id : Word → Word) fetchedOf id 0 false (t := 32)
+    (fun d b => d = some b) (fun x b => x = fetchedOf b) where
+  asks x := by simp [Request.loads]
+  keeps h := by simp [h]
+  word w h := by
+    cases h
+    simp only [fetchedOf, Prod.mk.injEq]
+    constructor <;> apply BitVec.eq_of_getLsbD_eq <;> simp <;> grind
+  shows h := by simp [h]
+
+/-- For data, a note is the bit "this is a store", and only the word is kept. -/
+theorem reads_db : Reads reqOf (id : Word → Word) Prod.snd 68 true (t := 1) (m := 0)
+    (fun d b => d.isSome = !b.getLsbD 0) (fun x b => x.2 = b) where
+  asks x := by
+    have bit : ∀ (y : BitVec 1) (a : Word),
+        (if decide (y = 1#1) then none else some a).isSome = !y.getLsbD 0 := by
+      intro y a
+      rcases bit_cases y with rfl | rfl <;> simp
+    exact bit _ _
+  keeps h := by simp [h]
+  word w _ := by
+    apply BitVec.eq_of_getLsbD_eq
+    simp
+  shows h := h.symm
+
+end Graphiti.AtomicActions.Rv32.Loader
+
+#print axioms Graphiti.AtomicActions.Rv32.Loader.rtl_tracks

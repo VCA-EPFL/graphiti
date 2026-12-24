@@ -25,13 +25,23 @@ open Graphiti.RTLIL Graphiti.RTLIL.Stream Graphiti.RTLIL.Json
 
 /-! ## A part of a netlist -/
 
-/-- `rtl` contains the netlist `m`, on the nets `σ`.  Each port in `wires` is connected to
-the given bits. -/
+/-- The first net that a cell drives.  Two equal cells have the same, and it is quick to
+compare. -/
+def firstOut (s : CellSpec) : Nat :=
+  let first := fun l : List Bit => match l with
+    | .net n :: _ => n
+    | _ => 0
+  match s with
+  | .unary _ _ _ _ _ y | .binary _ _ _ _ _ _ _ _ y | .mux _ _ _ _ y => first y
+  | .dff _ _ _ _ q | .dffe _ _ _ _ _ _ q => first q
+  | _ => 0
+
+/-- `rtl` contains the netlist `m`, on the nets `σ`, with the initial values in the same
+order.  Each port in `wires` is connected to the given bits. -/
 def PartOf (m rtl : YosysModule) (σ : Nat → Bit) (wires : List (String × List Bit)) : Bool :=
-  m.cells.all (fun c => rtl.cells.any fun d => decide (d.spec = c.spec.subst σ)) &&
-  m.inits.all (fun p => match σ p.1 with
-    | .net n => rtl.inits.contains (n, p.2)
-    | _ => false) &&
+  m.cells.all (fun c => rtl.cells.any fun d =>
+    Nat.beq (firstOut d.spec) (firstOut (c.spec.subst σ)) && decide (d.spec = c.spec.subst σ)) &&
+  decide ((m.inits.map fun p => (σ p.1, p.2)).Sublist (rtl.inits.map fun p => (.net p.1, p.2))) &&
   wires.all fun p => decide (substBits σ (m.portBits p.1) = p.2)
 
 section
@@ -41,13 +51,11 @@ variable {m rtl : YosysModule} {σ : Nat → Bit} {wires : List (String × List 
 theorem PartOf.valid (h : PartOf m rtl σ wires) (hv : rtl.valid env) : m.valid (env.via σ) := by
   simp only [PartOf, Bool.and_eq_true, List.all_eq_true, List.any_eq_true, decide_eq_true_eq] at h
   refine ⟨fun p hp => ?_, fun c hc => ?_⟩
-  · have := h.1.2 p hp
-    unfold NetEnv.via
-    split at this
-    · rename_i n hn
-      simpa [hn] using hv.1 (n, p.2) (by simpa using this)
-    · simp at this
-  · obtain ⟨⟨n, c'⟩, hc', rfl⟩ := h.1.1 c hc
+  · have := h.1.2.subset (List.mem_map_of_mem hp)
+    simp only [List.mem_map, Prod.mk.injEq] at this
+    obtain ⟨⟨n, b⟩, hn, hσ, rfl⟩ := this
+    simpa [NetEnv.via, ← hσ] using hv.1 _ hn
+  · obtain ⟨⟨n, c'⟩, hc', -, rfl⟩ := h.1.1 c hc
     exact cellValid_subst.mp (hv.2 _ hc')
 
 theorem PartOf.wire (h : PartOf m rtl σ wires) {p} (hp : p ∈ wires) {t w} :
@@ -87,10 +95,17 @@ namespace Instance
 
 variable (u : Instance)
 
+/-- The last net of the ports.  Above it, `net` does not search. -/
+def lastPort : Nat :=
+  u.part.ports.foldl (fun m p => p.bits.foldl (fun m b => match b with
+    | .net n => max m n
+    | _ => m) m) 0
+
 /-- What the nets of the copy become. -/
 def net (n : Nat) : Bit :=
-  ((u.wires.flatMap fun p => (u.part.portBits p.1).zip p.2).lookup (.net n)).getD
-    (.net (if n < 2 then n else u.base + n))
+  if u.lastPort < n then .net (u.base + n) else
+    ((u.wires.flatMap fun p => (u.part.portBits p.1).zip p.2).lookup (.net n)).getD
+      (.net (if n < 2 then n else u.base + n))
 
 /-- `rtl` contains the copy, and no port is left open. -/
 def fits (rtl : YosysModule) : Bool :=

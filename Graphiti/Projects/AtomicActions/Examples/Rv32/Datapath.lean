@@ -186,7 +186,8 @@ theorem cells_eq (h : ∀ c ∈ cells, cellValid env c) (t : Nat) :
       | .mem q p => net 1 [.net isExec] = 0#1 ∧ net 1 [.net isMem] = 1#1 ∧
           q = ⟨net 32 reqAddr, net 32 (bus 32 reqData), net 4 (bus 4 reqSel),
             net 1 [.net isStore] = 1#1⟩ ∧
-          p = ⟨net 32 (bus 32 pc4), net 5 (bus 5 rd), funct3 i, net 2 (bus 2 addr)⟩ := by
+          p = ⟨net 32 (bus 32 pc4), net 5 (bus 5 rd), funct3 i, net 2 (bus 2 addr)⟩ ∧
+          net 32 (bus 32 next) = net 32 (bus 32 pc4) := by
   simp only [cells, List.forall_mem_append] at h
   obtain ⟨⟨⟨⟨⟨hd, ho⟩, ha⟩, hr⟩, hq⟩, -⟩ := h
   have hk := decoder_eq hd t
@@ -260,6 +261,17 @@ theorem asks (on : evalBitsW env t 1 [.net isMem] = 1#1) :
     · simp [on] at this
     · rename_i q p ha
       exact ⟨by simp [field, rs1, rs2], dec, hd, by simp [ha, this, field]⟩
+
+/-- After a load or a store, the next instruction is the one that follows. -/
+theorem asks_next (on : evalBitsW env t 1 [.net isMem] = 1#1) :
+    evalBitsW env t 32 (bus 32 next) = evalBitsW env t 32 (bus 32 pc4) := by
+  have k := decoder_eq (fun c hc => h c (by simp [cells, hc])) t
+  cases hd : decodeRV32I (evalBitsW env t 32 (bus 32 insn)) with
+  | none => simp [hd, kind, on] at k
+  | some dec =>
+    have := cells_eq h t dec hd
+    dsimp only at this
+    split at this <;> simp_all
 
 end Rules
 

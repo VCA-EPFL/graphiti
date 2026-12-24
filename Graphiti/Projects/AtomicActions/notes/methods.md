@@ -615,7 +615,7 @@ and only the core is described: the two memories are outside.  Findings:
 - **Order.**  The register file reads before it writes, and no rule has to see the write of
   another one in the same cycle.  So a plain memory is enough.
 
-**Step 2, proved, no netlist yet: a pipeline.**  It fetches before it knows the next program counter, and may
+**Step 2, done: a pipeline.**  It fetches before it knows the next program counter, and may
 load early.  The requests seen by the memories are then not those of `multicycleRV32I`.  As in
 the paper, the memories go inside the system, and only the devices (MMIO) stay visible.  The
 generalized spec (`Spec.lean`) has load buffers: they send loads at any time and address,
@@ -668,9 +668,27 @@ Choices made while writing it:
 - **The invariant quantifies over the writes in flight.**  "Whatever the older instructions
   write, this is what this one leaves to do" (`Flow`).  The scoreboard is only needed when an
   instruction reads its registers.
-- Refinement would also hold for a processor that does nothing, so `PipelineCases.lean` has
+- Refinement would also hold for a processor that does nothing, so `Pipeline/Cases.lean` has
   runs of the design.
 
-For the netlist: `e` must let `enq` come before `deq` in a cycle.  Otherwise `exec`, `decode`
-and a commit cannot fire together: `d` orders the first two, the registers the last two, and
-`e` would close the loop.
+**Its netlist** (`Pipeline/RTL.lean`).  Findings:
+
+- **The order of a cycle goes from the last stage to the first**: a commit, then the rule that
+  runs an instruction, then `decode`, then `fetch`.  Each stage refills in the cycle that
+  empties it.  The registers write before they read, so an instruction does not wait for a
+  write of the same cycle, and `fetch` sees the jump of the same cycle.
+- **`e` has two places**, and `deq` comes before `enq`.  An early load compares its address
+  with the places as they were before the `deq`: it may wait one cycle for nothing, but the
+  gates of `enq` do not depend on those of the commit.
+- **One order for each part is enough.**  `CM.line` gives the matrix of a list of methods.
+  With it, the whole order is checked by `check_order` before any gate is written.
+- **`mmio a` is bit 31 of `a`.**  The design is proved for every choice; the netlist needs one.
+- **Do not make a gate depend on who fires, if a weaker fact will do.**  What enters `e` is
+  chosen by "on the right path", not by the net of the rule `drop`, which reads `e.enq_ready`:
+  that would be a loop of gates.
+- **Speed, by simulation, not proved.**  With memories that answer in the next cycle:
+  independent instructions run at one per cycle, loads at one every two cycles (`e` has two
+  places), and small programs take a bit more than half the cycles of the first processor
+  (225 for 416, 564 for 998).  `decode` reads `rs2` for every instruction, so the bits of an
+  immediate can look like a register with a write in flight, and the instruction waits for
+  nothing.  Reading `x0` in its place, as `rd` does for a branch, would fix it in the design.

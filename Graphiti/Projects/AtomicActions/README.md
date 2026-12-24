@@ -104,9 +104,11 @@ statement has to be trusted.
 | `Lowering/Schedule.lean` | `Schedule.gates`: the gates that fire the rules, computed from the list of rules and their calls; `Schedule.cycle`: they are right, for every design |
 | `Lowering/Gates.lean` | `gates`: from gates on 32-bit buses to equations between `BitVec`s, without listing the nets |
 | `Lowering/Parts.lean` | A queue of one place, empty or not at the start, and a transaction (`Client`), proved once for all widths and types |
+| `Lowering/Slots.lean` | A queue of any size, all of whose places can be seen |
+| `Lowering/Line.lean` | `CM.line`: the matrix that puts the methods of a part in one order, and the proof that its circuit follows it |
 | `Examples/CpuParts.lean`, `Examples/CpuFromParts.lean` | The pipelined processor again, from circuits for its queues, register file and scoreboard |
 | `Examples/MergeRTL.lean` | Two rules that call the same method: the generated gates let the more urgent one go first |
-| `Examples/Rv32/` | **A real processor**: RV32I, one instruction at a time, from four rules to 157 cells (below) |
+| `Examples/Rv32/` | **A real processor**: RV32I, one instruction at a time (four rules, 157 cells), then with a pipeline (ten rules, 394 cells), see below |
 
 `Lowers` asks for the wires of the pinout, one clock, an execution for all inputs,
 and executions that follow the design and make progress.  Refinement alone would
@@ -151,15 +153,21 @@ These files are the specification for one, after section 8.1 of the Fjfj paper:
 | `SpecCases.lean` | Four small programs: which early loads can happen |
 | `System.lean` | `system P`: a processor with its two memories; `valid`: with the memories, the early loads cannot be seen; `system_correct`: so it is enough to implement `generalized` |
 
-And this is the pipeline (fetch, decode, execute, commit), ten rules over seven parts.  It
-has no netlist yet:
+And this is the pipeline (fetch, decode, execute, commit), ten rules over seven parts,
+down to its netlist.  The devices are at the addresses from `0x80000000` on:
 
 | File | Contents |
 |---|---|
 | `Pipeline.lean` | The design, and what each rule does |
-| `PipelineFlow.lean` | The instructions in flight: their results do not depend on what the older ones write |
-| `PipelineCorrect.lean` | `pipeline_refines`: it implements `generalized`; `pipeline_correct`: with its memories, it runs one instruction at a time, as far as the devices can see |
-| `PipelineCases.lean` | Three runs: two loads in flight, a load that overtakes a store, an instruction on the wrong path |
+| `Pipeline/Flow.lean` | The instructions in flight: their results do not depend on what the older ones write |
+| `Pipeline/Correct.lean` | `pipeline_refines`: it implements `generalized`; `pipeline_correct`: with its memories, it runs one instruction at a time, as far as the devices can see |
+| `Pipeline/Cases.lean` | Three runs: two loads in flight, a load that overtakes a store, an instruction on the wrong path |
+| `Pipeline/PcUnit.lean`, `Pipeline/Board.lean`, `Pipeline/Loader.lean`, `Pipeline/Todos.lean` | Circuits for four parts: the program counters, the registers with their scoreboard, a port to a memory, the last queue |
+| `Pipeline/Rules.lean` | The calls of each rule, the schedule, and `order`: the circuits leave one order for the rules of a cycle |
+| `Pipeline/Netlist.lean`, `Pipeline/Checks.lean` | The netlist, computed, and the checks that it is well formed |
+| `Pipeline/RTL.lean` | `rtl_correct : circuit rtl pins ⊑_sync downliftRV (generalized mmio)` |
+
+This theorem says nothing about progress either.
 
 ### Actions
 

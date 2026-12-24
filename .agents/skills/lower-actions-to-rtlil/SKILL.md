@@ -219,11 +219,14 @@ The result is `Sound`, not `Lowers`: say in your report that progress is not pro
 Follow `Examples/CpuFromParts.lean`, and `Examples/MergeRTL.lean` if two rules call the same
 method. Use it when the design has queues and memories that
 already have circuits. `Lowering/Parts.lean` has a queue of one place (`fifo`, or `fifoFrom` with a
-start value) and a transaction with a memory (`Client`); `Examples/CpuParts.lean` and
+start value) and a transaction with a memory (`Client`); `Lowering/Slots.lean` has the gates of
+a queue of any size, to use inside a part that looks at all its places; `Examples/CpuParts.lean` and
 `Examples/Rv32/RegisterFile.lean` have register files.
 
 1. A new part needs its spec, a `Machine`, and `Machine.Obeys.of_one` if its matrix leaves
-   one order. No progress is asked. A method is a channel: `valid` and `ready` are "can be
+   one order. For a part with several methods, choose their order in a cycle and use
+   `CM.line` with `Machine.Obeys.of_line` (`Examples/Rv32/Pipeline/PcUnit.lean` is the
+   shortest example). No progress is asked. A method is a channel: `valid` and `ready` are "can be
    called" and "is called". Wires that the environment gives, such as a read address, are
    part of the data.
 2. List the calls of each rule, with their values (`issues`, `execs`, `commits`), and prove a
@@ -261,7 +264,13 @@ For more than about fifty cells, or 32-bit data, follow `Examples/Rv32/`.
 - Use `yosys_eval%` only for the final `assemble`, with a higher `maxRecDepth`.
 - `wellFormed` by `decide +kernel` compares all pairs of gates. Use
   `wellFormed_of_onePass (by decide +kernel)`, which goes through them once.
-- Put the checks that compute in a file of their own: Lake builds it next to the others.
+- Put the checks that compute in files of their own, a few parts in each
+  (`Pipeline/Checks/`): Lake builds files at the same time, but not the theorems of one file.
+- `simp` must not see a wide bus that it can unfold: `generalize` its value first.
+- If `picked` runs out of heartbeats, make one lemma for each rule. State its calls as an
+  explicit list, proved by `rfl`, and rewrite the values afterwards.
+- A gate loop often comes from data chosen by the net of a rule. Choose it by the guard.
+- Simulate before the proof of `picked`: a wrong wire shows at once.
 
 Since progress is not proved, simulate the netlist on a small input, and report the result as
 a test, not as a proof.

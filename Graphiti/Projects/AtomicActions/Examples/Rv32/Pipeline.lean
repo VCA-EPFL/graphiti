@@ -43,8 +43,9 @@ rule finish; let w <- mm.recv;  x.wr(rd, value w)  where rd is from e.deq;      
 An early load is one that is not for a device.  Stores and requests to devices leave at
 commit, in order.  A dropped instruction becomes a write to `x0`.
 
-This file says what each rule does; `PipelineCorrect.lean` proves the processor, and
-`PipelineCases.lean` shows that it does run several instructions at a time.
+This file says what each rule does; `Pipeline/Correct.lean` proves the processor,
+`Pipeline/Cases.lean` shows that it does run several instructions at a time, and
+`Pipeline/RTL.lean` proves its netlist.
 -/
 
 open Batteries (AssocList)
@@ -365,7 +366,7 @@ variable {dev : Word → Bool} {p : Word × Word} {ib : LoadBuffer Word} {db : L
   {s' : State}
 
 /-- Send each call to its part.  `simp` alone can do it, but it takes ten times longer. -/
-macro "route" : tactic => `(tactic| simp only [fireEv_sum, fireEv_top, fireEv_nil, fireEv_single, evStep_product,
+macro "route" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp only [fireEv_sum, fireEv_top, fireEv_nil, fireEv_single, evStep_product,
   Ev.ref,
   pcUnit_owns_inp, pcUnit_owns_out, loader_owns_inp, loader_owns_out, client_owns_inp,
   client_owns_out, boardRegs_owns_inp, boardRegs_owns_out, fifo_owns_inp, fifo_owns_out,
@@ -373,7 +374,7 @@ macro "route" : tactic => `(tactic| simp only [fireEv_sum, fireEv_top, fireEv_ni
   forkNode_owns_out, relNode_owns_inp, relNode_owns_out, splitNode_owns_inp, splitNode_owns_out,
   List.filter_cons, List.filter_nil, port, InternalPort.mk.injEq, InstIdent.internal.injEq,
   String.reduceEq, reduceCtorEq, and_false, false_and, and_self, or_false, or_true, or_self, false_or,
-  true_or, decide_true, decide_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, ite_true, ite_false])
+  true_or, decide_true, decide_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, ite_true, ite_false] $[$loc]?)
 
 /-- Ask the datasheets what a rule does.  `ds` are the relations of its nodes. -/
 macro "fire_rule" a:ident s:ident "[" ds:ident,* "]" : tactic => `(tactic| (

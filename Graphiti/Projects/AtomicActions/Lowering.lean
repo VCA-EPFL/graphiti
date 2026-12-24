@@ -18,6 +18,8 @@ import Graphiti.Projects.AtomicActions.Lowering.Instance
 import Graphiti.Projects.AtomicActions.Lowering.Parts
 import Graphiti.Projects.AtomicActions.Lowering.Schedule
 import Graphiti.Projects.AtomicActions.Lowering.Gates
+import Graphiti.Projects.AtomicActions.Lowering.Line
+import Graphiti.Projects.AtomicActions.Lowering.Slots
 import Graphiti.Projects.AtomicActions.Examples.RunningTotalByte
 import Graphiti.Projects.AtomicActions.Examples.RunningTotalRTL
 import Graphiti.Projects.AtomicActions.Examples.LoweringCheats
@@ -31,5 +33,6 @@ import Graphiti.Projects.AtomicActions.Examples.MergeRTL
 import Graphiti.Projects.AtomicActions.Examples.Rv32.CoreRTL
 import Graphiti.Projects.AtomicActions.Examples.Rv32.System
 import Graphiti.Projects.AtomicActions.Examples.Rv32.SpecCases
-import Graphiti.Projects.AtomicActions.Examples.Rv32.PipelineCorrect
-import Graphiti.Projects.AtomicActions.Examples.Rv32.PipelineCases
+import Graphiti.Projects.AtomicActions.Examples.Rv32.Pipeline.Correct
+import Graphiti.Projects.AtomicActions.Examples.Rv32.Pipeline.Cases
+import Graphiti.Projects.AtomicActions.Examples.Rv32.Pipeline.RTL
