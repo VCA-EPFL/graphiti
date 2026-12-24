@@ -29,3 +29,5 @@ import Graphiti.Projects.AtomicActions.Examples.CpuParts
 import Graphiti.Projects.AtomicActions.Examples.CpuFromParts
 import Graphiti.Projects.AtomicActions.Examples.MergeRTL
 import Graphiti.Projects.AtomicActions.Examples.Rv32.CoreRTL
+import Graphiti.Projects.AtomicActions.Examples.Rv32.System
+import Graphiti.Projects.AtomicActions.Examples.Rv32.SpecCases

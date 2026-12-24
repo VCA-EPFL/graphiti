@@ -615,24 +615,37 @@ and only the core is described: the two memories are outside.  Findings:
 - **Order.**  The register file reads before it writes, and no rule has to see the write of
   another one in the same cycle.  So a plain memory is enough.
 
-**Step 2, to do: a pipeline.**  It fetches before it knows the next program counter, and may
+**Step 2, started: a pipeline.**  It fetches before it knows the next program counter, and may
 load early.  The requests seen by the memories are then not those of `multicycleRV32I`.  As in
 the paper, the memories go inside the system, and only the devices (MMIO) stay visible.  The
-generalized spec has load buffers: they send loads at any time and address, **keep** the
-answers, and serve them to the multicycle core.  The proof splits:
+generalized spec (`Spec.lean`) has load buffers: they send loads at any time and address,
+**keep** the answers, and serve them to the multicycle core.  The proof splits:
 
-- `Pipelined ⊑ Generalized`, about the pipeline only;
-- `System (Generalized, Mem) ⊑ System (Multicycle, Mem)`, once for all pipelines.
+- `pipeline ⊑ generalized`, about the pipeline only: to do;
+- `system generalized ⊑ system simple`, once for all pipelines: `valid`, done.
 
 `generalizedRV32ISpec` (used for SERV) drops the extra answers, so it cannot say that an early
 load is used.  It stays as it is; the new spec reuses the core, the decoder and the ALU.
 
-| | Program | Early load | |
-|---|---|---|---|
-| A | `ld a; ld b` | both sent early | allowed |
-| B | `st b; ld a`, `a ≠ b` | `ld a` before `st b` | allowed |
-| C | `st a; ld a` | `ld a` before `st a` | not allowed |
-| D | `ld a; st b` | `st b` before the answer of `ld a` | avoided in the first design |
+| | Program | Early load | | `SpecCases.lean` |
+|---|---|---|---|---|
+| A | `ld a; ld b` | both sent before an answer | allowed | a run |
+| B | `st b; ld a`, `a ≠ b` | `ld a` before `st b` | allowed | a run |
+| C | `st a; ld a` | `ld a` before `st a` | its answer is never used | in every state |
+| D | `ld a; st b` | `st b` before the answer of `ld a` | cannot happen | in every state |
 
-**Decided for C:** in the generalized spec, a store to `a` discards every load of `a` that is
-kept or on its way.  The core then has to load again.
+**Decided for C:** a store to `a` discards every load of `a` that is kept or has no answer.
+The core then needs a new load.
+
+Choices made while writing it:
+
+- **The core does not wait for a store.**  The memory runs requests in order, so nothing can
+  overtake the store.  The answer to a store is dropped.
+- **A kept word can be used more than once**, until a store to its address.
+- **An early load may use any address, even that of a device.**  It goes to the data memory,
+  never to the `mmio` ports, so no device sees it.
+- **Two memories**, as in the paper: a program cannot change itself.
+- **The order between `dbus` and `mmio` is free.**  A device may see a request before the
+  memory has run an older store.  This would matter for a device that reads the memory.
+- D is more than the first pipeline needs.  To allow it, the core would have to go on with
+  a load that has no answer.

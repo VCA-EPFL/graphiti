@@ -142,6 +142,15 @@ transaction with each memory.
 
 The theorem says nothing about progress: a circuit that never fetches would satisfy it.
 
+A pipeline does not implement `multicycleRV32I`: its early loads can be seen by the memories.
+These files are the specification for one, after section 8.1 of the Fjfj paper:
+
+| File | Contents |
+|---|---|
+| `Spec.lean` | `simple`, the multicycle core with ports for the devices; `generalized`, the same with load buffers that may load early |
+| `SpecCases.lean` | Four small programs: which early loads can happen |
+| `System.lean` | `system P`: a processor with its two memories; `valid`: with the memories, the early loads cannot be seen; `system_correct`: so it is enough to implement `generalized` |
+
 ### Actions
 
 ```lean
