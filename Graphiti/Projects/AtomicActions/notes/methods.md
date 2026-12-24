@@ -615,13 +615,13 @@ and only the core is described: the two memories are outside.  Findings:
 - **Order.**  The register file reads before it writes, and no rule has to see the write of
   another one in the same cycle.  So a plain memory is enough.
 
-**Step 2, started: a pipeline.**  It fetches before it knows the next program counter, and may
+**Step 2, proved, no netlist yet: a pipeline.**  It fetches before it knows the next program counter, and may
 load early.  The requests seen by the memories are then not those of `multicycleRV32I`.  As in
 the paper, the memories go inside the system, and only the devices (MMIO) stay visible.  The
 generalized spec (`Spec.lean`) has load buffers: they send loads at any time and address,
 **keep** the answers, and serve them to the multicycle core.  The proof splits:
 
-- `pipeline ⊑ generalized`, about the pipeline only: to do;
+- `pipeline ⊑ generalized`, about the pipeline only: `pipeline_refines`, done;
 - `system generalized ⊑ system simple`, once for all pipelines: `valid`, done.
 
 `generalizedRV32ISpec` (used for SERV) drops the extra answers, so it cannot say that an early
@@ -649,3 +649,28 @@ Choices made while writing it:
   memory has run an older store.  This would matter for a device that reads the memory.
 - D is more than the first pipeline needs.  To allow it, the core would have to go on with
   a load that has no answer.
+
+**The pipeline** (`Pipeline.lean`): ten rules, four stages.  Findings:
+
+- **No epoch.**  The program counter unit knows the address of the next instruction to run,
+  `want`.  An instruction is on the wrong path when its address is another one.  So there is
+  no invariant about epochs, and the guess can be any address: a better predictor would not
+  change the proof.  The cost is a comparator of 32 bits.  An instruction that was fetched
+  before a jump can even run after it, if the jump goes there.
+- **The scoreboard is in the register file.**  `rd` reads and announces a write, `wr` writes
+  and ends the oldest one.  Then every commit is one call, and a dropped instruction is a
+  write to `x0`.
+- **A dropped instruction keeps its place.**  It goes through the last queue as a write to
+  `x0`, so the scoreboard stays a queue.
+- **A load waits for an older store to the same address**, in the queue `e`.  This is what
+  makes case C harmless: when a store commits, no load of its address is in flight, so
+  `generalized` has nothing to discard (`no_load`).
+- **The invariant quantifies over the writes in flight.**  "Whatever the older instructions
+  write, this is what this one leaves to do" (`Flow`).  The scoreboard is only needed when an
+  instruction reads its registers.
+- Refinement would also hold for a processor that does nothing, so `PipelineCases.lean` has
+  runs of the design.
+
+For the netlist: `e` must let `enq` come before `deq` in a cycle.  Otherwise `exec`, `decode`
+and a commit cannot fire together: `d` orders the first two, the registers the last two, and
+`e` would close the loop.

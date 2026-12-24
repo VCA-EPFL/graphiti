@@ -151,6 +151,16 @@ These files are the specification for one, after section 8.1 of the Fjfj paper:
 | `SpecCases.lean` | Four small programs: which early loads can happen |
 | `System.lean` | `system P`: a processor with its two memories; `valid`: with the memories, the early loads cannot be seen; `system_correct`: so it is enough to implement `generalized` |
 
+And this is the pipeline (fetch, decode, execute, commit), ten rules over seven parts.  It
+has no netlist yet:
+
+| File | Contents |
+|---|---|
+| `Pipeline.lean` | The design, and what each rule does |
+| `PipelineFlow.lean` | The instructions in flight: their results do not depend on what the older ones write |
+| `PipelineCorrect.lean` | `pipeline_refines`: it implements `generalized`; `pipeline_correct`: with its memories, it runs one instruction at a time, as far as the devices can see |
+| `PipelineCases.lean` | Three runs: two loads in flight, a load that overtakes a store, an instruction on the wrong path |
+
 ### Actions
 
 ```lean

@@ -31,3 +31,5 @@ import Graphiti.Projects.AtomicActions.Examples.MergeRTL
 import Graphiti.Projects.AtomicActions.Examples.Rv32.CoreRTL
 import Graphiti.Projects.AtomicActions.Examples.Rv32.System
 import Graphiti.Projects.AtomicActions.Examples.Rv32.SpecCases
+import Graphiti.Projects.AtomicActions.Examples.Rv32.PipelineCorrect
+import Graphiti.Projects.AtomicActions.Examples.Rv32.PipelineCases

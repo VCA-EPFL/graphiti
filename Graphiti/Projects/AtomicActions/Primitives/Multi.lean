@@ -172,6 +172,70 @@ variable {f : A → B} {n : String}
 
 end Fun
 
+/-! ## Nodes with one input, constrained by a relation
+
+`relNode r n` outputs some `b` with `r a b`; `forkNode r n` outputs some `b` and `c` with
+`r a b c`.  If there is none, the rule does not fire. -/
+
+section Rel
+
+variable {A B C : Type}
+
+def relNode (r : A → B → Prop) (n : String) : Module String (Option A) :=
+  primN [(port n "in", ⟨A, fun s a s' => s = none ∧ s' = some a⟩)]
+    [(port n "out", ⟨B, fun s b s' => ∃ a, s = some a ∧ r a b ∧ s' = none⟩)] (· = none)
+
+/-- It holds what it still has to output. -/
+def forkNode (r : A → B → C → Prop) (n : String) : Module String (Option B × Option C) :=
+  primN [(port n "in", ⟨A, fun s a s' => s = (none, none) ∧ ∃ b c, r a b c ∧ s' = (some b, some c)⟩)]
+    [(port n "fst", ⟨B, fun s b s' => s.1 = some b ∧ s' = (none, s.2)⟩),
+      (port n "snd", ⟨C, fun s c s' => s.2 = some c ∧ s' = (s.1, none)⟩)] (· = (none, none))
+
+variable {n : String}
+
+@[simp] theorem relNode_owns_inp {r : A → B → Prop} {p} :
+    (relNode r n).owns (.inp p) = decide (p = port n "in") := by
+  simp [relNode]
+
+@[simp] theorem relNode_owns_out {r : A → B → Prop} {p} :
+    (relNode r n).owns (.out p) = decide (p = port n "out") := by
+  simp [relNode]
+
+@[simp] theorem relNode_fireEv_events {r : A → B → Prop} {cm : CM String}
+    (hcm : cm (.inp (port n "in")) (.out (port n "out"))) {a b s'} :
+    (relNode r n).fireEv cm [.out (port n "out") b, .inp (port n "in") a] none s' ↔
+      s' = none ∧ ∃ x y, a = ⟨A, x⟩ ∧ b = ⟨B, y⟩ ∧ r x y := by
+  simp [Module.fireEv, List.perm_pair_iff, Ev.ref, hcm, relNode, PortList.Fires]
+  grind
+
+@[simp] theorem forkNode_owns_inp {r : A → B → C → Prop} {p} :
+    (forkNode r n).owns (.inp p) = decide (p = port n "in") := by
+  simp [forkNode]
+
+@[simp] theorem forkNode_owns_out {r : A → B → C → Prop} {p} :
+    (forkNode r n).owns (.out p) = decide (p = port n "fst" ∨ p = port n "snd") := by
+  simp [forkNode]
+
+@[simp] theorem forkNode_fireEv_events {r : A → B → C → Prop} {cm : CM String}
+    (hcm : cm (.inp (port n "in")) (.out (port n "fst")) ∧
+      cm (.inp (port n "in")) (.out (port n "snd")) ∧
+      cm (.out (port n "fst")) (.out (port n "snd"))) {a b c s'} :
+    (forkNode r n).fireEv cm [.out (port n "fst") b, .out (port n "snd") c, .inp (port n "in") a]
+        (none, none) s' ↔
+      s' = (none, none) ∧ ∃ x y z, a = ⟨A, x⟩ ∧ b = ⟨B, y⟩ ∧ c = ⟨C, z⟩ ∧ r x y z := by
+  simp [Module.fireEv, List.perm_triple_iff, Ev.ref, hcm, forkNode, PortList.Fires]
+  grind
+
+/-- Nodes side by side, that ask for no order. -/
+@[simp] theorem fireEv_top {I S : Type} {m₁ : Module String I} {m₂ : Module String S}
+    {l : List (Ev String)} {x y x' y'} :
+    (m₁.product m₂).fireEv .top l (x, y) (x', y') ↔
+      m₁.fireEv .top (l.filter (m₁.owns ·.ref)) x x' ∧
+        m₂.fireEv .top (l.filter (!m₁.owns ·.ref)) y y' :=
+  Module.fireEv_product fun _ _ _ _ => ⟨trivial, trivial⟩
+
+end Rel
+
 end AtomicActions
 
 end Graphiti
