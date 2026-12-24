@@ -29,7 +29,9 @@ Read these first, in this order:
 **Copy** the example closest to your design.
 
 If the design is made of parts that already have netlists, linked by plain channels, do not
-write a new one: join them, as in `Examples/TwoTotalsRTL.lean` (last section below).
+write a new one: join them, as in `Examples/TwoTotalsRTL.lean`. If its rules call several such
+parts, use them as instances, as in `Examples/CpuFromParts.lean`. Both are described
+below.
 
 ## What is fixed and what is yours
 
@@ -211,6 +213,32 @@ Follow `Examples/TwoTotalsRTL.lean`. No gate is written by hand.
 5. Refine the joined specs to one spec, and use `Sound.refines`.
 
 The result is `Sound`, not `Lowers`: say in your report that progress is not proved.
+
+## Building a design from circuits for its parts
+
+Follow `Examples/CpuFromParts.lean`. Use it when the design has queues and memories that
+already have circuits (`Lowering/Parts.lean`, `Examples/CpuParts.lean`).
+
+1. A new part needs its spec, a `Machine`, and `Machine.Obeys.of_one` if its matrix leaves
+   one order. No progress is asked. A method is a channel: `valid` and `ready` are "can be
+   called" and "is called". Wires that the environment gives, such as a read address, are
+   part of the data.
+2. List the calls of each rule, with their values (`issues`, `execs`, `commits`), and prove a
+   `Step` for each from the `<rule>_fire` lemma of the design. The same for the ports.
+3. `places` lists the ports called by each step. Check `OneOrder` **before you write gates**.
+   If it fails, find the parts that disagree and choose other circuits for them: a bypass, or
+   a queue of two places. This is where the hardware is chosen.
+4. `glue`: for each rule, one `and` of everything its calls need; that net is the enable of
+   all its calls. Then the gates that compute data. Nothing else.
+5. One `Instance` for each part, far apart `base`s, and `assemble`. Check each `fits`,
+   `wellFormed` and `ClockedBy` by `decide +kernel`.
+6. `cycle`: the calls on the wires are those of the rules that fire. State the values
+   (`values`) and what a firing rule implies (`fires`) first. Do not split on the control
+   bits of the real terms: prove the reordering for abstract events (`shuffle`).
+7. `Inside.rules` gives `Sound`, under the computed matrix `CM.exposed`.
+
+Since progress is not proved, simulate the netlist on a small input, and report the result as
+a test, not as a proof.
 
 ## Checks before you report
 

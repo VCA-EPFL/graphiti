@@ -570,6 +570,24 @@ So there are two separate checks.  `CM.OneOrder` is about the order of ports, on
   any other, and its matrix is computed (`CM.joined`).
 - **Specs are enough.**  `Sound.spec` passes a netlist from a design to its spec, so a
   join never looks inside either side.
+- **Rules that call several parts** (`Lowering/Rules.lean`).  A link is the smallest such
+  rule, so the same check on orders applies, with the calls of a rule as one place.
+
+  There are then two matrices.  The one of the design orders the calls *inside a rule*.
+  The ones of the circuits order the *rules inside a cycle*, and they depend on the
+  hardware, not on the spec.  Example, the processor with queues of one place:
+
+  | Part | Its circuit needs | So |
+  |---|---|---|
+  | queues `d`, `e` | `deq` before `enq` | `commit`, `exec`, `issue` |
+  | plain memory | `rd` before `wr` | `issue`, `commit`: no order left |
+  | memory with a bypass | `wr` before `rd` | `commit`, `issue`: agrees |
+
+  This is the choice between a plain and a bypassed register file in Bluespec, with the
+  same consequence.  The one-netlist version escapes it with an argument about data (the
+  scoreboard: `issue` and `commit` never use the same register), which no matrix can say.
+- **The matrix of the result is computed** (`CM.exposed`).  For the processor, `out` comes
+  before `in`, although the design allows both orders: the queues of one place show.
 - **Decided: no progress for now.**  `Sound` is `Lowers` without progress.  The progress
   of one side assumes that its neighbour takes and offers, which is what the other side
   has to prove, so joining them needs a weaker assumption or an argument on time.

@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 -/
 
 import Graphiti.Projects.AtomicActions.Lowering.Compose
-import Graphiti.Projects.AtomicActions.Lowering.Subst
+import Graphiti.Projects.AtomicActions.Lowering.Instance
 
 /-!
 # Joining two netlists
@@ -233,19 +233,6 @@ def net₂ (n : Nat) : Bit :=
   resolve (driven (j.wires.filter fun p => (b.outputPorts.any (·.name == p.2))) a b)
     (driven (j.wires.map Prod.swap) b a) (j.wires.length + 1) true (.net n)
 
-/-- The nets that a cell drives in the same cycle, and those that it needs for it. -/
-def nowNets (c : Cell) : List Bit × List Bit :=
-  let ds := now (fun _ _ _ => 0) c.spec
-  (ds.flatMap (·.out), ds.flatMap (·.reads))
-
-/-- Put gates after the gates that they read. -/
-def settle : Nat → List Cell → List Cell
-  | 0, l => l
-  | n + 1, l =>
-    match l.find? fun c => l.all fun d => bitsDisjoint (nowNets d).1 (nowNets c).2 with
-    | some c => c :: settle n (l.erase c)
-    | none => l
-
 /-- **The joined netlist.** -/
 def rtl (name : String) : YosysModule where
   name := name
@@ -267,18 +254,11 @@ def rtl (name : String) : YosysModule where
     a.netnames.map (fun p => ("fst." ++ p.1, substBits (j.net₁ a b) p.2)) ++
       b.netnames.map (fun p => ("snd." ++ p.1, substBits (j.net₂ a b) p.2))
 
-/-- `m` is a part of `rtl`, on the nets `σ`. -/
-def partOf (m rtl : YosysModule) (σ : Nat → Bit) (names : List (String × String)) : Bool :=
-  m.cells.all (fun c => rtl.cells.any fun d => decide (d.spec = c.spec.subst σ)) &&
-  m.inits.all (fun p => match σ p.1 with
-    | .net n => rtl.inits.contains (n, p.2)
-    | _ => false) &&
-  names.all fun p => decide (rtl.portBits p.2 = substBits σ (m.portBits p.1))
-
 /-- `rtl` has both netlists as parts, with the linked wires in common.  This is checked,
 so nothing has to be proved about `Joint.rtl`. -/
 def holds (rtl : YosysModule) : Bool :=
-  partOf a rtl (j.net₁ a b) j.names₁ && partOf b rtl (j.net₂ a b) j.names₂ &&
+  PartOf a rtl (j.net₁ a b) (j.names₁.map fun p => (p.1, rtl.portBits p.2)) &&
+  PartOf b rtl (j.net₂ a b) (j.names₂.map fun p => (p.1, rtl.portBits p.2)) &&
   j.wires.all fun p =>
     decide (substBits (j.net₁ a b) (a.portBits p.1) = substBits (j.net₂ a b) (b.portBits p.2))
 
@@ -288,25 +268,12 @@ section
 
 variable {m rtl : YosysModule} {σ : Nat → Bit} {names : List (String × String)} {env : NetEnv}
 
-theorem Joint.partOf_valid (h : Joint.partOf m rtl σ names) (hv : rtl.valid env) :
-    m.valid (env.via σ) := by
-  simp only [Joint.partOf, Bool.and_eq_true, List.all_eq_true, List.any_eq_true, decide_eq_true_eq] at h
-  refine ⟨fun p hp => ?_, fun c hc => ?_⟩
-  · have := h.1.2 p hp
-    unfold NetEnv.via
-    split at this
-    · rename_i n hn
-      simpa [hn] using hv.1 (n, p.2) (by simpa using this)
-    · simp at this
-  · obtain ⟨⟨n, c'⟩, hc', rfl⟩ := h.1.1 c hc
-    exact cellValid_subst.mp (hv.2 _ hc')
-
-theorem Joint.partOf_agree (h : Joint.partOf m rtl σ names) (t : Nat) :
+theorem Joint.agree_of_partOf (h : PartOf m rtl σ (names.map fun p => (p.1, rtl.portBits p.2)))
+    (t : Nat) :
     Joint.Agree names (fun n w => m.portSig (env.via σ) n w t) (fun n w => rtl.portSig env n w t) := by
-  simp only [Joint.partOf, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h
   intro p hp
   funext w
-  simp only [YosysModule.portSig, h.2 p hp, evalBitsW_subst]
+  simp only [YosysModule.portSig, ← PartOf.wire h (List.mem_map_of_mem hp)]
 
 end
 
@@ -316,44 +283,23 @@ section
 
 variable {V S V₁ V₂ S₁ S₂ : Type}
 
-/-- The ports of `m` are the channels of the pinout. -/
-theorem Pinout.Fits.owns {i : Pinout V} {m : StringModule S} (h : i.Fits m) (r : PortRef String) :
-    m.owns r = decide (r ∈ i.refs) := by
-  have key : ∀ {pm : PortMap String (RelIO S)} {cs : List (Chan V)},
-      pm.mapVal (fun _ => Sigma.fst) = (cs.map fun c => (c.name, c.T)).toAssocList →
-      ∀ p, (pm.find? p).isSome = decide (∃ c ∈ cs, c.name = p) := by
-    intro pm cs h p
-    have := congrArg Option.isSome (types_find h p)
-    rw [Option.isSome_map, Option.isSome_map] at this
-    rw [this, Bool.eq_iff_iff]
-    simp [Chan.sig?]
-  cases r with
-  | inp p => simpa [refs, Module.owns, -Batteries.AssocList.find?_eq] using key h.ins p
-  | out p => simpa [refs, Module.owns, -Batteries.AssocList.find?_eq] using key h.outs p
-
-theorem Pinout.Fits.nodup {i : Pinout V} {m : StringModule S} (h : i.Fits m) : i.refs.Nodup := by
-  have hi := h.ins_nodup.map (f := PortRef.inp) (fun _ _ => by simp)
-  have ho := h.outs_nodup.map (f := PortRef.out) (fun _ _ => by simp)
-  rw [List.map_map] at hi ho
-  exact List.nodup_append.mpr ⟨ho, hi, by simp⟩
-
 variable {j : Joint V₁ V₂} {m₁ : StringModule S₁} {m₂ : StringModule S₂} {cm₁ cm₂ : CM String}
   [DecidableRel cm₁] [DecidableRel cm₂] {a b rtl : YosysModule}
 
 /-- **Two sound netlists, joined.** -/
 theorem Sound.join (h₁ : Sound m₁ cm₁ a j.fst) (h₂ : Sound m₂ cm₂ b j.snd)
     (fit₁ : j.fst.Fits m₁) (fit₂ : j.snd.Fits m₂) (fit : j.Fits)
-    (order : (CM.sum m₁.owns cm₁ cm₂).OneOrder (j.pins.refs.map .inl ++ j.links.map .inr))
+    (order : (CM.sum m₁.owns cm₁ cm₂).OneOrder (j.pins.refs.map ([·]) ++ j.links.map Place.link))
     (parts : j.holds a b rtl = true)
     (ports : rtl.ports.map (fun p => (p.name, p.direction, p.bits.length)) = j.pins.ports)
     (clock : ClockedBy rtl j.pins.clock = true) (wf : rtl.wellFormed = true) :
     Sound (joined m₁ m₂ (.sum m₁.owns cm₁ cm₂) j.links)
-      (CM.joined (.sum m₁.owns cm₁ cm₂) (j.pins.refs.map .inl ++ j.links.map .inr)) rtl j.pins := by
+      (CM.joined (.sum m₁.owns cm₁ cm₂) (j.pins.refs.map ([·]) ++ j.links.map Place.link)) rtl j.pins := by
   refine ⟨⟨ports, clock, receptive_of_wellFormed wf⟩, fun env hv => ?_⟩
   simp only [Joint.holds, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at parts
   obtain ⟨⟨p₁, p₂⟩, hw⟩ := parts
-  obtain ⟨Inv₁, t₁⟩ := h₁.cycles _ (Joint.partOf_valid p₁ hv)
-  obtain ⟨Inv₂, t₂⟩ := h₂.cycles _ (Joint.partOf_valid p₂ hv)
+  obtain ⟨Inv₁, t₁⟩ := h₁.cycles _ (PartOf.valid p₁ hv)
+  obtain ⟨Inv₂, t₂⟩ := h₂.cycles _ (PartOf.valid p₂ hv)
   have own₁ : ∀ v, ∀ e ∈ j.fst.handshakes v, e.ref ∈ j.fst.refs := fun v e he => Pinout.mem_refs he
   have own₂ : ∀ v, ∀ e ∈ j.snd.handshakes v, e.ref ∈ j.snd.refs := fun v e he => Pinout.mem_refs he
   have nodup : ∀ v₁ v₂, ((j.fst.handshakes v₁ ++ j.snd.handshakes v₂).map Ev.ref).Nodup := by
@@ -370,8 +316,8 @@ theorem Sound.join (h₁ : Sound m₁ cm₁ a j.fst) (h₂ : Sound m₂ cm₂ b 
     refine (j.handshakes_pins _).trans (.of_eq ?_)
     rw [List.filter_append, List.filter_append]
     congr 1
-    · exact (fit.stay₁.handshakes (Joint.partOf_agree p₁ t)).symm
-    · exact (fit.stay₂.handshakes (Joint.partOf_agree p₂ t)).symm
+    · exact (fit.stay₁.handshakes (Joint.agree_of_partOf p₁ t)).symm
+    · exact (fit.stay₂.handshakes (Joint.agree_of_partOf p₂ t)).symm
   have agree : ∀ t, Joint.Agree j.wires (fun n w => a.portSig (env.via (j.net₁ a b)) n w t)
       fun n w => b.portSig (env.via (j.net₂ a b)) n w t := by
     intro t p hp

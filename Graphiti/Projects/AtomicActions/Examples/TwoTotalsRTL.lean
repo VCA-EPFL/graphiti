@@ -78,7 +78,7 @@ abbrev specs := joined spec (spec.mapPorts second)
 
 theorem rtl2_sound : Sound specs
     (CM.joined (.sum spec.owns total.matrix (total.matrix.rename second))
-      (chain.pins.refs.map .inl ++ chain.links.map .inr)) rtl2 chain.pins :=
+      (chain.pins.refs.map ([·]) ++ chain.links.map Place.link)) rtl2 chain.pins :=
   Sound.join (j := chain) rtl_spec (rtl_spec.rename InternalPort.swap_swap)
     ⟨rfl, rfl, by simp [chain, pins], by simp [chain, pins]⟩
     ⟨rfl, rfl, by simp [chain, Pinout.rename, pins], by simp [chain, Pinout.rename, pins]⟩
@@ -169,12 +169,12 @@ def ring : Joint Wires Wires :=
 
 /-- The matrix of the design leaves `in` and `out` free, so there is an order. -/
 theorem ring_order : (CM.sum spec.owns total.matrix (total.matrix.rename second)).OneOrder
-    (ring.pins.refs.map .inl ++ ring.links.map .inr) := by check_order
+    (ring.pins.refs.map ([·]) ++ ring.links.map Place.link) := by check_order
 
 /-- If both circuits needed `out` before `in`, there would be none: each link would have to
 come before the other one. -/
 theorem ring_no_order : ¬ (CM.sum spec.owns .outputsFirst .outputsFirst).OneOrder
-    (ring.pins.refs.map .inl ++ ring.links.map .inr) := by decide +kernel
+    (ring.pins.refs.map ([·]) ++ ring.links.map Place.link) := by decide +kernel
 
 /-- But these circuits cannot be put in a ring: each `ready` is computed from the other
 one, in the same cycle. -/

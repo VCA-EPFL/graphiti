@@ -25,6 +25,8 @@ def Bit.subst (σ : Nat → Bit) : Bit → Bit
 /-- The values of the nets before the substitution. -/
 def NetEnv.via (env : NetEnv) (σ : Nat → Bit) : NetEnv := fun t n => evalBit env t (σ n)
 
+theorem NetEnv.via_net {env : NetEnv} : env.via .net = env := rfl
+
 abbrev substBits (σ : Nat → Bit) (l : List Bit) : List Bit := l.map (Bit.subst σ)
 
 def MemWrPort.subst (σ : Nat → Bit) (p : MemWrPort) : MemWrPort :=

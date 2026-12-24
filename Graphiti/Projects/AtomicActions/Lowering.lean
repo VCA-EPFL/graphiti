@@ -12,6 +12,9 @@ import Graphiti.Projects.AtomicActions.Lowering.Compose
 import Graphiti.Projects.AtomicActions.Lowering.Subst
 import Graphiti.Projects.AtomicActions.Lowering.Join
 import Graphiti.Projects.AtomicActions.Lowering.Rename
+import Graphiti.Projects.AtomicActions.Lowering.Rules
+import Graphiti.Projects.AtomicActions.Lowering.Instance
+import Graphiti.Projects.AtomicActions.Lowering.Parts
 import Graphiti.Projects.AtomicActions.Examples.RunningTotalByte
 import Graphiti.Projects.AtomicActions.Examples.RunningTotalRTL
 import Graphiti.Projects.AtomicActions.Examples.LoweringCheats
@@ -19,3 +22,5 @@ import Graphiti.Projects.AtomicActions.Examples.TwoTotalsRTL
 import Graphiti.Projects.AtomicActions.Examples.PairSum
 import Graphiti.Projects.AtomicActions.Examples.PairSumRTL
 import Graphiti.Projects.AtomicActions.Examples.PipelinedCpuRTL
+import Graphiti.Projects.AtomicActions.Examples.CpuParts
+import Graphiti.Projects.AtomicActions.Examples.CpuFromParts

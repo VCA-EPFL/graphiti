@@ -154,6 +154,33 @@ theorem Pinout.ordered {cm : CM String} (h : cm.HasOrder i.refs) (v : V) :
 
 end
 
+section
+
+variable {V S : Type}
+
+/-- The ports of `m` are the channels of the pinout. -/
+theorem Pinout.Fits.owns {i : Pinout V} {m : StringModule S} (h : i.Fits m) (r : PortRef String) :
+    m.owns r = decide (r ∈ i.refs) := by
+  have key : ∀ {pm : PortMap String (RelIO S)} {cs : List (Chan V)},
+      pm.mapVal (fun _ => Sigma.fst) = (cs.map fun c => (c.name, c.T)).toAssocList →
+      ∀ p, (pm.find? p).isSome = decide (∃ c ∈ cs, c.name = p) := by
+    intro pm cs h p
+    have := congrArg Option.isSome (types_find h p)
+    rw [Option.isSome_map, Option.isSome_map] at this
+    rw [this, Bool.eq_iff_iff]
+    simp [Chan.sig?]
+  cases r with
+  | inp p => simpa [refs, Module.owns, -Batteries.AssocList.find?_eq] using key h.ins p
+  | out p => simpa [refs, Module.owns, -Batteries.AssocList.find?_eq] using key h.outs p
+
+theorem Pinout.Fits.nodup {i : Pinout V} {m : StringModule S} (h : i.Fits m) : i.refs.Nodup := by
+  have hi := h.ins_nodup.map (f := PortRef.inp) (fun _ _ => by simp)
+  have ho := h.outs_nodup.map (f := PortRef.out) (fun _ _ => by simp)
+  rw [List.map_map] at hi ho
+  exact List.nodup_append.mpr ⟨ho, hi, by simp⟩
+
+end
+
 /-! ## Control bits -/
 
 theorem bit_cases (x : BitVec 1) : x = 0#1 ∨ x = 1#1 := by revert x; decide
@@ -167,6 +194,22 @@ theorem bit_cases (x : BitVec 1) : x = 0#1 ∨ x = 1#1 := by revert x; decide
 @[simp] theorem bit_not_eq_one (x : BitVec 1) : ~~~x = 1#1 ↔ x = 0#1 := by revert x; decide
 
 @[simp] theorem bit_one_or (x : BitVec 1) : 1#1 ||| x = 1#1 := by revert x; decide
+
+theorem bit_and_eq_one {x y : BitVec 1} : x &&& y = 1#1 ↔ x = 1#1 ∧ y = 1#1 := by
+  revert x y; decide
+
+/-- Some bits of a value are the values of those nets. -/
+theorem extract_bits {env : NetEnv} {t w k n : Nat} {l : List Bit} (h : k + n ≤ w) :
+    (evalBitsW env t w l).extractLsb' k n = evalBitsW env t n ((l.drop k).take n) := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp only [BitVec.getLsbD_extractLsb', evalBitsW_getLsbD, List.length_take, List.length_drop,
+    List.getElem_take, List.getElem_drop]
+  have : k + i < w := by omega
+  by_cases hl : k + i < l.length
+  · have : i < min n (l.length - k) := by omega
+    simp_all
+  · simp [hl, show ¬ i < l.length - k by omega]
 
 /-- The content of a queue of one place: a "full" bit and a register. -/
 def held {T : Type} (full : BitVec 1) (x : T) : List T := if full = 1#1 then [x] else []
@@ -208,14 +251,17 @@ def Machine.Run (mach : Machine V R) (r : Nat → R) (v : Nat → V) : Prop :=
   ∀ t, mach.wires (r t) (v t) ∧ r (t + 1) = mach.next (r t) (v t)
 
 /-- Every cycle of the machine is a run of `m`, for each order of the handshakes
-that `cm` allows.  `Rel` relates the registers to
-the state of `m`. -/
-structure Machine.Implements (mach : Machine V R) (m : StringModule S) (cm : CM String)
+that `cm` allows.  `Rel` relates the registers to the state of `m`. -/
+structure Machine.Obeys (mach : Machine V R) (m : StringModule S) (cm : CM String)
     (i : Pinout V) (Rel : R → S → Prop) : Prop where
   start : ∀ r, mach.start r → ∃ s, m.init_state s ∧ Rel r s
   ordered : ∀ v, ∃ tr : List (Ev String), tr.Perm (i.handshakes v) ∧ cm.Admissible tr
   cycle : ∀ r v s (tr : List (Ev String)), mach.wires r v → Rel r s → tr.Perm (i.handshakes v) → cm.Admissible tr →
     ∃ s', Does m s (tr.map Ev.toIO) s' ∧ Rel (mach.next r v) s'
+
+/-- And it makes progress. -/
+structure Machine.Implements (mach : Machine V R) (m : StringModule S) (cm : CM String)
+    (i : Pinout V) (Rel : R → S → Prop) : Prop extends mach.Obeys m cm i Rel where
   outputs : ∀ r v s, mach.Run r v → Rel (r 0) s → ∀ c ∈ i.outs, CanOutput m c s →
     i.Taking v → ∃ k, c.valid (v k) = 1#1
   inputs : ∀ r v s, mach.Run r v → Rel (r 0) s → ∀ c ∈ i.ins, CanInput m c s →
@@ -226,6 +272,12 @@ of the registers.  "Some", because the contents of a memory are on no wire. -/
 def Computes (rtl : YosysModule) (i : Pinout V) (mach : Machine V R) : Prop :=
   ∀ env, rtl.valid env → ∃ r : Nat → R, mach.start (r 0) ∧ mach.Run r (i.view rtl env)
 
+theorem Machine.Obeys.tracks {mach : Machine V R} {m : StringModule S} {cm : CM String}
+    {i : Pinout V} {Rel} (h : mach.Obeys m cm i Rel) {r v} (hs : mach.start (r 0))
+    (hrun : mach.Run r v) : Tracks m cm (fun t => i.handshakes (v t)) fun t => Rel (r t) :=
+  ⟨h.start _ hs, fun _ => h.ordered _, fun t s tr hs hp ha =>
+    (hrun t).2 ▸ h.cycle (r t) _ s tr (hrun t).1 hs hp ha⟩
+
 theorem Machine.lowers {mach : Machine V R} {m : StringModule S} {cm : CM String} {i : Pinout V}
     {Rel} {rtl : YosysModule}
     (hports : rtl.ports.map (fun p => (p.name, p.direction, p.bits.length)) = i.ports)
@@ -235,10 +287,29 @@ theorem Machine.lowers {mach : Machine V R} {m : StringModule S} {cm : CM String
   obtain ⟨r, hstart, hrun⟩ := hcomp env hv
   have later : ∀ t, mach.Run (fun k => r (t + k)) (fun k => i.view rtl env (t + k)) :=
     fun t k => hrun (t + k)
-  exact ⟨fun t => Rel (r t),
-    ⟨himp.start _ hstart, fun t => himp.ordered _, fun t s tr hs hp ha =>
-      (hrun t).2 ▸ himp.cycle (r t) _ s tr (hrun t).1 hs hp ha⟩,
+  exact ⟨_, himp.tracks hstart hrun,
     fun t s hs => himp.outputs _ _ s (later t) hs, fun t s hs => himp.inputs _ _ s (later t) hs⟩
+
+/-- If the matrix leaves one order for the handshakes, one run is enough. -/
+theorem Machine.Obeys.of_one {mach : Machine V R} {m : StringModule S} {cm : CM String}
+    {i : Pinout V} {Rel : R → S → Prop} (order : V → List (Ev String))
+    (start : ∀ r, mach.start r → ∃ s, m.init_state s ∧ Rel r s)
+    (perm : ∀ v, (order v).Perm (i.handshakes v)) (adm : ∀ v, cm.Admissible (order v))
+    (anti : ∀ x ∈ i.refs, ∀ y ∈ i.refs, cm x y → cm y x → x = y) (nodup : i.refs.Nodup)
+    (cycle : ∀ r v s, mach.wires r v → Rel r s →
+      ∃ s', m.evFires (order v) s s' ∧ Rel (mach.next r v) s') : mach.Obeys m cm i Rel where
+  start := start
+  ordered v := ⟨_, perm v, adm v⟩
+  cycle r v s tr hw hr hp ha := by
+    have : tr = order v := by
+      refine List.Perm.eq_of_pairwise (fun a b hx hy h h' => ?_) ha (adm v) (hp.trans (perm v).symm)
+      have hx := hp.mem_iff.mp hx
+      have hy := (perm v).mem_iff.mp hy
+      exact List.inj_on_of_nodup_map (nodup.sublist (Pinout.handshakes_refs v)) hx hy
+        (anti _ (Pinout.mem_refs hx) _ (Pinout.mem_refs hy) h h')
+    subst this
+    obtain ⟨s', hf, hr⟩ := cycle r v s hw hr
+    exact ⟨s', .batch hf, hr⟩
 
 end
 

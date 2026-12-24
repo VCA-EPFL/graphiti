@@ -97,6 +97,10 @@ statement has to be trusted.
 | `Lowering/Subst.lean`, `Lowering/Join.lean` | `Joint` (which ports and wires to link), `Joint.rtl` (the joined netlist, computed), `Sound.join` (it is sound) |
 | `Lowering/Rename.lean` | `Sound.rename`: the same netlist under other port names, to use it twice |
 | `Examples/TwoTotalsRTL.lean` | Two running totals in a chain, from one netlist and its spec; a ring of them, rejected for its loop of gates |
+| `Lowering/Rules.lean` | `Inside.rules`: circuits for the parts of a design, and calls that are those of its rules, give a circuit for the design; `CM.exposed`, the matrix of the result |
+| `Lowering/Instance.lean` | `Instance` (a netlist inside another one, as in Verilog), `assemble` (the netlist, computed), `Instance.inside` (what was proved about the part still holds) |
+| `Lowering/Parts.lean` | A queue of one place, proved once for all widths and types |
+| `Examples/CpuParts.lean`, `Examples/CpuFromParts.lean` | The pipelined processor again, from circuits for its queues, register file and scoreboard |
 
 `Lowers` asks for the wires of the pinout, one clock, an execution for all inputs,
 and executions that follow the design and make progress.  Refinement alone would
@@ -106,8 +110,13 @@ The handshakes of one cycle happen at once, so a circuit has no order between po
 The order comes from the matrix, as for rules: a cycle must follow the design in
 every order that the matrix allows, and there must be one.
 
-Joining netlists needs only the spec of each one.  `Sound.join` does not cover
-progress.
+There are two ways to build a netlist from netlists that are already proved.  Both need
+only the spec of each one, and neither covers progress:
+
+- `Sound.join` links ports of two circuits by plain channels;
+- `Inside.rules` is for a design whose rules call several parts at once.  The matrix of
+  the design orders the calls inside a rule.  The matrices of the circuits order the
+  rules inside a cycle, so they decide which rules can fire together.
 
 ### Actions
 
@@ -309,3 +318,8 @@ def swap : Module String (T × T) := (regs T a b).withActions (regsCM T a) [swap
   input, and its transfer is an action of its own: it is not merged with other calls.
   Two ports that the matrix forbids in the same cycle, in both orders, make `OneOrder`
   fail even if they never fire together.
+- **Designs from parts.**  `Inside.rules` needs parts whose specs have no internal rules.
+  The gates that fire the rules are written by hand.  An order that depends on data is
+  not seen: `issue` and `commit` may also be swapped when they use different registers,
+  as `PipelinedCpuRTL.lean` does, but the matrices refuse a plain memory
+  (`plain_no_order`).
