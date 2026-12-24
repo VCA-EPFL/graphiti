@@ -4,7 +4,6 @@ Released under Apache 2.0 license as described in the file LICENSE.
 -/
 
 import Graphiti.Projects.AtomicActions.Lowering.Contract
-import Graphiti.Projects.AtomicActions.Traces
 import Graphiti.Projects.AtomicActions.Check
 
 /-!
@@ -52,13 +51,6 @@ theorem Does.fire {D : Design String S} {a} (ha : a ∈ D.rules) (h : D.body.fir
     Does D.toModule s [] s' :=
   .rule (List.mem_append_left _ (List.mem_map_of_mem ha)) ⟨D.rules_meth a ha, h⟩
 
-/-- A step taken only when `b` holds. -/
-theorem Does.when {b : Prop} [Decidable b] (h : b → Does m s tr s') :
-    Does m s (if b then tr else []) (if b then s' else s) := by
-  split
-  · exact h ‹_›
-  · exact .refl
-
 /-- Induction on a run, first step first. -/
 theorem Does.ind {Q : S → Trace String → S → Prop} (h : Does m s tr s')
     (refl : ∀ s, Q s [] s)
@@ -77,6 +69,45 @@ theorem Does.ind {Q : S → Trace String → S → Prop} (h : Does m s tr s')
     · exact event e _ _ _ _ he (ih hm)
     · exact rule r hr _ _ _ _ he (ih hm)
 
+/-- Port events, one after the other. -/
+theorem Does.batch {b : List (Ev String)} (h : m.evFires b s s') : Does m s (b.map Ev.toIO) s' := by
+  induction b generalizing s with
+  | nil => exact h ▸ .refl
+  | cons e b ih =>
+    obtain ⟨s₁, he, h⟩ := h
+    exact @star.step _ _ (state_transition m) _ _ _ [_] _ (step_of_evStep he) (ih h)
+
+/-- On the states `P`, the ports `ps` can be used in any order.  Then the matrix
+does not matter for them. -/
+structure PortsCommute (m : StringModule S) (ps : List (PortRef String)) (P : S → Prop) : Prop where
+  stays : ∀ e, e.ref ∈ ps → ∀ s s', P s → m.evStep e s s' → P s'
+  swap : ∀ e f, e.ref ∈ ps → f.ref ∈ ps → e.ref ≠ f.ref → ∀ s s', P s →
+    m.evFires [e, f] s s' → m.evFires [f, e] s s'
+
+theorem PortsCommute.perm {ps} {P : S → Prop} (h : PortsCommute m ps P) {b b' : List (Ev String)}
+    (hp : b.Perm b') (hb : ∀ e ∈ b, e.ref ∈ ps) (hn : (b.map Ev.ref).Nodup) (hs : P s)
+    (hf : m.evFires b s s') : m.evFires b' s s' := by
+  induction hp generalizing s with
+  | nil => exact hf
+  | cons e _ ih =>
+    obtain ⟨s₁, he, hf⟩ := hf
+    simp only [List.mem_cons, forall_eq_or_imp, List.map_cons, List.nodup_cons] at hb hn
+    exact ⟨s₁, he, ih hb.2 hn.2 (h.stays e hb.1 _ _ hs he) hf⟩
+  | swap e f l =>
+    obtain ⟨s₁, he, s₂, hf, hl⟩ := hf
+    simp only [List.mem_cons, forall_eq_or_imp, List.map_cons, List.nodup_cons, not_or] at hb hn
+    obtain ⟨s₃, he', s₄, hf', rfl⟩ := h.swap f e hb.1 hb.2.1 hn.1.1 _ _ hs ⟨s₁, he, s₂, hf, rfl⟩
+    exact ⟨s₃, he', s₄, hf', hl⟩
+  | trans hp _ ih ih' =>
+    exact ih' (fun e he => hb e (hp.mem_iff.mpr he)) ((hp.map _).nodup_iff.mp hn) hs (ih hb hn hs hf)
+
+/-- A cycle that starts with its handshakes and then fires rules, when the ports
+can be used in any order. -/
+theorem PortsCommute.cycle {ps} {P : S → Prop} (h : PortsCommute m ps P) {b tr : List (Ev String)}
+    (hb : ∀ e ∈ b, e.ref ∈ ps) (hn : (b.map Ev.ref).Nodup) (hs : P s) (hf : m.evFires b s s')
+    (hr : Does m s' [] s'') (hp : tr.Perm b) : Does m s (tr.map Ev.toIO) s'' := by
+  simpa using (Does.batch (h.perm hp.symm hb hn hs hf)).trans hr
+
 /-- A module that can output something now or later can do something now: output,
 or take an internal step.  Used to show that a state has nothing to output. -/
 theorem CanOutput.now {V : Type} {c : Chan V} (h : CanOutput m c s) :
@@ -91,6 +122,35 @@ theorem CanOutput.now {V : Type} {c : Chan V} (h : CanOutput m c s) :
       obtain ⟨⟨rfl, rfl⟩, -⟩ := htr
       exact .inl ⟨_, _, he⟩
     · exact .inr ⟨r, hr, _, h⟩
+
+end
+
+/-! ## The ports of a pinout -/
+
+section
+
+variable {V : Type} (i : Pinout V)
+
+/-- The ports, as calls. -/
+def Pinout.refs : List (PortRef String) :=
+  i.outs.map (.out ·.name) ++ i.ins.map (.inp ·.name)
+
+variable {i}
+
+theorem Pinout.handshakes_refs (v : V) : ((i.handshakes v).map Ev.ref).Sublist i.refs := by
+  simp only [Pinout.handshakes, Pinout.refs, List.map_append, List.map_map]
+  exact .append (List.filter_sublist.map _) (List.filter_sublist.map _)
+
+theorem Pinout.mem_refs {v : V} {e} (h : e ∈ i.handshakes v) : e.ref ∈ i.refs :=
+  (i.handshakes_refs v).subset (List.mem_map_of_mem h)
+
+/-- If the matrix allows some order of all ports, the handshakes of a cycle have one. -/
+theorem Pinout.ordered {cm : CM String} (h : cm.HasOrder i.refs) (v : V) :
+    ∃ tr : List (Ev String), tr.Perm (i.handshakes v) ∧ cm.Admissible tr := by
+  obtain ⟨o, hp, ho⟩ := h
+  obtain ⟨o', hp', hs⟩ := List.exists_perm_sublist (i.handshakes_refs v) hp.symm
+  obtain ⟨tr, htr, rfl⟩ := exists_perm_of_map_perm (f := Ev.ref) hp'
+  exact ⟨tr, htr, by simpa [CM.Admissible, List.pairwise_map] using ho.sublist hs⟩
 
 end
 
@@ -147,13 +207,15 @@ variable {V R S : Type}
 def Machine.Run (mach : Machine V R) (r : Nat → R) (v : Nat → V) : Prop :=
   ∀ t, mach.wires (r t) (v t) ∧ r (t + 1) = mach.next (r t) (v t)
 
-/-- Every cycle of the machine is a run of `m`.  `Rel` relates the registers to
+/-- Every cycle of the machine is a run of `m`, for each order of the handshakes
+that `cm` allows.  `Rel` relates the registers to
 the state of `m`. -/
-structure Machine.Implements (mach : Machine V R) (m : StringModule S) (i : Pinout V)
-    (Rel : R → S → Prop) : Prop where
+structure Machine.Implements (mach : Machine V R) (m : StringModule S) (cm : CM String)
+    (i : Pinout V) (Rel : R → S → Prop) : Prop where
   start : ∀ r, mach.start r → ∃ s, m.init_state s ∧ Rel r s
-  cycle : ∀ r v s, mach.wires r v → Rel r s →
-    ∃ tr s', tr.Perm (i.handshakes v) ∧ Does m s tr s' ∧ Rel (mach.next r v) s'
+  ordered : ∀ v, ∃ tr : List (Ev String), tr.Perm (i.handshakes v) ∧ cm.Admissible tr
+  cycle : ∀ r v s (tr : List (Ev String)), mach.wires r v → Rel r s → tr.Perm (i.handshakes v) → cm.Admissible tr →
+    ∃ s', Does m s (tr.map Ev.toIO) s' ∧ Rel (mach.next r v) s'
   outputs : ∀ r v s, mach.Run r v → Rel (r 0) s → ∀ c ∈ i.outs, CanOutput m c s →
     i.Taking v → ∃ k, c.valid (v k) = 1#1
   inputs : ∀ r v s, mach.Run r v → Rel (r 0) s → ∀ c ∈ i.ins, CanInput m c s →
@@ -164,30 +226,23 @@ of the registers.  "Some", because the contents of a memory are on no wire. -/
 def Computes (rtl : YosysModule) (i : Pinout V) (mach : Machine V R) : Prop :=
   ∀ env, rtl.valid env → ∃ r : Nat → R, mach.start (r 0) ∧ mach.Run r (i.view rtl env)
 
-theorem Machine.lowers {mach : Machine V R} {m : StringModule S} {i : Pinout V} {Rel}
-    {rtl : YosysModule}
+theorem Machine.lowers {mach : Machine V R} {m : StringModule S} {cm : CM String} {i : Pinout V}
+    {Rel} {rtl : YosysModule}
     (hports : rtl.ports.map (fun p => (p.name, p.direction, p.bits.length)) = i.ports)
     (hclk : ClockedBy rtl i.clock = true) (hwf : rtl.wellFormed = true) (hcomp : Computes rtl i mach)
-    (himp : mach.Implements m i Rel) : Lowers m rtl i := by
-  refine ⟨hports, hclk, receptive_of_wellFormed hwf, fun env hv => ?_⟩
+    (himp : mach.Implements m cm i Rel) : Lowers m cm rtl i := by
+  refine ⟨⟨hports, hclk, receptive_of_wellFormed hwf⟩, fun env hv => ?_⟩
   obtain ⟨r, hstart, hrun⟩ := hcomp env hv
-  obtain ⟨s₀, hs₀, hrel₀⟩ := himp.start _ hstart
-  have : Nonempty S := ⟨s₀⟩
-  choose! tr next hperm hdoes hnext using
-    fun t s => himp.cycle (r t) (i.view rtl env t) s (hrun t).1
-  let s : Nat → S := fun t => t.rec s₀ next
-  have hrel : ∀ t, Rel (r t) (s t) := by
-    intro t
-    induction t with
-    | zero => exact hrel₀
-    | succ t ih => exact (hrun t).2 ▸ hnext t _ ih
   have later : ∀ t, mach.Run (fun k => r (t + k)) (fun k => i.view rtl env (t + k)) :=
     fun t k => hrun (t + k)
-  exact ⟨s, hs₀, fun t => ⟨_, hperm t _ (hrel t), hdoes t _ (hrel t)⟩,
-    fun t => himp.outputs _ _ _ (later t) (hrel t), fun t => himp.inputs _ _ _ (later t) (hrel t)⟩
+  exact ⟨fun t => Rel (r t),
+    ⟨himp.start _ hstart, fun t => himp.ordered _, fun t s tr hs hp ha =>
+      (hrun t).2 ▸ himp.cycle (r t) _ s tr (hrun t).1 hs hp ha⟩,
+    fun t s hs => himp.outputs _ _ s (later t) hs, fun t s hs => himp.inputs _ _ s (later t) hs⟩
 
 end
 
 end Graphiti.AtomicActions.Lowering
 
+#print axioms Graphiti.AtomicActions.Lowering.PortsCommute.cycle
 #print axioms Graphiti.AtomicActions.Lowering.Machine.lowers

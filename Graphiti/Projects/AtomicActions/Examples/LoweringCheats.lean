@@ -30,7 +30,7 @@ open Lowering
 def gated : YosysModule :=
   { rtl with cells := ⟨"bad", .dff 1 true [.net 3] [.net 3] [.net 99]⟩ :: rtl.cells }
 
-theorem gated_rejected : ¬ Lowers total.toModule gated pins :=
+theorem gated_rejected : ¬ Lowers total.toModule total.matrix gated pins :=
   fun h => absurd h.clocked (by decide +kernel)
 
 /-- A memory whose write port has no clock.  Its meaning is that of a clocked one. -/
@@ -39,7 +39,7 @@ def unclocked : YosysModule :=
       [{ clkEnable := false, addrBits := [.net 3], dataBits := [.net 3], enBits := [.net 3] }] []⟩ ::
     rtl.cells }
 
-theorem unclocked_rejected : ¬ Lowers total.toModule unclocked pins :=
+theorem unclocked_rejected : ¬ Lowers total.toModule total.matrix unclocked pins :=
   fun h => absurd h.clocked (by decide +kernel)
 
 /-! ## A wire equal to its own negation -/
@@ -47,7 +47,7 @@ theorem unclocked_rejected : ¬ Lowers total.toModule unclocked pins :=
 def loop : YosysModule :=
   { rtl with cells := ⟨"bad", .unary .not false 1 1 [.net 99] [.net 99]⟩ :: rtl.cells }
 
-theorem loop_rejected : ¬ Lowers total.toModule loop pins := by
+theorem loop_rejected : ¬ Lowers total.toModule total.matrix loop pins := by
   intro h
   obtain ⟨env, hv, -⟩ := h.runs fun _ _ _ => 0
   have h := hv.cell "bad"
@@ -65,12 +65,12 @@ def const (r : Bit) : YosysModule where
   cells := []
 
 /-- An execution where every input is offered and every output is taken. -/
-theorem const_busy {r} (h : Lowers total.toModule (const r) pins) :
-    ∃ env s, Follows total.toModule pins (pins.view (const r) env) s ∧
+theorem const_busy {r} (h : Lowers total.toModule total.matrix (const r) pins) :
+    ∃ env Inv, Follows total.toModule total.matrix pins (pins.view (const r) env) Inv ∧
       ∀ t, (pins.view (const r) env t).inValid = 1#1 ∧ (pins.view (const r) env t).outReady = 1#1 := by
   obtain ⟨env, hv, hin⟩ := h.runs fun _ w _ => BitVec.ofNat w 1
-  obtain ⟨s, hs⟩ := h.cycles env hv
-  refine ⟨env, s, hs, fun t => ⟨?_, ?_⟩⟩
+  obtain ⟨Inv, hs⟩ := h.cycles env hv
+  refine ⟨env, Inv, hs, fun t => ⟨?_, ?_⟩⟩
   · exact hin ⟨"in_valid", .input, [.net 3]⟩ (by simp [const]) t
   · exact hin ⟨"out_ready", .input, [.net 14]⟩ (by simp [const]) t
 
@@ -85,11 +85,12 @@ theorem taking {v : Nat → Wires} (h : ∀ t, (v t).outReady = 1#1) (t : Nat) :
   obtain rfl := List.mem_singleton.mp hc
   exact h _
 
-theorem dead_rejected : ¬ Lowers total.toModule (const .zero) pins := by
+theorem dead_rejected : ¬ Lowers total.toModule total.matrix (const .zero) pins := by
   intro h
-  obtain ⟨env, s, hs, hb⟩ := const_busy h
-  obtain ⟨k, hk⟩ := hs.inputs 0 _ (List.mem_singleton.mpr rfl)
-    (fun x => start_state hs.start ▸ ⟨_, does_in x⟩) (taking (fun t => (hb t).2) 0)
+  obtain ⟨env, Inv, hs, hb⟩ := const_busy h
+  obtain ⟨s, hstart, hi⟩ := hs.start
+  obtain ⟨k, hk⟩ := hs.inputs 0 s hi _ (List.mem_singleton.mpr rfl)
+    (fun x => start_state hstart ▸ ⟨_, does_in x⟩) (taking (fun t => (hb t).2) 0)
     (by intro k c hc; obtain rfl := List.mem_singleton.mp hc; exact (hb _).1)
   simp [Pinout.view, pins, const, YosysModule.portSig, evalBitsW] at hk
 
@@ -125,29 +126,32 @@ theorem does_length {s tr s'} (h : Does total.toModule s tr s') :
     simp at hl ⊢
     omega
 
-theorem sink_rejected : ¬ Lowers total.toModule (const .one) pins := by
+theorem sink_rejected : ¬ Lowers total.toModule total.matrix (const .one) pins := by
   intro h
-  obtain ⟨env, s, hs, hb⟩ := const_busy h
-  obtain ⟨tr, hp, hd⟩ := hs.cycle 0
-  obtain ⟨i, r, o, hs₁, hl⟩ := does_length hd [] 0 [] (start_state hs.start)
+  obtain ⟨env, Inv, hs, hb⟩ := const_busy h
+  obtain ⟨s, hstart, hi⟩ := hs.start
+  obtain ⟨tr, hp, ha⟩ := hs.ordered 0
+  obtain ⟨s₁, hd, hi₁⟩ := hs.cycle 0 s tr hi hp ha
+  replace hp := hp.map Ev.toIO
+  obtain ⟨i, r, o, hs₁, hl⟩ := does_length hd [] 0 [] (start_state hstart)
   have hready : (pins.view (const .one) env 0).inReady = 1#1 := by
     simp [Pinout.view, pins, const, YosysModule.portSig, evalBitsW]
   have hvalid : ∀ t, (pins.view (const .one) env t).outValid = 0#1 := by
     simp [Pinout.view, pins, const, YosysModule.portSig, evalBitsW]
   have hcan : CanOutput total.toModule
       (⟨port "total" "out", Byte, Wires.outValid, Wires.outReady, Wires.outData⟩ : Chan Wires)
-      (s 1) := by
+      s₁ := by
     have h₀ := hvalid 0
     have h₁ := (hb 0).1
     rw [hp.countP_eq, hp.countP_eq] at hl
     generalize pins.view (const .one) env 0 = v at hl h₀ h₁ hready
-    simp [Pinout.handshakes, pins, h₀, h₁, hready, isOut] at hl
+    simp [Pinout.handshakes, Ev.toIO, pins, h₀, h₁, hready, isOut] at hl
     rw [hs₁]
     match i, o, hl with
     | _, y :: o, _ => exact ⟨y, _, does_out y⟩
     | x :: i, [], _ => exact ⟨x + r, _, does_step.trans (does_out _)⟩
     | [], [], hl => simp at hl
-  obtain ⟨k, hk⟩ := hs.outputs 1 _ (List.mem_singleton.mpr rfl) hcan (taking (fun t => (hb t).2) 1)
+  obtain ⟨k, hk⟩ := hs.outputs 1 _ hi₁ _ (List.mem_singleton.mpr rfl) hcan (taking (fun t => (hb t).2) 1)
   simp [hvalid] at hk
 
 end Graphiti.AtomicActions.RunningTotalRTL.Cheats

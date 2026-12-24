@@ -84,7 +84,7 @@ statement has to be trusted.
 
 | File | Contents |
 |---|---|
-| `Lowering/Contract.lean` | `Pinout` (which wires form which port), `Lowers rtl pins m` (the netlist implements the module), `Lowers.refines` (hence it refines every module `m` refines) |
+| `Lowering/Contract.lean` | `Pinout` (which wires form which port), `Lowers m cm rtl pins` (the netlist implements the module, used under the matrix `cm`), `Lowers.refines` (hence it refines every module `m` refines); `Sound`, the same without progress, and `Sound.spec` (a spec inherits it) |
 | `Lowering/Receptive.lean` | `YosysModule.wellFormed`, a check that computes: the netlist runs whatever its inputs are |
 | `Lowering/Machine.lean` | One clock cycle as a function on registers; splits the proof into design against cycle, and cycle against netlist |
 | `Examples/RunningTotalByte.lean`, `Examples/RunningTotalRTL.lean` | The running total on 8 bits, and its netlist |
@@ -93,10 +93,21 @@ statement has to be trusted.
 | `Examples/PairSum.lean`, `Examples/PairSumRTL.lean` | Two inputs, two outputs, two rules in one cycle; proved phase by phase |
 | `Examples/PipelinedCpuRTL.lean` | The pipelined processor: a memory, a hazard, three rules in one cycle; down to the instruction set |
 | `Examples/LoweringCheats.lean` | Useless netlists that the contract rejects |
+| `Lowering/Compose.lean` | `CM.OneOrder` (the matrices and the links leave an order) and `Tracks.join`: two modules, each followed by its circuit, are followed when their ports are linked |
+| `Lowering/Subst.lean`, `Lowering/Join.lean` | `Joint` (which ports and wires to link), `Joint.rtl` (the joined netlist, computed), `Sound.join` (it is sound) |
+| `Lowering/Rename.lean` | `Sound.rename`: the same netlist under other port names, to use it twice |
+| `Examples/TwoTotalsRTL.lean` | Two running totals in a chain, from one netlist and its spec; a ring of them, rejected for its loop of gates |
 
 `Lowers` asks for the wires of the pinout, one clock, an execution for all inputs,
 and executions that follow the design and make progress.  Refinement alone would
 accept a circuit that does nothing.
+
+The handshakes of one cycle happen at once, so a circuit has no order between ports.
+The order comes from the matrix, as for rules: a cycle must follow the design in
+every order that the matrix allows, and there must be one.
+
+Joining netlists needs only the spec of each one.  `Sound.join` does not cover
+progress.
 
 ### Actions
 
@@ -293,3 +304,8 @@ def swap : Module String (T × T) := (regs T a b).withActions (regsCM T a) [swap
   same cycle; clocked read ports are not supported by `wellFormed`.  Every port must be one
   ready/valid channel.  Nothing is said about speed.  A port that shows a register
   which may change is not `Steady` (`sum_not_steady`).
+- **Joining netlists.**  `Sound.join` says nothing about progress: two circuits that wait
+  for each other can be joined, and the result is sound.  A link joins one output to one
+  input, and its transfer is an action of its own: it is not merged with other calls.
+  Two ports that the matrix forbids in the same cycle, in both orders, make `OneOrder`
+  fail even if they never fire together.

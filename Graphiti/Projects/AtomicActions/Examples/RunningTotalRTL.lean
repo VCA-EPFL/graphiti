@@ -49,8 +49,9 @@ theorem pins_fit : pins.Fits total.toModule := ⟨rfl, rfl, by simp [pins], by s
 /-! ## 2. One clock cycle
 
 One register for each queue, with a bit that says whether it is full.  In a
-cycle: `out` if it is taken, then `step` if it can fire, then `in` if offered.
-So `step` may refill the output register in the cycle that empties it. -/
+cycle, `out` and `in` happen if both sides want to, in either order, and then `step` if
+it can fire.  The queues of the design have no limit, so `in` may come before the
+`step` that makes room for it in the register. -/
 
 structure Regs where
   (iFull : BitVec 1) (i : Byte) (r : Byte) (oFull : BitVec 1) (o : Byte)
@@ -93,8 +94,27 @@ theorem does_step {x i r o} :
     Does total.toModule (st (x :: i) r o) [] (st i (x + r) (o ++ [x + r])) :=
   .rule (by simp [total_internals]) (step_does.mpr ⟨x, i, rfl, rfl⟩)
 
+instance : DecidableRel total.matrix := inferInstanceAs (DecidableRel (CM.derived parts.cm _ _))
+
+/-- `in` and `out` can be used in any order: one adds at the end of a queue, the
+other takes from the front of another. -/
+theorem ports_commute :
+    PortsCommute total.toModule pins.refs fun d => ∃ i r o, d = st i r o where
+  stays := by
+    rintro (⟨p, v⟩ | ⟨p, v⟩) - _ _ ⟨i, r, o, rfl⟩ h
+    · obtain ⟨-, x, -, rfl⟩ := in_does.mp h
+      exact ⟨_, _, _, rfl⟩
+    · obtain ⟨-, y, o', -, -, rfl⟩ := out_does.mp h
+      exact ⟨_, _, _, rfl⟩
+  swap := by
+    rintro (⟨p, v⟩ | ⟨p, v⟩) (⟨q, w⟩ | ⟨q, w⟩) he hf hn _ s' ⟨i, r, o, rfl⟩ <;>
+      simp [pins, Pinout.refs, Ev.ref] at he hf hn <;> subst he hf <;>
+      simp [evFires_cons, in_does, out_does] <;> grind [in_does, out_does]
+
+/-- The handshakes of the cycle, then `step` if it can fire. -/
 theorem cycle (s : Regs) (v : Wires) (h : machine.wires s v) :
-    Does total.toModule s.toState (pins.handshakes v) (s.next v).toState := by
+    ∃ d, total.toModule.evFires (pins.handshakes v) s.toState d ∧
+      Does total.toModule d [] (s.next v).toState := by
   obtain ⟨iFull, i, r, oFull, o⟩ := s
   obtain ⟨inValid, inReady, inData, outValid, outReady, outData⟩ := v
   obtain ⟨h₁, rfl, rfl⟩ := h
@@ -102,16 +122,10 @@ theorem cycle (s : Regs) (v : Wires) (h : machine.wires s v) :
     rcases bit_cases inValid with rfl | rfl <;> rcases bit_cases outReady with rfl | rfl <;>
     simp [Regs.ready, Regs.steps, Regs.room] at h₁ <;> subst h₁ <;>
     simp [Pinout.handshakes, pins, Regs.toState, held, Regs.next, Regs.ready, Regs.steps,
-      Regs.room]
+      Regs.room, in_does, out_does]
   all_goals first
     | exact .refl
-    | exact does_in (i := []) _
-    | exact does_out _
-    | exact does_step (o := [])
-    | exact (does_out _).trans (does_in (i := []) _)
-    | exact (does_step (o := [])).trans (does_in (i := []) _)
-    | exact (does_out _).trans (does_step (o := []))
-    | exact (does_out _).trans ((does_step (o := [])).trans (does_in (i := []) _))
+    | exact does_step
 
 /-- With empty registers there is nothing to output. -/
 theorem empty_silent {c : Chan Wires} {r} : ¬ CanOutput total.toModule c (st [] r []) := by
@@ -123,15 +137,18 @@ theorem empty_silent {c : Chan Wires} {r} : ¬ CanOutput total.toModule c (st []
     simpa using step_does.mp h
 
 theorem machine_implements :
-    machine.Implements total.toModule pins fun s d => d = s.toState where
+    machine.Implements total.toModule total.matrix pins fun s d => d = s.toState where
   start := by
     rintro s ⟨h₁, h₂, h₃⟩
     refine ⟨_, ?_, rfl⟩
     simp only [Regs.toState, held, h₁, h₂, h₃]
     exact ⟨rfl, rfl, rfl, rfl, rfl, trivial⟩
+  ordered := Pinout.ordered (by check_order)
   cycle := by
-    rintro s v _ hw rfl
-    exact ⟨_, _, .refl _, cycle s v hw, rfl⟩
+    rintro s v _ tr hw rfl hp -
+    obtain ⟨d, hf, hr⟩ := cycle s v hw
+    exact ⟨_, ports_commute.cycle (fun _ => Pinout.mem_refs)
+      ((Pinout.handshakes_refs v).nodup (by simp [pins, Pinout.refs])) ⟨_, _, _, rfl⟩ hf hr hp, rfl⟩
   outputs := by
     rintro s v _ hrun rfl c hc hcan -
     obtain rfl := List.mem_singleton.mp hc
@@ -195,7 +212,7 @@ theorem rtl_computes : Computes rtl pins machine := by
 
 /-- The netlist implements the design: it runs, follows the rules, and makes
 progress. -/
-theorem rtl_lowers : Lowers total.toModule rtl pins :=
+theorem rtl_lowers : Lowers total.toModule total.matrix rtl pins :=
   Machine.lowers rfl (by decide +kernel) (by decide +kernel) rtl_computes machine_implements
 
 /-- So it implements the spec. -/

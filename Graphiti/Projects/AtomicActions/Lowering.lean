@@ -8,9 +8,14 @@ import Graphiti.Projects.AtomicActions.Lowering.Contract
 import Graphiti.Projects.AtomicActions.Lowering.Machine
 import Graphiti.Projects.AtomicActions.Lowering.Ram
 import Graphiti.Projects.AtomicActions.Lowering.Steady
+import Graphiti.Projects.AtomicActions.Lowering.Compose
+import Graphiti.Projects.AtomicActions.Lowering.Subst
+import Graphiti.Projects.AtomicActions.Lowering.Join
+import Graphiti.Projects.AtomicActions.Lowering.Rename
 import Graphiti.Projects.AtomicActions.Examples.RunningTotalByte
 import Graphiti.Projects.AtomicActions.Examples.RunningTotalRTL
 import Graphiti.Projects.AtomicActions.Examples.LoweringCheats
+import Graphiti.Projects.AtomicActions.Examples.TwoTotalsRTL
 import Graphiti.Projects.AtomicActions.Examples.PairSum
 import Graphiti.Projects.AtomicActions.Examples.PairSumRTL
 import Graphiti.Projects.AtomicActions.Examples.PipelinedCpuRTL

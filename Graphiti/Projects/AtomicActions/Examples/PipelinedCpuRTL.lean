@@ -67,9 +67,10 @@ theorem pins_fit : pins.Fits cpu16.toModule := ⟨rfl, rfl, by simp [pins], by s
 
 /-! ## One clock cycle
 
-One place and a "full" bit for each queue: `f`, `d`, `e`, `o`.  In a cycle, each
-if it can: `out`, `commit`, `exec`, `issue`, `in`.  Later steps see what the
-earlier ones free, so all of them can happen in one cycle.
+One place and a "full" bit for each queue: `f`, `d`, `e`, `o`.  In a cycle: `in` and
+`out`, in any order, then `commit`, `exec`, `issue`, each if it can.  Later steps
+see what the earlier ones free, and `in` sees what `issue` will free, so all of them
+can happen in one cycle.
 
 `issue` stalls when it reads the destination of `d` or `e`, also if `e` commits in
 this cycle: the memory still shows the old word. -/
@@ -154,13 +155,16 @@ section
 variable {rf : Reg → Word} {q : List (Instr Reg Word)} {d : List (Tok Reg Word)}
   {e o : List (Reg × Word)} {f g : BitVec 1}
 
-theorem does_out (rdy : BitVec 1) {x} : Does cpu16.toModule (pipe rf q d e (held f x))
-    (if f = 1#1 ∧ rdy = 1#1 then [.output (port "cpu" "out") ⟨_, x⟩] else [])
-    (pipe rf q d e (held (f &&& ~~~rdy) x)) := by
-  rcases bit_cases f with rfl | rfl <;> rcases bit_cases rdy with rfl | rfl <;> simp [held]
-  all_goals first
-    | exact .refl
-    | exact .out (pipelined_out.mpr ⟨rfl, x, [], rfl, rfl, rfl⟩)
+theorem fires_out (rdy : BitVec 1) {x} : cpu16.toModule.evFires
+    (if f = 1#1 ∧ rdy = 1#1 then [.out (port "cpu" "out") ⟨_, x⟩] else [])
+    (pipe rf q d e (held f x)) (pipe rf q d e (held (f &&& ~~~rdy) x)) := by
+  rcases bit_cases f with rfl | rfl <;> rcases bit_cases rdy with rfl | rfl <;>
+    simp [held, pipelined_out]
+
+theorem fires_in {p : Prop} [Decidable p] {i} : cpu16.toModule.evFires
+    (if p then [.inp (port "cpu" "in") ⟨_, i⟩] else [])
+    (pipe rf q d e o) (pipe rf (q ++ if p then [i] else []) d e o) := by
+  split <;> simp [pipelined_in]
 
 theorem does_commit {x y} :
     Does cpu16.toModule (pipe rf q d (held f x) (held g y)) []
@@ -182,25 +186,35 @@ theorem does_exec {t x} :
 
 theorem does_issue {go : BitVec 1} {i t} (h : go = 1#1 → f = 1#1 ∧ g = 0#1 ∧
       ∀ x ∈ e, x.1 ≠ i.src.1 ∧ x.1 ≠ i.src.2) :
-    Does cpu16.toModule (pipe rf (held f i) (held g t) e o) []
-      (pipe rf (held (f &&& ~~~go) i)
+    Does cpu16.toModule (pipe rf (held f i ++ q) (held g t) e o) []
+      (pipe rf (held (f &&& ~~~go) i ++ q)
         (held (g ||| go) (if go = 1#1 then (i, rf i.src.1, rf i.src.2) else t)) e o) := by
   rcases bit_cases go with rfl | rfl
   · rcases bit_cases f with rfl | rfl <;> simpa using .refl
   · obtain ⟨rfl, rfl, h⟩ := h rfl
-    refine .fire (by simp [pipelined]) (issue_fire.mpr ⟨i, [], rfl, ?_, ?_⟩)
+    refine .fire (by simp [pipelined]) (issue_fire.mpr ⟨i, q, rfl, ?_, ?_⟩)
     · simpa [held, inflight] using h
     · simp [held, inflight, compute]
 
-theorem does_in (vld : BitVec 1) {i j} : Does cpu16.toModule (pipe rf (held f i) d e o)
-    (if vld = 1#1 ∧ f = 0#1 then [.input (port "cpu" "in") ⟨_, j⟩] else [])
-    (pipe rf (held (f ||| vld) (if f = 0#1 then j else i)) d e o) := by
-  rcases bit_cases f with rfl | rfl <;> rcases bit_cases vld with rfl | rfl <;> simp [held]
-  all_goals first
-    | exact .refl
-    | exact .inp (pipelined_in.mpr ⟨rfl, j, rfl, rfl⟩)
-
 end
+
+instance : DecidableRel cpu16.matrix :=
+  inferInstanceAs (DecidableRel (CM.derived
+    (CM.sum (regfile "x" fun _ : Reg => 0#16).owns CM.readsBeforeWrite (pipeRestCM Reg Word)) _ _))
+
+/-- `in` and `out` use different queues, so they can be used in any order. -/
+theorem ports_commute :
+    PortsCommute cpu16.toModule pins.refs fun s => ∃ rf q d e o, s = pipe rf q d e o where
+  stays := by
+    rintro (⟨p, v⟩ | ⟨p, v⟩) - _ _ ⟨rf, q, d, e, o, rfl⟩ h
+    · obtain ⟨-, i, -, rfl⟩ := pipelined_in.mp h
+      exact ⟨_, _, _, _, _, rfl⟩
+    · obtain ⟨-, x, o', -, -, rfl⟩ := pipelined_out.mp h
+      exact ⟨_, _, _, _, _, rfl⟩
+  swap := by
+    rintro (⟨p, v⟩ | ⟨p, v⟩) (⟨p', v'⟩ | ⟨p', v'⟩) he hf hn _ s' ⟨rf, q, d, e, o, rfl⟩ <;>
+      simp [pins, Pinout.refs, Ev.ref] at he hf hn <;> subst he hf <;>
+      simp [evFires_cons, pipelined_in, pipelined_out] <;> grind [pipelined_in, pipelined_out]
 
 theorem Regs.reads_zero {r : Regs} {a : Reg} :
     r.reads a = 0#1 ↔ a ≠ r.f.src1 ∧ a ≠ r.f.src2 := by
@@ -223,19 +237,28 @@ theorem Regs.all_fire {r : Regs} {v : Wires} (hf : r.fFull = 1#1) (hd : r.dFull 
   simp [Regs.ready, Regs.issues, Regs.able, Regs.dFree, Regs.execs, Regs.eFree, Regs.commits,
     Regs.room, hf, hd, he, hz, ht]
 
-/-- One cycle is the five phases in order. -/
+/-- One cycle is the handshakes, then the three rules. -/
 theorem cycle (r : Regs) (v : Wires) (src : Reg × Reg) (hw : machine.wires r v) :
-    Does cpu16.toModule (r.toState src) (pins.handshakes v)
-      ((r.next v).toState (if r.issues v = 1#1 then r.f.decode.src else src)) := by
+    ∃ s, cpu16.toModule.evFires (pins.handshakes v) (r.toState src) s ∧
+      Does cpu16.toModule s []
+        ((r.next v).toState (if r.issues v = 1#1 then r.f.decode.src else src)) := by
   obtain ⟨h₁, h₂, h₃⟩ := hw
-  have h : Does cpu16.toModule (r.toState src) _ _ :=
-    (does_out v.outReady).trans <| does_commit.trans <| does_exec.trans <|
-      (does_issue (go := r.issues v) ?_).trans (does_in (j := v.inCode.decode) v.inValid)
+  let new := if v.inValid = 1#1 ∧ v.inReady = 1#1 then [v.inCode.decode] else []
+  refine ⟨pipe r.rf (held r.fFull r.f.decode ++ new) (held r.dFull (r.tok src))
+    (held r.eFull r.e) (held (r.oFull &&& ~~~v.outReady) r.o), ?_, ?_⟩
+  · convert evFires_append.mpr ⟨_, fires_out v.outReady, fires_in (i := v.inCode.decode)
+      (p := v.inValid = 1#1 ∧ v.inReady = 1#1)⟩ using 1
+    · simp [h₂, Pinout.handshakes, pins, List.filter_cons]
+      grind
+    · rfl
+  have h : Does cpu16.toModule (pipe r.rf (held r.fFull r.f.decode ++ new)
+      (held r.dFull (r.tok src)) (held r.eFull r.e) (held (r.oFull &&& ~~~v.outReady) r.o)) _ _ :=
+    does_commit.trans <| does_exec.trans <| does_issue (go := r.issues v) ?_
   · convert h using 1 <;> clear h <;>
       rcases bit_cases r.fFull with hf | hf <;> rcases bit_cases r.dFull with hd | hd <;>
       rcases bit_cases r.eFull with he | he <;> rcases bit_cases r.oFull with ho | ho <;>
       rcases bit_cases v.outReady with ht | ht <;> rcases bit_cases r.hazard with hz | hz <;>
-      simp [h₁, h₂, h₃, hf, hd, he, ho, ht, hz, Pinout.handshakes, pins, List.filter_cons,
+      simp [new, h₁, hf, hd, he, ho, ht, hz,
         Regs.toState, held, Regs.next, Regs.ready, Regs.issues, Regs.able, Regs.dFree,
         Regs.execs, Regs.eFree, Regs.commits, Regs.room, Regs.tok, compute, Code.decode]
     all_goals grind [upd, Regs.clear]
@@ -268,15 +291,19 @@ theorem Regs.flow {r r' : Regs} {v : Wires} (hn : r' = r.next v) (h : v.outReady
       Regs.room, h, hd, he]
 
 theorem machine_implements :
-    machine.Implements cpu16.toModule pins fun r s => ∃ src, s = r.toState src where
+    machine.Implements cpu16.toModule cpu16.matrix pins fun r s => ∃ src, s = r.toState src where
   start := by
     rintro r ⟨h₁, h₂, h₃, h₄, h₅⟩
     refine ⟨_, ?_, (0#3, 0#3), rfl⟩
     simp only [Regs.toState, held, h₁, h₂, h₃, h₄, h₅]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ordered := Pinout.ordered (by check_order)
   cycle := by
-    rintro r v _ hw ⟨src, rfl⟩
-    exact ⟨_, _, .refl _, cycle r v src hw, _, rfl⟩
+    rintro r v _ tr hw ⟨src, rfl⟩ hp -
+    obtain ⟨d, hf, hr⟩ := cycle r v src hw
+    exact ⟨_, ports_commute.cycle (fun _ => Pinout.mem_refs)
+      ((Pinout.handshakes_refs v).nodup (by simp [pins, Pinout.refs]))
+      ⟨_, _, _, _, _, rfl⟩ hf hr hp, _, rfl⟩
   outputs := by
     rintro r v _ hrun ⟨src, rfl⟩ c hc hcan htake
     obtain rfl := List.mem_singleton.mp hc
@@ -453,13 +480,13 @@ theorem rtl_computes : Computes rtl pins machine := by
 
 /-! ## The result -/
 
-theorem correct_of_lowers {rtl : YosysModule} (h : Lowers cpu16.toModule rtl pins) :
+theorem correct_of_lowers {rtl : YosysModule} (h : Lowers cpu16.toModule cpu16.matrix rtl pins) :
     circuit rtl pins ⊑_sync downliftRV (isa (R := Reg) (V := Word) fun _ => 0#16) :=
   h.refines pins_fit pipelined_refines_isa_graphiti
 
 /-- The netlist implements the design: it runs, follows the rules, and makes
 progress. -/
-theorem rtl_lowers : Lowers cpu16.toModule rtl pins :=
+theorem rtl_lowers : Lowers cpu16.toModule cpu16.matrix rtl pins :=
   Machine.lowers rfl (by decide +kernel) (by decide +kernel) rtl_computes machine_implements
 
 /-- So it implements the instruction set. -/

@@ -541,9 +541,35 @@ netlist that would otherwise pass (`Examples/LoweringCheats.lean`):
 - **One channel per method group.**  `first` and `deq` are one output channel: a
   design port whose open end is `first` and which also fires `deq`.  Nothing new
   was needed.
-- **One cycle is a sequence of rules and calls**, in an order the proof chooses.
-  The contract does not fix a schedule.
+- **One cycle is a sequence of rules and calls.**  The proof chooses when the rules
+  fire.  The order of the calls comes from the matrix (section 12).
 - **Progress is stated against the design**, not the spec: `⊑` says nothing about
   progress, so it cannot be carried over.
-- **Not asked**: that `valid` stays up until `ready`.  It is the condition used on the
-  branch `latencyInsensitive`, and would be one more field.
+- **Optional**: that `valid` stays up until `ready` (`Lowering/Steady.lean`).  It is the
+  condition used on the branch `latencyInsensitive`.
+
+## 12. Joining netlists
+
+**Question**: the handshakes of a cycle happen at once.  When two circuits are linked,
+which order between ports did each proof assume, and do the two agree?
+
+**Decided**: the order comes from the matrix, and from nowhere else.  The alternative was
+a fixed "outputs before inputs".  So the contract takes the matrix: a cycle must follow the
+module in every order that the matrix allows, and there must be one.
+
+| Case | Result |
+|---|---|
+| Chain, matrix leaves `in` and `out` free | an order exists |
+| Ring, matrix leaves them free | an order exists; what fails is `wellFormed`, if `ready` goes around through gates |
+| Ring, both need `out` before `in` | no order (`ring_no_order`) |
+
+So there are two separate checks.  `CM.OneOrder` is about the order of ports, on matrices.
+`wellFormed` is about loops of gates, on the netlist.
+
+- **A link is a rule** that fires both ends, so the joined module is a `withActions` like
+  any other, and its matrix is computed (`CM.joined`).
+- **Specs are enough.**  `Sound.spec` passes a netlist from a design to its spec, so a
+  join never looks inside either side.
+- **Decided: no progress for now.**  `Sound` is `Lowers` without progress.  The progress
+  of one side assumes that its neighbour takes and offers, which is what the other side
+  has to prove, so joining them needs a weaker assumption or an argument on time.

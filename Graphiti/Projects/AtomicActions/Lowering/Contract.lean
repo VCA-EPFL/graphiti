@@ -5,25 +5,34 @@ Released under Apache 2.0 license as described in the file LICENSE.
 
 import Graphiti.Projects.AtomicActions.Lowering.Receptive
 import Graphiti.Projects.RTLIL.DownliftRV
+import Graphiti.Projects.AtomicActions.Traces
 
 /-!
 # What it means to lower a module to a netlist
 
 A `Pinout` says which wires form which port: every port of the module is a
-ready/valid channel.  `Lowers rtl i m` says that the netlist `rtl` implements
-the module `m` on this pinout:
+ready/valid channel.  `Lowers m cm rtl i` says that the netlist `rtl` implements
+the module `m`, used under the matrix `cm`, on this pinout:
 
 - `ports`: the netlist has exactly the wires of the pinout;
 - `clocked`: every register is clocked by the clock of the pinout.  The meaning of
   a netlist ignores clock pins, so this has to be asked for.  The same for the write
   ports of memories;
 - `runs`: it has an execution for all inputs, so nothing below is vacuous;
-- `cycles`: every execution follows a run of `m`.  One clock cycle is any number
-  of internal steps of `m`, together with one port event per handshake of the
-  cycle, in some order.  And the netlist makes progress: what `m` can output is
-  eventually offered, and what `m` can accept is eventually accepted.
+- `cycles`: every execution follows `m`.  One clock cycle is any number of
+  internal steps of `m`, together with one port event per handshake of the cycle,
+  **in every order that `cm` allows**; there is at least one.  And the netlist
+  makes progress: what `m` can output is eventually offered, and what `m` can
+  accept is eventually accepted.
 
-`Lowers.refines` turns it into a refinement of whole signals, for every module
+The handshakes of a cycle happen at once, so a circuit has no order between
+ports.  The matrix is the only place where one is written, as for rules.  For a
+`Design`, it is `Design.matrix`.
+
+`Sound` is `Lowers` without progress: the netlist never does anything wrong.  This
+is the part that composes (`Compose.lean`), and that a spec inherits (`Sound.spec`).
+
+`Sound.refines` turns it into a refinement of whole signals, for every module
 that `m` refines, so a proof about the rules carries over to the netlist.
 -/
 
@@ -65,9 +74,9 @@ def view (rtl : YosysModule) (env : NetEnv) (t : Nat) : V :=
   i.read fun name w => rtl.portSig env name w t
 
 /-- The handshakes of one cycle, as events of the module. -/
-def handshakes (v : V) : Trace String :=
-  (i.outs.filter (·.fires v)).map (fun c => .output c.name ⟨c.T, c.data v⟩) ++
-    (i.ins.filter (·.fires v)).map (fun c => .input c.name ⟨c.T, c.data v⟩)
+def handshakes (v : V) : List (Ev String) :=
+  (i.outs.filter (·.fires v)).map (fun c => .out c.name ⟨c.T, c.data v⟩) ++
+    (i.ins.filter (·.fires v)).map (fun c => .inp c.name ⟨c.T, c.data v⟩)
 
 /-- The channels are the ports of `m`. -/
 structure Fits (m : StringModule S) : Prop where
@@ -102,13 +111,21 @@ def Pinout.Taking (i : Pinout V) (v : Nat → V) : Prop :=
 def Pinout.Offering (i : Pinout V) (v : Nat → V) : Prop :=
   ∀ t, ∀ c ∈ i.ins, c.valid (v t) = 1#1
 
-/-- The wires `v` follow the run `s` of `m`. -/
-structure Follows (i : Pinout V) (v : Nat → V) (s : Nat → S) : Prop where
-  start : m.init_state (s 0)
-  cycle : ∀ t, ∃ tr, tr.Perm (i.handshakes (v t)) ∧ Does m (s t) tr (s (t + 1))
-  outputs : ∀ t, ∀ c ∈ i.outs, CanOutput m c (s t) → i.Taking (fun k => v (t + k)) →
+/-- `m`, used under `cm`, can do the port events `H t` in each cycle `t`: in every
+order that `cm` allows, and there is one.  `Inv t` holds of the states that `m` may
+be in when cycle `t` starts. -/
+structure Tracks (cm : CM String) (H : Nat → List (Ev String)) (Inv : Nat → S → Prop) : Prop where
+  start : ∃ s, m.init_state s ∧ Inv 0 s
+  ordered : ∀ t, ∃ tr : List (Ev String), tr.Perm (H t) ∧ cm.Admissible tr
+  cycle : ∀ t s (tr : List (Ev String)), Inv t s → tr.Perm (H t) → cm.Admissible tr →
+    ∃ s', Does m s (tr.map Ev.toIO) s' ∧ Inv (t + 1) s'
+
+/-- The wires `v` follow `m`, and make progress. -/
+structure Follows (cm : CM String) (i : Pinout V) (v : Nat → V) (Inv : Nat → S → Prop) : Prop
+    extends Tracks m cm (fun t => i.handshakes (v t)) Inv where
+  outputs : ∀ t s, Inv t s → ∀ c ∈ i.outs, CanOutput m c s → i.Taking (fun k => v (t + k)) →
     ∃ k, c.valid (v (t + k)) = 1#1
-  inputs : ∀ t, ∀ c ∈ i.ins, CanInput m c (s t) → i.Taking (fun k => v (t + k)) →
+  inputs : ∀ t s, Inv t s → ∀ c ∈ i.ins, CanInput m c s → i.Taking (fun k => v (t + k)) →
     i.Offering (fun k => v (t + k)) → ∃ k, c.ready (v (t + k)) = 1#1
 
 /-- Every register of `rtl` updates on the rising edge of the wire `clk`. -/
@@ -119,12 +136,56 @@ def ClockedBy (rtl : YosysModule) (clk : String) : Bool :=
       wps.all (·.clkEnable) && c.spec.clockDomains.all (· == (rtl.portBits clk, true))
     | s => s.clockDomains.all (· == (rtl.portBits clk, true))
 
-/-- The netlist `rtl` implements the module `m` on the pinout `i`. -/
-structure Lowers (rtl : YosysModule) (i : Pinout V) : Prop where
+/-- The netlist `rtl` is a circuit with the wires of the pinout `i`. -/
+structure Usable (rtl : YosysModule) (i : Pinout V) : Prop where
   ports : rtl.ports.map (fun p => (p.name, p.direction, p.bits.length)) = i.ports
   clocked : ClockedBy rtl i.clock = true
   runs : Receptive rtl
-  cycles : ∀ env, rtl.valid env → ∃ s, Follows m i (i.view rtl env) s
+
+/-- The netlist `rtl` does only what the module `m` can do. -/
+structure Sound (cm : CM String) (rtl : YosysModule) (i : Pinout V) : Prop extends Usable rtl i where
+  cycles : ∀ env, rtl.valid env → ∃ Inv, Tracks m cm (fun t => i.handshakes (i.view rtl env t)) Inv
+
+/-- The netlist `rtl` implements the module `m`, used under `cm`, on the pinout `i`. -/
+structure Lowers (cm : CM String) (rtl : YosysModule) (i : Pinout V) : Prop
+    extends Usable rtl i where
+  cycles : ∀ env, rtl.valid env → ∃ Inv, Follows m cm i (i.view rtl env) Inv
+
+theorem Lowers.sound {m : StringModule S} {cm rtl} {i : Pinout V} (h : Lowers m cm rtl i) :
+    Sound m cm rtl i :=
+  ⟨h.toUsable, fun env hv => (h.cycles env hv).imp fun _ => Follows.toTracks⟩
+
+/-- One run of `m`, a state for each cycle. -/
+theorem Tracks.run {m : StringModule S} {cm H Inv} (h : Tracks m cm H Inv) :
+    ∃ s : Nat → S, m.init_state (s 0) ∧
+      ∀ t, ∃ tr : List (Ev String), tr.Perm (H t) ∧ Does m (s t) (tr.map Ev.toIO) (s (t + 1)) := by
+  obtain ⟨s₀, hs₀, hi₀⟩ := h.start
+  have : Nonempty S := ⟨s₀⟩
+  choose tr hperm hadm using h.ordered
+  choose! next hdoes hnext using fun t s hs => h.cycle t s (tr t) hs (hperm t) (hadm t)
+  let s : Nat → S := fun t => t.rec s₀ next
+  have hinv : ∀ t, Inv t (s t) := by
+    intro t
+    induction t with
+    | zero => exact hi₀
+    | succ t ih => exact hnext t _ ih
+  exact ⟨s, hs₀, fun t => ⟨tr t, hperm t, hdoes t _ (hinv t)⟩⟩
+
+/-- **A netlist for `m` is one for every spec of `m`**, so whoever uses the
+netlist needs to know the spec only. -/
+theorem Sound.spec {S' : Type} {m : StringModule S} {spec : StringModule S'} {cm cm' rtl}
+    {i : Pinout V} (h : Sound m cm rtl i) (hspec : m ⊑[cm'] spec) : Sound spec cm rtl i := by
+  refine ⟨h.toUsable, fun env hv => ?_⟩
+  obtain ⟨Inv, h⟩ := h.cycles env hv
+  obtain ⟨mm, φ, href, hinit⟩ := hspec
+  refine ⟨fun t s' => ∃ s, Inv t s ∧ φ s s', ?_, h.ordered, ?_⟩
+  · obtain ⟨s, hs, hi⟩ := h.start
+    obtain ⟨s', hs', hφ⟩ := hinit s hs
+    exact ⟨s', hs', s, hi, hφ⟩
+  · rintro t s' tr ⟨s, hi, hφ⟩ hp ha
+    obtain ⟨s₁, hd, hi₁⟩ := h.cycle t s tr hi hp ha
+    obtain ⟨s₁', hd', hφ'⟩ := href.star hd rfl s' hφ
+    exact ⟨s₁', hd', s₁, hi₁, hφ'⟩
 
 end
 
@@ -320,12 +381,17 @@ theorem cast_signal_apply {T T' : Type} (h : T = T') (f : Signal T) (t : Nat) :
     cast (congrArg Signal h) f t = cast h (f t) := by
   subst h; rfl
 
-theorem handshakes_match (fit : i.Fits m) {v : V} {tr : Trace String}
+theorem handshakes_match (fit : i.Fits m) {v : V} {tr : List (Ev String)}
     (h : tr.Perm (i.handshakes v)) :
     MatchesCycleStep m (validOf i.ins · v) (readyOf i.ins · v)
       (fun p => cast (dataOf_type fit.ins p) ((dataOf i.ins p).2 v))
       (validOf i.outs · v) (readyOf i.outs · v)
-      (fun p => cast (dataOf_type fit.outs p) ((dataOf i.outs p).2 v)) tr := by
+      (fun p => cast (dataOf_type fit.outs p) ((dataOf i.outs p).2 v)) (tr.map Ev.toIO) := by
+  replace h := h.map Ev.toIO
+  rw [show (i.handshakes v).map Ev.toIO =
+      (i.outs.filter (·.fires v)).map (fun c => .output c.name ⟨c.T, c.data v⟩) ++
+        (i.ins.filter (·.fires v)).map (fun c => .input c.name ⟨c.T, c.data v⟩) by
+    simp [Pinout.handshakes, Function.comp_def, Ev.toIO]] at h
   have val : ∀ {T T' : Type} (e : T = T') (x : T), (⟨T, x⟩ : Σ T : Type, T) = ⟨T', cast e x⟩ := by
     rintro _ _ rfl _; rfl
   have data : ∀ {cs : List (Chan V)}, (cs.map Chan.name).Nodup → ∀ {c}, c ∈ cs →
@@ -335,16 +401,16 @@ theorem handshakes_match (fit : i.Fits m) {v : V} {tr : Trace String}
     rfl
   refine ⟨fun p => ?_, fun p => ?_, fun p w hw => ?_, fun p w hw => ?_⟩
   · rw [h.countP_eq, contains_iff fit.ins, ← count_fires fit.ins_nodup]
-    simp [Pinout.handshakes, List.countP_map, Function.comp_def]
+    simp [List.countP_map, Function.comp_def]
   · rw [h.countP_eq, contains_iff fit.outs, ← count_fires fit.outs_nodup]
-    simp [Pinout.handshakes, List.countP_map, Function.comp_def]
+    simp [List.countP_map, Function.comp_def]
   · rw [h.mem_iff] at hw
-    simp only [Pinout.handshakes, List.mem_append, List.mem_map, List.mem_filter, reduceCtorEq,
+    simp only [List.mem_append, List.mem_map, List.mem_filter, reduceCtorEq,
       and_false, exists_false, false_or, IOEvent.input.injEq] at hw
     obtain ⟨c, ⟨hc, -⟩, rfl, rfl⟩ := hw
     rw [← val, data fit.ins_nodup hc]
   · rw [h.mem_iff] at hw
-    simp only [Pinout.handshakes, List.mem_append, List.mem_map, List.mem_filter, reduceCtorEq,
+    simp only [List.mem_append, List.mem_map, List.mem_filter, reduceCtorEq,
       and_false, exists_false, or_false, IOEvent.output.injEq] at hw
     obtain ⟨c, ⟨hc, -⟩, rfl, rfl⟩ := hw
     rw [← val, data fit.outs_nodup hc]
@@ -352,7 +418,7 @@ theorem handshakes_match (fit : i.Fits m) {v : V} {tr : Trace String}
 /-! ### The theorem -/
 
 /-- A lowered module is refined by its netlist, as whole signals. -/
-theorem Lowers.refines_downlift (h : Lowers m rtl i) (fit : i.Fits m) :
+theorem Sound.refines_downlift {cm} (h : Sound m cm rtl i) (fit : i.Fits m) :
     circuit rtl i ⊑_sync downliftRV m := by
   have hi : (portsOf i.ins).mapVal (fun _ => Sigma.fst) = m.inputs.mapVal (fun _ => Sigma.fst) :=
     portsOf_types.trans fit.ins.symm
@@ -374,7 +440,8 @@ theorem Lowers.refines_downlift (h : Lowers m rtl i) (fit : i.Fits m) :
       simp only [circuit, downliftRV, mapPortEntries_congr hi, mapPortEntries_congr ho] <;>
       refine .append (.append (.mapPortEntries ?_) (.mapPortEntries ?_)) (.mapPortEntries ?_) <;>
       intro p <;> simp [tin, tout]
-  · obtain ⟨s, hs⟩ := h.cycles env (by simpa [syncValid, circuit] using hv)
+  · obtain ⟨Inv, hs⟩ := h.cycles env (by simpa [syncValid, circuit] using hv)
+    obtain ⟨s, start, cycle⟩ := hs.run
     let st : RVStreamState m :=
       { stateSeq := s
         inValid := fun p t => validOf i.ins p (i.view rtl env t)
@@ -397,9 +464,9 @@ theorem Lowers.refines_downlift (h : Lowers m rtl i) (fit : i.Fits m) :
       cases this with
       | none => rintro ⟨_, ⟨⟩⟩
       | some h => exact h v
-    refine ⟨st, ⟨⟨hs.start, fun t => ?_⟩, by simp [downliftRV]⟩, ?_, ?_⟩
-    · obtain ⟨tr, hp, hr⟩ := hs.cycle t
-      refine ⟨tr, ?_, hr⟩
+    refine ⟨st, ⟨⟨start, fun t => ?_⟩, by simp [downliftRV]⟩, ?_, ?_⟩
+    · obtain ⟨tr, hp, hr⟩ := cycle t
+      refine ⟨_, ?_, hr⟩
       convert handshakes_match fit hp using 2 <;> apply cast_signal_apply
     all_goals
       refine seen ?_
@@ -411,12 +478,18 @@ theorem Lowers.refines_downlift (h : Lowers m rtl i) (fit : i.Fits m) :
           | exact Seen.shows (tout p) rfl
 
 /-- The same for every module that `m` refines, such as its spec. -/
-theorem Lowers.refines {S' : Type} {spec : StringModule S'} (h : Lowers m rtl i)
+theorem Sound.refines {S' : Type} {spec : StringModule S'} {cm} (h : Sound m cm rtl i)
     (fit : i.Fits m) (hspec : m ⊑ spec) : circuit rtl i ⊑_sync downliftRV spec :=
   syncRefines_trans (h.refines_downlift fit) (downliftRV_monotone hspec)
+
+theorem Lowers.refines {S' : Type} {spec : StringModule S'} {cm} (h : Lowers m cm rtl i)
+    (fit : i.Fits m) (hspec : m ⊑ spec) : circuit rtl i ⊑_sync downliftRV spec :=
+  h.sound.refines fit hspec
 
 end
 
 end Graphiti.AtomicActions.Lowering
 
+#print axioms Graphiti.AtomicActions.Lowering.Sound.spec
+#print axioms Graphiti.AtomicActions.Lowering.Sound.refines
 #print axioms Graphiti.AtomicActions.Lowering.Lowers.refines

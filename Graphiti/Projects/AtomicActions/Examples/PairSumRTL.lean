@@ -48,10 +48,10 @@ theorem pins_fit : pins.Fits design.toModule := ⟨rfl, rfl, by simp [pins], by 
 
 /-! ## One clock cycle
 
-One register and a "full" bit for each queue.  In a cycle, each if it can:
-`out`, `sum`, `count`, `add`, `a`, `b`.  Later steps see what the earlier ones
-free, so every stage refills in the cycle that empties it, and `count` and `add`
-can fire together.  `sum` shows the total before `count` changes it. -/
+One register and a "full" bit for each queue.  In a cycle: the ports, in any
+order, then `count`, then `add`, each if it can.  `add` sees what `count` frees,
+and the inputs see what `add` will free, so every stage refills in the cycle that
+empties it.  `sum` shows the total before `count` changes it. -/
 
 structure Regs where
   (aFull : BitVec 1) (a : Word) (bFull : BitVec 1) (b : Word) (mFull : BitVec 1) (m : Word)
@@ -106,17 +106,25 @@ section
 
 variable {a b m o : List Word} {s x y z : Word} {f g h : BitVec 1}
 
-theorem does_out (rdy : BitVec 1) : Does design.toModule (st a b m s (held f x))
-    (if f = 1#1 ∧ rdy = 1#1 then [.output (port "pair" "out") ⟨_, x⟩] else [])
-    (st a b m s (held (f &&& ~~~rdy) x)) := by
-  rcases bit_cases f with rfl | rfl <;> rcases bit_cases rdy with rfl | rfl <;> simp [held]
-  all_goals first
-    | exact .refl
-    | exact .out (out_does.mpr ⟨x, [], rfl, rfl, rfl⟩)
+theorem fires_out (rdy : BitVec 1) : design.toModule.evFires
+    (if f = 1#1 ∧ rdy = 1#1 then [.out (port "pair" "out") ⟨_, x⟩] else [])
+    (st a b m s (held f x)) (st a b m s (held (f &&& ~~~rdy) x)) := by
+  rcases bit_cases f with rfl | rfl <;> rcases bit_cases rdy with rfl | rfl <;>
+    simp [held, out_does]
 
-theorem does_sum (rdy : BitVec 1) : Does design.toModule (st a b m s o)
-    (if rdy = 1#1 then [.output (port "pair" "sum") ⟨_, s⟩] else []) (st a b m s o) := by
-  simpa using Does.when (b := rdy = 1#1) fun _ => .out (sum_does.mpr ⟨rfl, rfl⟩)
+theorem fires_sum {p : Prop} [Decidable p] : design.toModule.evFires
+    (if p then [.out (port "pair" "sum") ⟨_, s⟩] else []) (st a b m s o) (st a b m s o) := by
+  split <;> simp [sum_does]
+
+theorem fires_a {p : Prop} [Decidable p] : design.toModule.evFires
+    (if p then [.inp (port "pair" "a") ⟨_, x⟩] else []) (st a b m s o)
+    (st (a ++ if p then [x] else []) b m s o) := by
+  split <;> simp [a_does]
+
+theorem fires_b {p : Prop} [Decidable p] : design.toModule.evFires
+    (if p then [.inp (port "pair" "b") ⟨_, x⟩] else []) (st a b m s o)
+    (st a (b ++ if p then [x] else []) m s o) := by
+  split <;> simp [b_does]
 
 theorem does_count : Does design.toModule (st a b (held f x) s (held g y)) []
     (st a b (held (f &&& g) x) (if f &&& ~~~g = 1#1 then x + s else s)
@@ -126,48 +134,68 @@ theorem does_count : Does design.toModule (st a b (held f x) s (held g y)) []
     | exact .refl
     | exact .fire (by simp [design]) (count_does.mpr ⟨x, [], rfl, rfl⟩)
 
-theorem does_add : Does design.toModule (st (held f x) (held g y) (held h z) s o) []
-    (st (held (f &&& (~~~g ||| h)) x) (held (g &&& (~~~f ||| h)) y)
+theorem does_add : Does design.toModule
+    (st (held f x ++ a) (held g y ++ b) (held h z) s o) []
+    (st (held (if f &&& g &&& ~~~h = 1#1 then 0#1 else f) x ++ a)
+      (held (if f &&& g &&& ~~~h = 1#1 then 0#1 else g) y ++ b)
       (held (f &&& g ||| h) (if f &&& g &&& ~~~h = 1#1 then x + y else z)) s o) := by
   rcases bit_cases f with rfl | rfl <;> rcases bit_cases g with rfl | rfl <;>
     rcases bit_cases h with rfl | rfl <;> simp [held]
   all_goals first
     | exact .refl
-    | exact .fire (by simp [design]) (add_does.mpr ⟨x, [], y, [], rfl, rfl, rfl⟩)
-
-theorem does_a (vld : BitVec 1) : Does design.toModule (st (held f x) b m s o)
-    (if vld = 1#1 ∧ f = 0#1 then [.input (port "pair" "a") ⟨_, y⟩] else [])
-    (st (held (f ||| vld) (if f = 0#1 then y else x)) b m s o) := by
-  rcases bit_cases f with rfl | rfl <;> rcases bit_cases vld with rfl | rfl <;> simp [held]
-  all_goals first
-    | exact .refl
-    | exact .inp (a_does.mpr ⟨y, rfl, rfl⟩)
-
-theorem does_b (vld : BitVec 1) : Does design.toModule (st a (held f x) m s o)
-    (if vld = 1#1 ∧ f = 0#1 then [.input (port "pair" "b") ⟨_, y⟩] else [])
-    (st a (held (f ||| vld) (if f = 0#1 then y else x)) m s o) := by
-  rcases bit_cases f with rfl | rfl <;> rcases bit_cases vld with rfl | rfl <;> simp [held]
-  all_goals first
-    | exact .refl
-    | exact .inp (b_does.mpr ⟨y, rfl, rfl⟩)
+    | exact .fire (by simp [design]) (add_does.mpr ⟨x, a, y, b, rfl, rfl, rfl⟩)
 
 end
 
+instance : DecidableRel design.matrix :=
+  inferInstanceAs (DecidableRel (CM.derived parts.cm _ _))
+
+/-- No two ports use the same queue, so they can be used in any order. -/
+theorem ports_commute :
+    PortsCommute design.toModule pins.refs fun d => ∃ a b m s o, d = st a b m s o where
+  stays := by
+    rintro (⟨p, v⟩ | ⟨p, v⟩) he _ _ ⟨a, b, m, s, o, rfl⟩ h <;>
+      simp [pins, Pinout.refs, Ev.ref] at he <;> rcases he with rfl | rfl <;>
+      simp only [a_does, b_does, out_does, sum_does] at h <;> grind
+  swap := by
+    rintro (⟨p, v⟩ | ⟨p, v⟩) (⟨q, w⟩ | ⟨q, w⟩) he hf hn _ s' ⟨a, b, m, s, o, rfl⟩ <;>
+      simp [pins, Pinout.refs, Ev.ref] at he hf <;> rcases he with rfl | rfl <;>
+      rcases hf with rfl | rfl <;> simp [Ev.ref] at hn <;> rintro ⟨_, h, _, h', rfl⟩ <;>
+      simp only [a_does, b_does, out_does, sum_does] at h <;>
+      (first | obtain ⟨rfl, rfl⟩ := h | obtain ⟨_, rfl, rfl⟩ := h | obtain ⟨_, _, rfl, rfl, rfl⟩ := h) <;>
+      simp only [a_does, b_does, out_does, sum_does] at h' <;>
+      (first | obtain ⟨rfl, rfl⟩ := h' | obtain ⟨_, rfl, rfl⟩ := h' | obtain ⟨_, _, rfl, rfl, rfl⟩ := h') <;>
+      simp [a_does, b_does, out_does, sum_does]
+
+/-- The handshakes of the cycle, then `count` and `add`, each if it can fire. -/
 theorem cycle (r : Regs) (v : Wires) (hw : machine.wires r v) :
-    Does design.toModule r.toState (pins.handshakes v) (r.next v).toState := by
+    ∃ d, design.toModule.evFires (pins.handshakes v) r.toState d ∧
+      Does design.toModule d [] (r.next v).toState := by
   obtain ⟨aFull, a, bFull, b, mFull, m, s, oFull, o⟩ := r
   obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆⟩ := hw
-  have h : Does design.toModule (Regs.toState ⟨aFull, a, bFull, b, mFull, m, s, oFull, o⟩) _ _ :=
-    (does_out v.outReady).trans <| (does_sum v.sumReady).trans <| does_count.trans <|
-      does_add.trans <| (does_a (y := v.aData) v.aValid).trans (does_b (y := v.bData) v.bValid)
-  convert h using 1 <;> clear h <;>
-    rcases bit_cases aFull with rfl | rfl <;> rcases bit_cases bFull with rfl | rfl <;>
-    rcases bit_cases mFull with rfl | rfl <;> rcases bit_cases oFull with rfl | rfl <;>
-    rcases bit_cases v.outReady with ht | ht <;>
-    simp [h₁, h₂, h₃, h₄, h₅, ht, Pinout.handshakes, pins, List.filter_cons, Regs.toState,
-      held, Regs.next, Regs.aReady, Regs.bReady, Regs.adds, Regs.both, Regs.mFree, Regs.counts,
-      Regs.room]
-  all_goals grind
+  refine ⟨st (held aFull a ++ if v.aValid = 1#1 ∧ v.aReady = 1#1 then [v.aData] else [])
+    (held bFull b ++ if v.bValid = 1#1 ∧ v.bReady = 1#1 then [v.bData] else [])
+    (held mFull m) s (held (oFull &&& ~~~v.outReady) o), ?_, ?_⟩
+  · have h := evFires_append.mpr ⟨_, fires_out (f := oFull) (x := o) (a := held aFull a) (b := held bFull b)
+        (m := held mFull m) (s := s) v.outReady, evFires_append.mpr
+      ⟨_, fires_sum (p := v.sumReady = 1#1), evFires_append.mpr
+        ⟨_, fires_a (x := v.aData) (p := v.aValid = 1#1 ∧ v.aReady = 1#1),
+          fires_b (x := v.bData) (p := v.bValid = 1#1 ∧ v.bReady = 1#1)⟩⟩⟩
+    convert h using 1
+    · simp [h₃, h₅, Pinout.handshakes, pins, List.filter_cons]
+      grind
+    · rfl
+  · have h := (does_count (f := mFull) (g := oFull &&& ~~~v.outReady) (x := m) (y := o)
+        (s := s)).trans
+      (does_add (f := aFull) (g := bFull) (x := a) (y := b)
+        (a := if v.aValid = 1#1 ∧ v.aReady = 1#1 then [v.aData] else [])
+        (b := if v.bValid = 1#1 ∧ v.bReady = 1#1 then [v.bData] else []))
+    convert h using 1 <;> clear h <;>
+      rcases bit_cases aFull with rfl | rfl <;> rcases bit_cases bFull with rfl | rfl <;>
+      rcases bit_cases mFull with rfl | rfl <;> rcases bit_cases oFull with rfl | rfl <;>
+      rcases bit_cases v.outReady with ht | ht <;>
+      simp [h₁, h₂, ht, Regs.toState, held, Regs.next, Regs.aReady, Regs.bReady, Regs.adds,
+        Regs.both, Regs.mFree, Regs.counts, Regs.room]
 
 /-- Without a result, a middle value or a pair of inputs, `out` has nothing to show. -/
 theorem out_silent {c : Chan Wires} {a b s} (hc : c.name = port "pair" "out")
@@ -183,15 +211,19 @@ theorem out_silent {c : Chan Wires} {a b s} (hc : c.name = port "pair" "out")
     · simpa using count_does.mp h
 
 theorem machine_implements :
-    machine.Implements design.toModule pins fun r d => d = r.toState where
+    machine.Implements design.toModule design.matrix pins fun r d => d = r.toState where
   start := by
     rintro r ⟨h₁, h₂, h₃, h₄, h₅⟩
     refine ⟨_, ?_, rfl⟩
     simp only [Regs.toState, held, h₁, h₂, h₃, h₄, h₅]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, trivial, trivial⟩
+  ordered := Pinout.ordered (by check_order)
   cycle := by
-    rintro r v _ hw rfl
-    exact ⟨_, _, .refl _, cycle r v hw, rfl⟩
+    rintro r v _ tr hw rfl hp -
+    obtain ⟨d, hf, hr⟩ := cycle r v hw
+    exact ⟨_, ports_commute.cycle (fun _ => Pinout.mem_refs)
+      ((Pinout.handshakes_refs v).nodup (by simp [pins, Pinout.refs]))
+      ⟨_, _, _, _, _, rfl⟩ hf hr hp, rfl⟩
   outputs := by
     rintro r v _ hrun rfl c hc hcan -
     have w := fun t => (hrun t).1
@@ -298,7 +330,7 @@ theorem rtl_computes : Computes rtl pins machine := by
 
 /-- The netlist implements the design: it runs, follows the rules, and makes
 progress. -/
-theorem rtl_lowers : Lowers design.toModule rtl pins :=
+theorem rtl_lowers : Lowers design.toModule design.matrix rtl pins :=
   Machine.lowers rfl (by decide +kernel) (by decide +kernel) rtl_computes machine_implements
 
 /-! ## Steady handshakes: all channels but `sum` -/

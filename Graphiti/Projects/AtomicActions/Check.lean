@@ -130,6 +130,11 @@ instance {own : PortRef Ident → Bool} {cm₁ cm₂ : CM Ident} [DecidableRel c
   unfold sum
   infer_instance
 
+instance {cm : CM Ident} [DecidableRel cm] {ins outs : Ports Ident} :
+    DecidableRel (derived cm ins outs) := fun x y => by
+  unfold derived
+  infer_instance
+
 /-- The same with explicit arguments, for sums too long for instance search. -/
 @[reducible] def decidableSum {own : PortRef Ident → Bool} {cm₁ cm₂ : CM Ident}
     (_ : DecidableRel cm₁) (_ : DecidableRel cm₂) : DecidableRel (sum own cm₁ cm₂) :=

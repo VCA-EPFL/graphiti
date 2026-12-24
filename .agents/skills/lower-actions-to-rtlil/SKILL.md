@@ -8,7 +8,7 @@ description: Lowers an atomic-actions design (the Bluespec-like language in Grap
 You write a netlist and a proof; Lean checks both. The result is one theorem:
 
 ```lean
-theorem rtl_lowers : Lowers design.toModule rtl pins
+theorem rtl_lowers : Lowers design.toModule design.matrix rtl pins
 ```
 
 Everything is a Lean value. `YosysModule` is only the name of the Lean type of
@@ -27,6 +27,9 @@ Read these first, in this order:
    depends on data, and gates that compute.
 
 **Copy** the example closest to your design.
+
+If the design is made of parts that already have netlists, linked by plain channels, do not
+write a new one: join them, as in `Examples/TwoTotalsRTL.lean` (last section below).
 
 ## What is fixed and what is yours
 
@@ -66,9 +69,9 @@ the design cannot be lowered as written, stop and report why.
 ### 2. Choose the hardware
 
 - A queue becomes one register and a "full" bit (`held`). Go to two places only if needed.
-- Choose an order of port calls and rules inside a cycle, and write it down in
-  a comment. Outputs first, then rules from the last stage to the first, then inputs
-  lets every stage refill in the cycle that empties it.
+- Choose which rules fire in a cycle, and in what order, and write it down in a comment.
+  From the last stage to the first lets every stage refill in the cycle that empties it.
+  You do not choose the order of the ports: the matrix does.
 - Start with each rule firing at most once per cycle.
 - An array becomes a `ram` (`Lowering/Ram.lean`): one write per cycle, reads that answer in
   the same cycle and show the value from before the write. If a rule reads after a write in
@@ -92,18 +95,23 @@ the design cannot be lowered as written, stop and report why.
 - `Rel r s` is usually `s = r.toState`. Add invariants to it if the proof needs them.
 - State one `Does` lemma per port and per rule (`does_in`, `does_out`, `does_step`),
   with `Does.inp`, `Does.out`, `Does.fire`.
+- `Implements` asks for a cycle in every order of the handshakes that the matrix allows.
+  Do it in two parts, as in all the examples. `ports_commute : PortsCommute …` says that the
+  ports commute. `cycle` then uses the one order of `pins.handshakes`: the handshakes
+  first, then the rules. `PortsCommute.cycle` gives the other orders.
+- `ordered` is `Pinout.ordered (by check_order)`. It needs
+  `instance : DecidableRel design.matrix`. If it fails, two ports conflict and cannot share
+  a cycle: stop and report it.
 - `cycle`, up to four control bits: split on them with `bit_cases`, `simp`, then close
   each case with a chain of `Does.trans`, as in `RunningTotalRTL.lean`.
 - `cycle`, more bits: one lemma per phase (port or rule), stated on `held f x` with the
   next full bit as an expression, such as `held (f &&& ~~~rdy) x`. Each splits only on
   its own bits. Chain them with `.trans` into `h`, then `convert h using 1`, split on the
-  full bits and the `ready` inputs, `simp`, `grind`, as in `PairSumRTL.lean`. `Does.when`
-  is for a phase that may not happen.
+  full bits and the `ready` inputs, `simp`, `grind`, as in `PairSumRTL.lean`.
 - A rule that also depends on data (a hazard, a comparison): give its phase a parameter
   `go : BitVec 1` and a hypothesis `go = 1#1 → guard`, as in `does_issue`.
 - With several `ready` outputs, do not destructure the wires `v`: keep the equations of
   `wires` as hypotheses and give them to `simp`.
-- `cycle` accepts any order of the handshakes: give a trace and a `List.Perm`.
 - `outputs`: if the design can output, `valid` comes. Bound the number of cycles by
   hand (`hrun 0`, `hrun 1`, ...). To show that a state has nothing to output, use
   `CanOutput.now`, or `Does.ind` for an invariant of runs.
@@ -172,7 +180,7 @@ Then the registers of the machine are `regs env` with `f t` for the array.
 ### 7. Finish
 
 ```lean
-theorem rtl_lowers : Lowers design.toModule rtl pins :=
+theorem rtl_lowers : Lowers design.toModule design.matrix rtl pins :=
   Machine.lowers rfl (by decide +kernel) (by decide +kernel) rtl_computes machine_implements
 
 -- only if there is a spec, with `design_correct : design.toModule ⊑ spec`
@@ -189,12 +197,27 @@ say so in your report.
 If the third argument fails, `rtl.wellFormed` is false: look for a net driven twice, a
 gate listed too early, or an initial value on a net that is not a register.
 
+## Joining netlists that are already proved
+
+Follow `Examples/TwoTotalsRTL.lean`. No gate is written by hand.
+
+1. Pass each netlist to its spec: `rtl_lowers.sound.spec (refines_cm_of_refines_no_internals …)`.
+2. If a netlist is used twice, rename its ports: `Sound.rename` with `InternalPort.swap`.
+3. Write the `Joint`: `links` (ports), `wires` (wires that become one, the clock included),
+   `names₁` and `names₂` (the wires that stay, with their new names).
+4. `yosys_eval% joint.rtl a b "name"` computes the netlist, and `Sound.join` proves it.
+   - `check_order` fails: the matrices leave no order between the links.
+   - `wellFormed` fails: the links close a loop of gates. A register has to cut it.
+5. Refine the joined specs to one spec, and use `Sound.refines`.
+
+The result is `Sound`, not `Lowers`: say in your report that progress is not proved.
+
 ## Checks before you report
 
 1. `#print axioms rtl_lowers` prints only `propext`, `Classical.choice`, `Quot.sound`.
    No `sorry`, `native_decide` or `bv_decide`.
-2. The statement is exactly `Lowers design.toModule rtl pins`, with the given
-   `design` and `pins`.
+2. The statement is exactly `Lowers design.toModule design.matrix rtl pins`, with the
+   given `design` and `pins`.
 3. If `grind` ends with a "(kernel) application type mismatch" about `decide (1#1 = 1)`,
    that is a bug of `grind` in Lean 4.34.1. Prove the step for a variable `p : Prop` in
    place of `c = 1#1`, by `split <;> simp`.
