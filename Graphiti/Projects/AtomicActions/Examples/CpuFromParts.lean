@@ -88,10 +88,10 @@ def control : Schedule where
     ⟨.inp (port "s" "mark"), .net 173, .net 207⟩, ⟨.inp (port "s" "clear"), .net 174, .net 209⟩]
   rules := [
     ⟨"issue", 207, [.out (port "f" "deq"), .out (port "x" "rd"), .inp (port "s" "mark"),
-      .inp (port "d" "enq")]⟩,
-    ⟨"exec", 208, [.out (port "d" "deq"), .inp (port "e" "enq")]⟩,
+      .inp (port "d" "enq")], []⟩,
+    ⟨"exec", 208, [.out (port "d" "deq"), .inp (port "e" "enq")], []⟩,
     ⟨"commit", 209, [.out (port "e" "deq"), .inp (port "x" "wr"), .inp (port "o" "enq"),
-      .inp (port "s" "clear")]⟩]
+      .inp (port "s" "clear")], []⟩]
 
 theorem control_ok : control.Ok := by decide
 

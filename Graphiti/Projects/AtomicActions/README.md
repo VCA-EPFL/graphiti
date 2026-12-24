@@ -73,6 +73,7 @@ what `⊑[cm]` adds.
 | `Examples/RunningTotalDefault.lean` | The tutorial's design from parts: no matrix written, one proof case per method |
 | `Examples/Methods.lean` | Counter and `exch` as designs with ports; a call that splits a method is void; a rotating queue substituted into a pipeline that has internal rules |
 | `Examples/Cpu.lean` | A small processor on a register file, implemented with bypassing or a scoreboard, by substitution |
+| `Primitives/Client.lean` | One transaction with something outside, such as a memory: send, request, response, receive |
 | `Examples/PipelinedCpu.lean` | The processor in three rules, equivalent to the atomic one and to the instruction set, with movers over 11 components |
 
 ### Lowering to a netlist
@@ -86,6 +87,7 @@ statement has to be trusted.
 |---|---|
 | `Lowering/Contract.lean` | `Pinout` (which wires form which port), `Lowers m cm rtl pins` (the netlist implements the module, used under the matrix `cm`), `Lowers.refines` (hence it refines every module `m` refines); `Sound`, the same without progress, and `Sound.spec` (a spec inherits it) |
 | `Lowering/Receptive.lean` | `YosysModule.wellFormed`, a check that computes: the netlist runs whatever its inputs are |
+| `Lowering/OnePass.lean` | The same check in one pass, for more than a hundred cells |
 | `Lowering/Machine.lean` | One clock cycle as a function on registers; splits the proof into design against cycle, and cycle against netlist |
 | `Examples/RunningTotalByte.lean`, `Examples/RunningTotalRTL.lean` | The running total on 8 bits, and its netlist |
 | `Lowering/Ram.lean` | A memory with one write port, and what its cell means as a function |
@@ -100,9 +102,11 @@ statement has to be trusted.
 | `Lowering/Rules.lean` | `Inside.rules`: circuits for the parts of a design, and calls that are those of its rules, give a circuit for the design; `CM.exposed`, the matrix of the result |
 | `Lowering/Instance.lean` | `Instance` (a netlist inside another one, as in Verilog), `assemble` (the netlist, computed), `Instance.inside` (what was proved about the part still holds) |
 | `Lowering/Schedule.lean` | `Schedule.gates`: the gates that fire the rules, computed from the list of rules and their calls; `Schedule.cycle`: they are right, for every design |
-| `Lowering/Parts.lean` | A queue of one place, proved once for all widths and types |
+| `Lowering/Gates.lean` | `gates`: from gates on 32-bit buses to equations between `BitVec`s, without listing the nets |
+| `Lowering/Parts.lean` | A queue of one place, empty or not at the start, and a transaction (`Client`), proved once for all widths and types |
 | `Examples/CpuParts.lean`, `Examples/CpuFromParts.lean` | The pipelined processor again, from circuits for its queues, register file and scoreboard |
 | `Examples/MergeRTL.lean` | Two rules that call the same method: the generated gates let the more urgent one go first |
+| `Examples/Rv32/` | **A real processor**: RV32I, one instruction at a time, from four rules to 157 cells (below) |
 
 `Lowers` asks for the wires of the pinout, one clock, an execution for all inputs,
 and executions that follow the design and make progress.  Refinement alone would
@@ -119,6 +123,24 @@ only the spec of each one, and neither covers progress:
 - `Inside.rules` is for a design whose rules call several parts at once.  The matrix of
   the design orders the calls inside a rule.  The matrices of the circuits order the
   rules inside a cycle, so they decide which rules can fire together.
+
+### The RV32I processor
+
+`Examples/Rv32/` has all 37 base instructions.  The design is four rules (`fetch`, `exec`,
+`request`, `finish`) over four parts: the next program counter, the register file, and one
+transaction with each memory.
+
+| File | Contents |
+|---|---|
+| `Act.lean` | What an instruction does with the two words it reads, and that this is the spec |
+| `Core.lean` | The design; `core_refines`: it implements `multicycleRV32I`, the spec that SERV was proved against |
+| `RegisterFile.lean` | A circuit for the register file |
+| `Decoder.lean`, `Alu.lean`, `Datapath.lean` | The gates that compute, and that they compute `act` |
+| `Rules.lean` | The calls of each rule, and the schedule |
+| `Netlist.lean`, `Checks.lean` | The netlist, computed, and the checks that it is well formed |
+| `CoreRTL.lean` | `rtl_correct : circuit rtl pins ⊑_sync downliftRV multicycleRV32I` |
+
+The theorem says nothing about progress: a circuit that never fetches would satisfy it.
 
 ### Actions
 

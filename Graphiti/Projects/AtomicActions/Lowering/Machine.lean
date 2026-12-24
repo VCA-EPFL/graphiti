@@ -195,6 +195,8 @@ theorem bit_cases (x : BitVec 1) : x = 0#1 ∨ x = 1#1 := by revert x; decide
 
 @[simp] theorem bit_one_or (x : BitVec 1) : 1#1 ||| x = 1#1 := by revert x; decide
 
+theorem ofBool_eq_one {b : Bool} : BitVec.ofBool b = 1#1 ↔ b = true := by cases b <;> simp
+
 theorem bit_and_eq_one {x y : BitVec 1} : x &&& y = 1#1 ↔ x = 1#1 ∧ y = 1#1 := by
   revert x y; decide
 

@@ -598,3 +598,41 @@ So there are two separate checks.  `CM.OneOrder` is about the order of ports, on
 - **Decided: no progress for now.**  `Sound` is `Lowers` without progress.  The progress
   of one side assumes that its neighbour takes and offers, which is what the other side
   has to prove, so joining them needs a weaker assumption or an argument on time.
+
+## 13. A real processor (2026-12-24)
+
+`Examples/Cpu.lean` has no program counter, no branch and no load.  The plan to replace it
+follows section 8.1 of the Fjfj paper ("Making Concurrent Hardware Verification Sequential",
+PLDI 2025), in two steps.
+
+**Step 1, done: one instruction at a time** (`Examples/Rv32/`).  The spec is `multicycleRV32I`,
+and only the core is described: the two memories are outside.  Findings:
+
+- **Guards.**  `exec` and `request` both call `ib.recv` and `x.rd`, and the instruction decides
+  which one fires.  So a rule of a `Schedule` can wait for nets that the data path computes.
+- **Data that is chosen.**  `exec` and `finish` both write a register.  The multiplexer needs
+  that they never fire together: `Schedule.exclusive`, since they share a call.
+- **Order.**  The register file reads before it writes, and no rule has to see the write of
+  another one in the same cycle.  So a plain memory is enough.
+
+**Step 2, to do: a pipeline.**  It fetches before it knows the next program counter, and may
+load early.  The requests seen by the memories are then not those of `multicycleRV32I`.  As in
+the paper, the memories go inside the system, and only the devices (MMIO) stay visible.  The
+generalized spec has load buffers: they send loads at any time and address, **keep** the
+answers, and serve them to the multicycle core.  The proof splits:
+
+- `Pipelined ⊑ Generalized`, about the pipeline only;
+- `System (Generalized, Mem) ⊑ System (Multicycle, Mem)`, once for all pipelines.
+
+`generalizedRV32ISpec` (used for SERV) drops the extra answers, so it cannot say that an early
+load is used.  It stays as it is; the new spec reuses the core, the decoder and the ALU.
+
+| | Program | Early load | |
+|---|---|---|---|
+| A | `ld a; ld b` | both sent early | allowed |
+| B | `st b; ld a`, `a ≠ b` | `ld a` before `st b` | allowed |
+| C | `st a; ld a` | `ld a` before `st a` | not allowed |
+| D | `ld a; st b` | `st b` before the answer of `ld a` | avoided in the first design |
+
+**Decided for C:** in the generalized spec, a store to `a` discards every load of `a` that is
+kept or on its way.  The core then has to load again.

@@ -61,8 +61,8 @@ def control : Schedule where
   methods := [⟨.out (port "a" "deq"), .net 40, .net 44⟩, ⟨.inp (port "a" "enq"), .net 4, .net 3⟩,
     ⟨.out (port "b" "deq"), .net 41, .net 46⟩, ⟨.inp (port "b" "enq"), .net 6, .net 5⟩,
     ⟨.out (port "o" "deq"), .net 24, .net 25⟩, ⟨.inp (port "o" "enq"), .net 42, .net 43⟩]
-  rules := [⟨"left", 44, [.out (port "a" "deq"), .inp (port "o" "enq")]⟩,
-    ⟨"right", 46, [.out (port "b" "deq"), .inp (port "o" "enq")]⟩]
+  rules := [⟨"left", 44, [.out (port "a" "deq"), .inp (port "o" "enq")], []⟩,
+    ⟨"right", 46, [.out (port "b" "deq"), .inp (port "o" "enq")], []⟩]
 
 theorem control_ok : control.Ok := by decide
 

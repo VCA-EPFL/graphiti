@@ -11,8 +11,8 @@ import Graphiti.Projects.AtomicActions.Lowering.Instance
 A `Schedule` lists the methods of the parts and the rules that call them, the most urgent
 rule first.  `Schedule.gates` computes the control of the netlist:
 
-- a rule fires when all its calls can happen, and no more urgent rule that shares a call
-  with it fires;
+- a rule fires when all its calls can happen, its guard holds, and no more urgent rule that
+  shares a call with it fires;
 - a method is asked for when one of the rules that call it fires.
 
 A method that no rule calls is a port of the design, and gets no gate.
@@ -165,11 +165,13 @@ structure Method where
 
 /-- A rule and its calls.  `net` says that it fires.  If it shares a call with a more urgent
 rule, `net + 1` says that none of these fires.  A clash with other nets is found by
-`wellFormed`. -/
+`wellFormed`.  A rule that depends on data, such as the kind of an instruction, also waits
+for the nets in `guard`. -/
 structure Rule where
   name : String
   net : Nat
   calls : Place
+  guard : List Bit := []
   deriving DecidableEq
 
 structure Schedule where
@@ -190,7 +192,7 @@ def callers (m : Method) : List Rule := s.rules.filter fun r => decide (m.ref �
 
 /-- What a rule waits for. -/
 def needs (r : Rule) : List Bit :=
-  ((s.methods.filter fun m => decide (m.ref ∈ r.calls)).map (·.can)) ++
+  ((s.methods.filter fun m => decide (m.ref ∈ r.calls)).map (·.can)) ++ r.guard ++
     if s.rivals r = [] then [] else [.net (r.net + 1)]
 
 def ruleGates (r : Rule) : List Cell :=
@@ -238,8 +240,6 @@ theorem on_iff {b : Bit} : On env t b ↔ evalBit env t b = true := by
   rw [On, evalBitsW_singleton]
   cases evalBit env t b <;> simp
 
-theorem ofBool_eq_one {b : Bool} : BitVec.ofBool b = 1#1 ↔ b = true := by cases b <;> simp
-
 theorem all_on {n : Nat} {l : List Bit} (hn : n = l.length) :
     evalBitsW env t n l = BitVec.allOnes n ↔ ∀ b ∈ l, On env t b := by
   simp only [BitVec.eq_of_getLsbD_eq_iff, evalBitsW_getLsbD, List.forall_mem_iff_getElem]
@@ -262,6 +262,10 @@ theorem fires (h : ∀ c ∈ s.gates, cellValid env c) {r} (hr : r ∈ s.rules) 
   have := h _ (List.mem_append_left _ (List.mem_flatMap.mpr ⟨r, hr, List.mem_cons_self⟩)) t
   rw [← all_on rfl, On, this]
   simp [ofBool_eq_one]
+
+theorem guarded (h : ∀ c ∈ s.gates, cellValid env c) {r} (hr : r ∈ s.rules)
+    (on : On env t (.net r.net)) : ∀ b ∈ r.guard, On env t b :=
+  fun b hb => (fires h hr).mp on b (by simp [needs, hb])
 
 theorem first (h : ∀ c ∈ s.gates, cellValid env c) {r} (hr : r ∈ s.rules) (hq : s.rivals r ≠ []) :
     On env t (.net (r.net + 1)) ↔ ∀ q ∈ s.rivals r, ¬ On env t (.net q.net) := by
@@ -362,8 +366,9 @@ theorem cycle (ok : s.Ok) (h : ∀ c ∈ s.gates, cellValid env c) {os : List Of
     · rintro ⟨-, r, ⟨hr, hmr⟩, hon⟩
       exact ⟨_, ⟨r, ⟨hr, hon⟩, rfl⟩, hmr⟩
     · rintro ⟨_, ⟨r, ⟨hr, hon⟩, rfl⟩, hmr⟩
-      refine ⟨(fires h hr).mp hon _ (List.mem_append_left _ ?_), r, ⟨hr, hmr⟩, hon⟩
-      exact List.mem_map_of_mem (List.mem_filter.mpr ⟨hm, by simpa using hmr⟩)
+      refine ⟨(fires h hr).mp hon _ (?_ : m.can ∈ _), r, ⟨hr, hmr⟩, hon⟩
+      exact List.mem_append_left _ (List.mem_append_left _
+        (List.mem_map_of_mem (List.mem_filter.mpr ⟨hm, by simpa using hmr⟩)))
 
 end Schedule
 

@@ -218,7 +218,9 @@ The result is `Sound`, not `Lowers`: say in your report that progress is not pro
 
 Follow `Examples/CpuFromParts.lean`, and `Examples/MergeRTL.lean` if two rules call the same
 method. Use it when the design has queues and memories that
-already have circuits (`Lowering/Parts.lean`, `Examples/CpuParts.lean`).
+already have circuits. `Lowering/Parts.lean` has a queue of one place (`fifo`, or `fifoFrom` with a
+start value) and a transaction with a memory (`Client`); `Examples/CpuParts.lean` and
+`Examples/Rv32/RegisterFile.lean` have register files.
 
 1. A new part needs its spec, a `Machine`, and `Machine.Obeys.of_one` if its matrix leaves
    one order. No progress is asked. A method is a channel: `valid` and `ready` are "can be
@@ -226,15 +228,19 @@ already have circuits (`Lowering/Parts.lean`, `Examples/CpuParts.lean`).
    part of the data.
 2. List the calls of each rule, with their values (`issues`, `execs`, `commits`), and prove a
    `Step` for each from the `<rule>_fire` lemma of the design. The same for the ports.
+   Do this in a file without circuits, as `Examples/Rv32/Rules.lean`.
 3. `control : Schedule` lists each method with its two nets (the part can do it; it is asked
    for) and each rule with its calls, the most urgent first. If one rule calls a method, use
    the net of the rule to ask for it. If several do, use a fresh net. Leave `net + 1` free for
    a rule that shares a call with a more urgent one. Prove `control.Ok` by `decide`.
+   If data decides whether the rule may fire (the kind of an instruction), give the nets that
+   say so as its `guard`. `Schedule.guarded` gives them back in the proof.
    Check `OneOrder` of `control.places` **before you write other gates**.
    If it fails, find the parts that disagree and choose other circuits for them: a bypass, or
    a queue of two places. This is where the hardware is chosen.
 4. `glue`: `control.gates`, then the gates that compute data, by hand. For a method that
    several rules call, this includes choosing the data by the nets of the rules.
+   `Schedule.exclusive` proves that two rules that share a call never fire together.
 5. One `Instance` for each part, far apart `base`s, and `assemble`. Check each `fits`,
    `wellFormed` and `ClockedBy` by `decide +kernel`.
 6. `nets : control.Nets env t (offers env t) := rfl` checks the nets. State what the data
@@ -242,6 +248,20 @@ already have circuits (`Lowering/Parts.lean`, `Examples/CpuParts.lean`).
    that the rule fires if its data is chosen. `Schedule.cycle` does the rest: do not reason
    about the control gates.
 7. `Inside.rules` gives `Sound`, under the computed matrix `CM.exposed`.
+
+### Large netlists
+
+For more than about fifty cells, or 32-bit data, follow `Examples/Rv32/`.
+
+- Name the buses (`abbrev insn := 200`, then `bus 32 insn`) and write the data gates as plain
+  definitions, without `yosys_eval%`. Use `gates [...]` (`Lowering/Gates.lean`) instead of
+  `yosys_simp`: it keeps each bus folded. `constBits` gives constants, `bus_part` a field.
+- Prove the decoder first (`shape`: for each kind of instruction, the value of each control
+  net), then one lemma per block. Do not split on all the instructions at once.
+- Use `yosys_eval%` only for the final `assemble`, with a higher `maxRecDepth`.
+- `wellFormed` by `decide +kernel` compares all pairs of gates. Use
+  `wellFormed_of_onePass (by decide +kernel)`, which goes through them once.
+- Put the checks that compute in a file of their own: Lake builds it next to the others.
 
 Since progress is not proved, simulate the netlist on a small input, and report the result as
 a test, not as a proof.
