@@ -61,13 +61,6 @@ abbrev spec : Module String (Reg → Word) := regfile "x" fun _ => 0#16
 
 theorem pins_fit : pins.Fits spec := ⟨rfl, rfl, by simp [pins], by simp [pins]⟩
 
-theorem handshakes_eq {v} : pins.handshakes v =
-    (if v.rdEn = 1#1 then [.out (port "x" "rd") ⟨Ops Reg Word, ((v.addr1, v.addr2), v.data1, v.data2)⟩]
-      else []) ++
-      if v.wrEn = 1#1 then [.inp (port "x" "wr") ⟨Reg × Word, (v.wrAddr, v.wrData)⟩] else [] := by
-  rcases bit_cases v.rdEn with h | h <;> rcases bit_cases v.wrEn with h' | h' <;>
-    simp [Pinout.handshakes, pins, h, h']
-
 /-- What a read shows: the word that is being written, or the one in the memory. -/
 def look (rf : Reg → Word) (en : BitVec 1) (wr : Reg × Word) (a : Reg) : Word :=
   if en = 1#1 ∧ a = wr.1 then wr.2 else rf a
@@ -176,14 +169,6 @@ def pins : Pinout Wires where
 abbrev spec : Module String (List Reg) := sboard Reg Word "s"
 
 theorem pins_fit : pins.Fits spec := ⟨rfl, rfl, by simp [pins], by simp [pins]⟩
-
-theorem handshakes_eq {v} : pins.handshakes v =
-    (if v.markValid = 1#1 ∧ v.markReady = 1#1 then [.inp (port "s" "mark") ⟨Tok Reg Word, tokOf v.mark⟩]
-      else []) ++
-      if v.clearValid = 1#1 ∧ v.clearReady = 1#1 then
-        [.inp (port "s" "clear") ⟨Reg × Word, writeOf v.clear⟩] else [] := by
-  simp only [Pinout.handshakes, pins, List.filter_cons, List.filter_nil, decide_eq_true_eq]
-  split <;> split <;> rfl
 
 /-- `clear`, then `mark`, once each. -/
 def clearFirst : CM String := fun x y => x = .inp (port "s" "clear") ∧ y = .inp (port "s" "mark")

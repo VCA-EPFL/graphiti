@@ -216,7 +216,8 @@ The result is `Sound`, not `Lowers`: say in your report that progress is not pro
 
 ## Building a design from circuits for its parts
 
-Follow `Examples/CpuFromParts.lean`. Use it when the design has queues and memories that
+Follow `Examples/CpuFromParts.lean`, and `Examples/MergeRTL.lean` if two rules call the same
+method. Use it when the design has queues and memories that
 already have circuits (`Lowering/Parts.lean`, `Examples/CpuParts.lean`).
 
 1. A new part needs its spec, a `Machine`, and `Machine.Obeys.of_one` if its matrix leaves
@@ -225,16 +226,21 @@ already have circuits (`Lowering/Parts.lean`, `Examples/CpuParts.lean`).
    part of the data.
 2. List the calls of each rule, with their values (`issues`, `execs`, `commits`), and prove a
    `Step` for each from the `<rule>_fire` lemma of the design. The same for the ports.
-3. `places` lists the ports called by each step. Check `OneOrder` **before you write gates**.
+3. `control : Schedule` lists each method with its two nets (the part can do it; it is asked
+   for) and each rule with its calls, the most urgent first. If one rule calls a method, use
+   the net of the rule to ask for it. If several do, use a fresh net. Leave `net + 1` free for
+   a rule that shares a call with a more urgent one. Prove `control.Ok` by `decide`.
+   Check `OneOrder` of `control.places` **before you write other gates**.
    If it fails, find the parts that disagree and choose other circuits for them: a bypass, or
    a queue of two places. This is where the hardware is chosen.
-4. `glue`: for each rule, one `and` of everything its calls need; that net is the enable of
-   all its calls. Then the gates that compute data. Nothing else.
+4. `glue`: `control.gates`, then the gates that compute data, by hand. For a method that
+   several rules call, this includes choosing the data by the nets of the rules.
 5. One `Instance` for each part, far apart `base`s, and `assemble`. Check each `fits`,
    `wellFormed` and `ClockedBy` by `decide +kernel`.
-6. `cycle`: the calls on the wires are those of the rules that fire. State the values
-   (`values`) and what a firing rule implies (`fires`) first. Do not split on the control
-   bits of the real terms: prove the reordering for abstract events (`shuffle`).
+6. `nets : control.Nets env t (offers env t) := rfl` checks the nets. State what the data
+   gates compute (`values`), then prove a `Step` for the calls of each rule (`picked`), using
+   that the rule fires if its data is chosen. `Schedule.cycle` does the rest: do not reason
+   about the control gates.
 7. `Inside.rules` gives `Sound`, under the computed matrix `CM.exposed`.
 
 Since progress is not proved, simulate the netlist on a small input, and report the result as

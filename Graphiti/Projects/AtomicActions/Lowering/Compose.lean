@@ -47,9 +47,13 @@ theorem Place.link_injective : Function.Injective Place.link := by
 
 namespace CM
 
-/-- The matrix lets `a` come before `b`, but not after. -/
+/-- `a` and `b` have no call in common. -/
+def _root_.Graphiti.Place.apart (a b : Place) : Bool := a.all fun x => b.all fun y => decide (x ≠ y)
+
+/-- The matrix lets `a` come before `b`, but not after.  Two steps with a call in common
+are never in the same cycle, so there is nothing to order. -/
 def forced (cm : CM String) [DecidableRel cm] (a b : Place) : Bool :=
-  !decide (a = b) && a.any fun x => b.any fun y => !decide (cm y x)
+  a.apart b && a.any fun x => b.any fun y => !decide (cm y x)
 
 /-- `forced`, through at most `n` places of `ps`. -/
 def reach (cm : CM String) [DecidableRel cm] (ps : List Place) : Nat → Place → Place → Bool
@@ -272,21 +276,23 @@ between, so that the matrix allows all the calls. -/
 theorem _root_.Graphiti.CM.OneOrder.arrange (order : cm.OneOrder ps) {α : Type _}
     {events : α → List (Ev String)} {F X : List α}
     (hs : ∀ a ∈ F ++ X, (events a).map Ev.ref ∈ ps ∧ cm.Admissible (events a))
-    (hn : ((F ++ X).map fun a => (events a).map Ev.ref).Nodup)
+    (hn : (((F ++ X).flatMap events).map Ev.ref).Nodup)
     (hX : X.Pairwise fun a b => ¬ cm.before ps ((events b).map Ev.ref) ((events a).map Ev.ref)) :
     ∃ J : List α, J.Perm (F ++ X) ∧ X.Sublist J ∧ cm.Admissible (J.flatMap events) := by
   obtain ⟨J, hJ, hsub, ho⟩ := exists_insert_all (P := fun a => (events a).map Ev.ref ∈ ps)
     (R := fun a b => cm.before ps ((events a).map Ev.ref) ((events b).map Ev.ref)) F (l := X)
     (fun a b c ha hb hc => order.trans _ ha _ hb _ hc) (fun a ha => order.irrefl _ ha)
     (fun a ha => (hs a (by simp [ha])).1) (fun a ha => (hs a (by simp [ha])).1) hX
-  have hnJ := (hJ.map _).nodup_iff.mpr hn
+  have hnJ := (((hJ.flatMap_right events).map Ev.ref).nodup_iff).mpr hn
+  rw [List.map_flatMap, List.nodup_flatMap] at hnJ
   refine ⟨J, hJ, hsub, List.pairwise_flatMap.mpr ⟨fun a ha => (hs a (hJ.mem_iff.mp ha)).2, ?_⟩⟩
-  refine (ho.and (List.pairwise_map.mp hnJ)).imp fun {a b} h x hx y hy => ?_
+  refine (ho.and hnJ.2).imp fun {a b} h x hx y hy => ?_
   by_contra hxy
   refine h.1 (CM.before_of_forced ?_)
-  simp only [CM.forced, Bool.and_eq_true, List.any_eq_true, Bool.not_eq_true',
-    decide_eq_false_iff_not]
-  exact ⟨by simpa using h.2.symm, _, List.mem_map_of_mem hy, _, List.mem_map_of_mem hx, hxy⟩
+  simp only [CM.forced, Place.apart, Bool.and_eq_true, List.any_eq_true, List.all_eq_true,
+    Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq]
+  exact ⟨fun r hr r' hr' he => h.2 hr' (he ▸ hr), _, List.mem_map_of_mem hy, _,
+    List.mem_map_of_mem hx, hxy⟩
 
 /-- The ports can be put in an order that the joined matrix allows. -/
 theorem _root_.Graphiti.CM.OneOrder.ordered (order : cm.OneOrder ps) {E : List (Ev String)}
@@ -309,7 +315,7 @@ variable {S₁ S₂ : Type} {m₁ : StringModule S₁} {m₂ : StringModule S₂
 /-- The ports of the two sides carry the events `H`: each link that is used shows one
 value at both ends, and the other events are `E`. -/
 def Links (links : List (Connection String)) (H E : List (Ev String)) : Prop :=
-  ∃ F : List (Connection String × Σ T : Type, T), (∀ f ∈ F, f.1 ∈ links) ∧ (F.map Prod.fst).Nodup ∧
+  ∃ F : List (Connection String × Σ T : Type, T), (∀ f ∈ F, f.1 ∈ links) ∧
     H.Perm ((F.map Sum.inr).flatMap Happening.events ++ E)
 
 /-- **Joining.**  Two sides that follow their modules follow the joined module, if one
@@ -319,7 +325,7 @@ theorem Tracks.join {H₁ H₂ E : Nat → List (Ev String)} {Inv₁ Inv₂} {ex
     (own₁ : ∀ t, ∀ e ∈ H₁ t, m₁.owns e.ref) (own₂ : ∀ t, ∀ e ∈ H₂ t, m₁.owns e.ref = false)
     (across : Across m₁ links) (hlinks : ∀ t, Links links (H₁ t ++ H₂ t) (E t))
     (hext : ∀ t, ∀ e ∈ E t, e.ref ∈ ext) (hu : ∀ r ∈ ext, linked links r = false)
-    (nodup : ∀ t, ((E t).map Ev.ref).Nodup)
+    (nodup : ∀ t, ((H₁ t ++ H₂ t).map Ev.ref).Nodup)
     (order : (CM.sum m₁.owns cm₁ cm₂).OneOrder (ext.map ([·]) ++ links.map Place.link)) :
     Tracks (joined m₁ m₂ (.sum m₁.owns cm₁ cm₂) links)
       (CM.joined (.sum m₁.owns cm₁ cm₂) (ext.map ([·]) ++ links.map Place.link)) E
@@ -330,7 +336,7 @@ theorem Tracks.join {H₁ H₂ E : Nat → List (Ev String)} {Inv₁ Inv₂} {ex
   · obtain ⟨s₁, hs₁, hi₁⟩ := h₁.start
     obtain ⟨s₂, hs₂, hi₂⟩ := h₂.start
     exact ⟨(s₁, s₂), ⟨hs₁, hs₂⟩, hi₁, hi₂⟩
-  obtain ⟨F, hF, hn, hH⟩ := hlinks t
+  obtain ⟨F, hF, hH⟩ := hlinks t
   have hsteps : ∀ h ∈ (F.map .inr ++ tr.map .inl : List Happening), h.events.map Ev.ref ∈ ext.map ([·]) ++
       links.map Place.link ∧ (CM.sum m₁.owns cm₁ cm₂).Admissible h.events := by
     simp only [List.mem_append, List.mem_map, Happening.map_ref]
@@ -338,23 +344,14 @@ theorem Tracks.join {H₁ H₂ E : Nat → List (Ev String)} {Inv₁ Inv₂} {ex
     · exact ⟨.inr ⟨_, hF f hf, rfl⟩, by
         simpa [CM.Admissible, Happening.events, Ev.ref, -CM.sum_iff] using across.sum (hF f hf)⟩
     · exact ⟨by simpa [Happening.place] using hE t e (hp.mem_iff.mp he), by simp [CM.Admissible, Happening.events]⟩
-  have hplaces : ((F.map .inr ++ tr.map .inl : List Happening).map fun h =>
-      h.events.map Ev.ref).Nodup := by
-    simp only [Happening.map_ref]
-    rw [List.map_append, List.nodup_append]
-    refine ⟨?_, ?_, ?_⟩
-    · simpa [Happening.place, Function.comp_def] using hn.map Place.link_injective
-    · simpa [Happening.place, Function.comp_def] using
-        ((hp.map _).nodup_iff.mpr (nodup t)).map List.singleton_injective
-    · simp only [List.map_map, List.mem_map]
-      rintro _ ⟨f, -, rfl⟩ _ ⟨e, -, rfl⟩
-      simp [Happening.place, Place.link]
-  obtain ⟨J, hJ, hsub, hadm⟩ := order.arrange hsteps hplaces (by
-    simpa [CM.Admissible, List.pairwise_map, CM.joined, Happening.map_ref, Happening.place] using ha)
-  have hperm : (J.flatMap Happening.events).Perm (H₁ t ++ H₂ t) := by
-    refine (hJ.flatMap_right _).trans (.trans ?_ hH.symm)
+  have all : ((F.map .inr ++ tr.map .inl : List Happening).flatMap Happening.events).Perm
+      (H₁ t ++ H₂ t) := by
+    refine .trans ?_ hH.symm
     rw [List.flatMap_append]
     exact .append (.refl _) (by simpa [List.flatMap_map, Happening.events] using hp)
+  obtain ⟨J, hJ, hsub, hadm⟩ := order.arrange hsteps ((all.map _).nodup_iff.mpr (nodup t)) (by
+    simpa [CM.Admissible, List.pairwise_map, CM.joined, Happening.map_ref, Happening.place] using ha)
+  have hperm := (hJ.flatMap_right Happening.events).trans all
   have p₁ : (H₁ t ++ H₂ t).filter (m₁.owns ·.ref) = H₁ t := by
     rw [List.filter_append, List.filter_eq_self.mpr (own₁ t),
       List.filter_eq_nil_iff.mpr (by simpa using own₂ t), List.append_nil]

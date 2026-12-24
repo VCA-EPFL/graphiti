@@ -41,14 +41,6 @@ def pins (n : String) (dec : BitVec w → T) : Pinout (Wires w) where
 
 theorem pins_fit : (pins n dec).Fits (fifo T n) := ⟨rfl, rfl, by simp [pins], by simp [pins]⟩
 
-/-- The calls that the wires show. -/
-theorem handshakes_eq {v} :
-    (pins n dec).handshakes v =
-      (if v.deqValid = 1#1 ∧ v.deqReady = 1#1 then [.out (port n "deq") ⟨T, dec v.deqData⟩] else []) ++
-        if v.enqValid = 1#1 ∧ v.enqReady = 1#1 then [.inp (port n "enq") ⟨T, dec v.enqData⟩] else [] := by
-  simp only [Pinout.handshakes, pins, List.filter_cons, List.filter_nil, decide_eq_true_eq]
-  split <;> split <;> rfl
-
 /-- A "full" bit and a register. -/
 def machine (w : Nat) : Machine (Wires w) (BitVec 1 × BitVec w) where
   start r := r.1 = 0#1

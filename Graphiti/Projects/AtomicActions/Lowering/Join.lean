@@ -54,10 +54,10 @@ theorem linked_single {c : Connection String} {r} :
 theorem Wired.links {links H} (hn : (H.map Ev.ref).Nodup) (hs : Single links)
     (h : Wired links H) : Links links H (H.filter (!linked links ·.ref)) := by
   induction links with
-  | nil => exact ⟨[], by simp, by simp, by simp [linked]⟩
+  | nil => exact ⟨[], by simp, by simp [linked]⟩
   | cons c links ih =>
     simp only [Single, List.flatMap_cons, List.nodup_append, ← linked_iff] at hs
-    obtain ⟨F, hF, hnF, hp⟩ := ih hs.2.1 fun c hc => h c (List.mem_cons_of_mem _ hc)
+    obtain ⟨F, hF, hp⟩ := ih hs.2.1 fun c hc => h c (List.mem_cons_of_mem _ hc)
     have free : linked links (.out c.output) = false ∧ linked links (.inp c.input) = false := by
       constructor <;> by_contra hl <;> simp only [Bool.not_eq_false] at hl
       · exact hs.2.2 _ (by simp) _ hl rfl
@@ -85,13 +85,11 @@ theorem Wired.links {links H} (hn : (H.map Ev.ref).Nodup) (hs : Single links)
         · rintro (rfl | rfl)
           · exact ⟨⟨ho, free.1⟩, .inl rfl⟩
           · exact ⟨⟨hi, free.2⟩, .inr rfl⟩
-      refine ⟨(c, v) :: F, ?_, List.nodup_cons.mpr ⟨fun hc => ?_, hnF⟩, ?_⟩
+      refine ⟨(c, v) :: F, ?_, ?_⟩
       · simpa using fun c v h => .inr (hF _ h)
-      · obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hc
-        simpa [free.1] using linked_iff.mpr (List.mem_flatMap.mpr ⟨_, hF f hf, List.mem_cons_self⟩)
       · refine hp.trans ((List.Perm.append_left _ (hd.trans (pair.append_right _))).trans ?_)
         simpa [Happening.events] using List.perm_append_comm_assoc _ [_, _] _
-    · refine ⟨F, fun f hf => .tail _ (hF f hf), hnF, hp.trans (.append_left _ (hd.trans ?_))⟩
+    · refine ⟨F, fun f hf => .tail _ (hF f hf), hp.trans (.append_left _ (hd.trans ?_))⟩
       rw [List.filter_eq_nil_iff.mpr fun e he hl => ?_, List.nil_append]
       have he := ((mem e).mp he).1
       have hw := h c (by simp)
@@ -330,12 +328,12 @@ theorem Sound.join (h₁ : Sound m₁ cm₁ a j.fst) (h₂ : Sound m₂ cm₂ b 
   · intro c hc
     have := fit.across c hc
     grind [fit₁.owns, fit.apart]
-  · obtain ⟨F, hF, hn, hp⟩ := (fit.wired _ _ (agree t)).links (nodup _ _) fit.single
-    exact ⟨F, hF, hn, hp.trans (.append_left _ (split t).symm)⟩
+  · obtain ⟨F, hF, hp⟩ := (fit.wired _ _ (agree t)).links (nodup _ _) fit.single
+    exact ⟨F, hF, hp.trans (.append_left _ (split t).symm)⟩
   · intro r hr
     simp only [Pinout.refs, Joint.pins, List.mem_append, List.mem_map, List.mem_filter] at hr
     rcases hr with ⟨c, ⟨-, hc⟩, rfl⟩ | ⟨c, ⟨-, hc⟩, rfl⟩ <;> simpa using hc
-  · exact ((split t).map _).nodup_iff.mpr ((nodup _ _).sublist (List.filter_sublist.map _))
+  · exact nodup _ _
 
 end
 

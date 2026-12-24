@@ -148,7 +148,7 @@ calls to them are those of some rules `F`, and `calls e` for each event `e` on a
 the design.  Then the circuit follows the design `M`. -/
 theorem Inside.rules {rtl refs H} {at' : PortRef String → Place} {calls : Ev String → List (Ev String)}
     {E : RTLIL.Json.NetEnv → Nat → List (Ev String)} (h : Inside rtl B cm refs H)
-    (allowed : ∀ p ∈ ps, p ≠ [] ∧ p.Pairwise cm) (order : cm.OneOrder ps)
+    (allowed : ∀ p ∈ ps, p.Pairwise cm) (order : cm.OneOrder ps)
     (start : ∀ s, B.init_state s → ∃ d, M.init_state d ∧ φ s d)
     (hat : ∀ e, (calls e).map Ev.ref = at' e.ref)
     (ports : ∀ env t, ∀ e ∈ E env t, Step B M φ ps (calls e) [e])
@@ -179,18 +179,9 @@ theorem Inside.rules {rtl refs H} {at' : PortRef String → Place} {calls : Ev S
     refine .trans ?_ hH.symm
     rw [List.flatMap_append, List.flatMap_map, List.flatMap_map, List.flatMap_id']
     exact (hp.flatMap_right calls).append_left F.flatten
-  have hn : ((rules ++ shown).map fun a => a.1.map Ev.ref).Nodup := by
-    have := (all.map Ev.ref).nodup_iff.mpr (h.nodup.sublist (h.calls env t))
-    rw [List.map_flatMap, List.nodup_flatMap] at this
-    refine List.pairwise_map.mpr (this.2.imp_of_mem fun {a b} ha _ hd he => ?_)
-    obtain ⟨e, he'⟩ := List.exists_mem_of_ne_nil a.1
-      (by simpa using (allowed _ (steps a ha).place).1)
-    have hb : e.ref ∈ b.1.map Ev.ref := by
-      rw [← show a.1.map Ev.ref = b.1.map Ev.ref from he]
-      exact List.mem_map_of_mem he'
-    exact hd (List.mem_map_of_mem he') hb
   obtain ⟨J, hJ, hsub, hadm⟩ := order.arrange (events := Prod.fst) (F := rules) (X := shown)
-    (fun a ha => ⟨(steps a ha).place, List.pairwise_map.mp (allowed _ (steps a ha).place).2⟩) hn
+    (fun a ha => ⟨(steps a ha).place, List.pairwise_map.mp (allowed _ (steps a ha).place)⟩)
+    ((all.map Ev.ref).nodup_iff.mpr (h.nodup.sublist (h.calls env t)))
     (by simpa [shown, List.pairwise_map, hat, CM.Admissible, CM.exposed] using ha)
   obtain ⟨s', hd, hi'⟩ := ht.cycle t s _ hi ((hJ.flatMap_right _).trans all) hadm
   obtain ⟨d', hd', hφ'⟩ := Does.steps (fun a ha => steps a (hJ.mem_iff.mp ha)) hφ

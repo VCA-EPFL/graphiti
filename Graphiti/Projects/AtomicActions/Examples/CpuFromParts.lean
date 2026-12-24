@@ -4,16 +4,15 @@ Released under Apache 2.0 license as described in the file LICENSE.
 -/
 
 import Graphiti.Projects.AtomicActions.Examples.CpuParts
-import Mathlib.Algebra.Order.Group.Multiset
-import Mathlib.Tactic.Abel
+import Graphiti.Projects.AtomicActions.Lowering.Schedule
 
 /-!
 # Example: the pipelined processor, from circuits for its parts
 
 The same design as in `PipelinedCpuRTL.lean`, and the same wires.  There, the whole
 processor is one netlist with one proof.  Here, the four queues, the register file and the
-scoreboard are circuits of their own, each proved alone.  What is left is `glue`: the ALU,
-and for each rule a gate that says when it fires.
+scoreboard are circuits of their own, each proved alone.  The gates that fire the rules are
+computed from the list of rules, `control`.  What is written by hand is the ALU.
 
 1. **The rules** (`issues`, `execs`, `commits`): the calls of each rule, and that these
    calls do what the rule does in the design.  No circuit.
@@ -78,12 +77,26 @@ def callsAt : PortRef String → Place
   | .inp _ => [.inp (port "f" "enq")]
   | .out _ => [.out (port "o" "deq")]
 
+/-- The methods of the parts, with their nets, and the rules, the most urgent first.  The
+gates that fire the rules are computed from this. -/
+def control : Schedule where
+  methods := [⟨.out (port "x" "rd"), .one, .net 207⟩, ⟨.inp (port "x" "wr"), .one, .net 209⟩,
+    ⟨.out (port "f" "deq"), .net 60, .net 207⟩, ⟨.inp (port "f" "enq"), .net 4, .net 3⟩,
+    ⟨.out (port "d" "deq"), .net 91, .net 208⟩, ⟨.inp (port "d" "enq"), .net 90, .net 207⟩,
+    ⟨.out (port "e" "deq"), .net 152, .net 209⟩, ⟨.inp (port "e" "enq"), .net 151, .net 208⟩,
+    ⟨.out (port "o" "deq"), .net 32, .net 33⟩, ⟨.inp (port "o" "enq"), .net 172, .net 209⟩,
+    ⟨.inp (port "s" "mark"), .net 173, .net 207⟩, ⟨.inp (port "s" "clear"), .net 174, .net 209⟩]
+  rules := [
+    ⟨"issue", 207, [.out (port "f" "deq"), .out (port "x" "rd"), .inp (port "s" "mark"),
+      .inp (port "d" "enq")]⟩,
+    ⟨"exec", 208, [.out (port "d" "deq"), .inp (port "e" "enq")]⟩,
+    ⟨"commit", 209, [.out (port "e" "deq"), .inp (port "x" "wr"), .inp (port "o" "enq"),
+      .inp (port "s" "clear")]⟩]
+
+theorem control_ok : control.Ok := by decide
+
 /-- What a cycle may do: the three rules and the two ports. -/
-def places : List Place :=
-  [[.out (port "f" "deq"), .out (port "x" "rd"), .inp (port "s" "mark"), .inp (port "d" "enq")],
-    [.out (port "d" "deq"), .inp (port "e" "enq")],
-    [.out (port "e" "deq"), .inp (port "x" "wr"), .inp (port "o" "enq"), .inp (port "s" "clear")],
-    [.inp (port "f" "enq")], [.out (port "o" "deq")]]
+abbrev places : List Place := control.places
 
 theorem init_rel (s) (h : parts.init_state s) : ∃ d, cpu16.toModule.init_state d ∧ Rel s d := by
   obtain ⟨⟨⟨⟨⟨rf, f⟩, d⟩, e⟩, o⟩, sb⟩ := s
@@ -91,7 +104,7 @@ theorem init_rel (s) (h : parts.init_state s) : ∃ d, cpu16.toModule.init_state
   exact ⟨pst _ [] [] [] [] [], ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
 
 theorem issues_step {i x y} : Step parts cpu16.toModule Rel places (issues i x y) [] where
-  place := by simp [places, issues, Ev.ref]
+  place := by simp only [issues, List.map, Ev.ref]; decide
   step := by
     rintro ⟨⟨⟨⟨⟨rf, f⟩, d⟩, e⟩, o⟩, sb⟩ ⟨⟨⟨⟨⟨rf', f'⟩, d'⟩, e'⟩, o'⟩, sb'⟩ _ rfl h
     refine ⟨_, .fire (a := issue) (by simp [pipelined])
@@ -99,14 +112,14 @@ theorem issues_step {i x y} : Step parts cpu16.toModule Rel places (issues i x y
       simp [issues, evStep_product, Ev.ref] at h <;> grind [Rel]
 
 theorem execs_step {t} : Step parts cpu16.toModule Rel places (execs t) [] where
-  place := by simp [places, execs, Ev.ref]
+  place := by simp only [execs, List.map, Ev.ref]; decide
   step := by
     rintro ⟨⟨⟨⟨⟨rf, f⟩, d⟩, e⟩, o⟩, sb⟩ ⟨⟨⟨⟨⟨rf', f'⟩, d'⟩, e'⟩, o'⟩, sb'⟩ _ rfl h
     refine ⟨_, .fire (a := exec) (by simp [pipelined]) (exec_fire.mpr ⟨t, d', ?_, rfl⟩), ?_⟩ <;>
       simp [execs, evStep_product, Ev.ref] at h <;> grind [Rel]
 
 theorem commits_step {w} : Step parts cpu16.toModule Rel places (commits w) [] where
-  place := by simp [places, commits, Ev.ref]
+  place := by simp only [commits, List.map, Ev.ref]; decide
   step := by
     rintro ⟨⟨⟨⟨⟨rf, f⟩, d⟩, e⟩, o⟩, sb⟩ ⟨⟨⟨⟨⟨rf', f'⟩, d'⟩, e'⟩, o'⟩, sb'⟩ _ rfl h
     refine ⟨_, .fire (a := commitRule) (by simp [pipelined])
@@ -118,7 +131,7 @@ theorem port_step {v : Wires} : ∀ e ∈ pins.handshakes v,
   simp only [Pinout.handshakes, pins, List.mem_append, List.mem_map, List.mem_filter,
     List.mem_singleton]
   rintro _ (⟨_, ⟨rfl, -⟩, rfl⟩ | ⟨_, ⟨rfl, -⟩, rfl⟩) <;>
-    refine ⟨by simp [places, calls, Ev.ref], ?_⟩ <;>
+    refine ⟨by simp only [calls, List.map, Ev.ref]; decide, ?_⟩ <;>
     rintro ⟨⟨⟨⟨⟨rf, f⟩, d⟩, e⟩, o⟩, sb⟩ ⟨⟨⟨⟨⟨rf', f'⟩, d'⟩, e'⟩, o'⟩, sb'⟩ _ rfl h
   · refine ⟨_, .out (pipelined_out.mpr ⟨rfl, _, o', rfl, ?_, rfl⟩), ?_⟩ <;>
       simp [calls, evStep_product, Ev.ref] at h <;> grind [Rel]
@@ -128,7 +141,7 @@ theorem port_step {v : Wires} : ∀ e ∈ pins.handshakes v,
 
 /-! ## 2. The order -/
 
-theorem allowed : ∀ p ∈ places, p ≠ [] ∧ p.Pairwise partsCM := by check_order
+theorem allowed : ∀ p ∈ places, p.Pairwise partsCM := by check_order
 
 theorem order : partsCM.OneOrder places := by check_order
 
@@ -149,13 +162,7 @@ def glue : YosysModule := yosys_eval% {
     ⟨"in_imm", .input, bus 16 16⟩, ⟨"out_valid", .output, [.net 32]⟩,
     ⟨"out_ready", .input, [.net 33]⟩, ⟨"out_reg", .output, bus 3 34⟩,
     ⟨"out_data", .output, bus 16 37⟩]
-  cells := [
-    -- a rule fires when all its calls can
-    ⟨"can_mark", .binary .and false false 1 1 1 [.net 60] [.net 173] [.net 309]⟩,
-    ⟨"issues", .binary .and false false 1 1 1 [.net 309] [.net 90] [.net 207]⟩,
-    ⟨"execs", .binary .and false false 1 1 1 [.net 91] [.net 151] [.net 208]⟩,
-    ⟨"can_log", .binary .and false false 1 1 1 [.net 152] [.net 172] [.net 310]⟩,
-    ⟨"commits", .binary .and false false 1 1 1 [.net 310] [.net 174] [.net 209]⟩,
+  cells := control.gates ++ [
     -- the ALU: one adder for both additions
     ⟨"is_sub", .binary .eq false false 2 2 1 (bus 2 92) [.one, .zero] [.net 210]⟩,
     ⟨"is_and", .binary .eq false false 2 2 1 (bus 2 92) [.zero, .one] [.net 211]⟩,
@@ -196,6 +203,8 @@ def board : Instance := ⟨"s", Board.rtl, 2000, [("clk", [.net 2]), ("clear_val
 def rtl : YosysModule :=
   yosys_eval% assemble glue [fetched, issued, executed, log, registers, board]
 
+theorem glue_control : control.gates ⊆ glue.cells := by decide +kernel
+
 theorem rtl_glue : PartOf glue rtl .net [] = true := by decide +kernel
 
 theorem rtl_wf : rtl.wellFormed = true := by decide +kernel
@@ -219,20 +228,25 @@ theorem handshakes_eq {v} : pins.handshakes v =
   simp only [Pinout.handshakes, pins, List.filter_cons, List.filter_nil, decide_eq_true_eq]
   split <;> split <;> rfl
 
-/-- The calls that the wires show in a cycle, part by part. -/
-def H (env : NetEnv) (t : Nat) : List (Ev String) :=
-  ((((Bypass.pins.handshakes (registers.view Bypass.pins env t) ++
-    (Queue.pins "f" instrOf).handshakes (fetched.view (Queue.pins "f" instrOf) env t)) ++
-    (Queue.pins "d" tokOf).handshakes (issued.view (Queue.pins "d" tokOf) env t)) ++
-    (Queue.pins "e" writeOf).handshakes (executed.view (Queue.pins "e" writeOf) env t)) ++
-    (Queue.pins "o" writeOf).handshakes (log.view (Queue.pins "o" writeOf) env t)) ++
-    Board.pins.handshakes (board.view Board.pins env t)
+/-- What the parts offer in a cycle, and what they are asked for. -/
+def offers (env : NetEnv) (t : Nat) : List Offer :=
+  ((((Bypass.pins.offers (registers.view Bypass.pins env t) ++
+    (Queue.pins "f" instrOf).offers (fetched.view (Queue.pins "f" instrOf) env t)) ++
+    (Queue.pins "d" tokOf).offers (issued.view (Queue.pins "d" tokOf) env t)) ++
+    (Queue.pins "e" writeOf).offers (executed.view (Queue.pins "e" writeOf) env t)) ++
+    (Queue.pins "o" writeOf).offers (log.view (Queue.pins "o" writeOf) env t)) ++
+    Board.pins.offers (board.view Board.pins env t)
+
+/-- The nets in `control` are the right ones. -/
+theorem nets {env t} : control.Nets env t (offers env t) := rfl
 
 /-- Each part follows its spec, so together they follow `parts`. -/
 theorem inside : Inside rtl parts partsCM (((((Bypass.pins.refs ++ (Queue.pins "f" instrOf).refs) ++
     (Queue.pins "d" tokOf).refs) ++ (Queue.pins "e" writeOf).refs) ++
-    (Queue.pins "o" writeOf).refs) ++ Board.pins.refs) H :=
-  .and (.and (.and (.and (.and
+    (Queue.pins "o" writeOf).refs) ++ Board.pins.refs)
+    fun env t => (offers env t).flatMap Offer.shown := by
+  simp only [offers, List.flatMap_append, Pinout.offers_shown]
+  exact .and (.and (.and (.and (.and
     (Instance.inside fits_x rfl Bypass.pins_fit fun _ => Bypass.rtl_tracks)
     (Instance.inside fits_f rfl Queue.pins_fit fun _ => Queue.rtl_tracks) (by check_order))
     (Instance.inside fits_d rfl Queue.pins_fit fun _ => Queue.rtl_tracks) (by check_order))
@@ -253,107 +267,49 @@ theorem values {env} (hv : rtl.valid env) (t : Nat) :
   yosys_simp [tokOf, instrOf, writeOf, Code.ofBits, Code.decode, compute, extract_bits, bus, tokBits,
     List.range_succ, alu16_shared, h]
 
-/-- A rule fires when all its calls can. -/
-theorem fires {env} (hv : rtl.valid env) (t : Nat) :
-    let on := fun n => evalBitsW env t 1 [.net n] = 1#1
-    (on 207 → on 60 ∧ on 173 ∧ on 90) ∧ (on 208 → on 91 ∧ on 151) ∧
-      (on 209 → on 152 ∧ on 172 ∧ on 174) := by
-  have h := (PartOf.valid rtl_glue hv).2
-  yosys_simp [glue, NetEnv.via_net, beq_extended, beq_extended_const] at h
-  simp only [h, bit_and_eq_one]
-  tauto
+/-- The calls of each rule, with the values on the wires, are those of the design. -/
+theorem picked {env} (hv : rtl.valid env) (t : Nat) :
+    ∀ r ∈ control.rules, Step parts cpu16.toModule Rel places (pick (offers env t) r.calls) [] := by
+  obtain ⟨v₁, v₂, v₃, v₄⟩ := values hv t
+  dsimp only at v₁ v₂ v₃ v₄
+  simp only [control, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
+  refine ⟨?_, ?_, ?_⟩
+  · convert issues_step (i := instrOf (evalBitsW env t 27 (bus 27 61)))
+      (x := evalBitsW env t 16 (bus 16 175)) (y := evalBitsW env t 16 (bus 16 191)) using 1
+    rw [issues, ← v₂, v₁]
+    rfl
+  · convert execs_step (t := tokOf (evalBitsW env t 59 (bus 59 92))) using 1
+    rw [execs, ← v₃]
+    rfl
+  · convert commits_step (w := writeOf (evalBitsW env t 19 (bus 19 153))) using 1
+    rw [commits]
+    conv_rhs => enter [2, 1]; rw [← v₄]
+    rfl
 
-theorem view_f {env t} : fetched.view (Queue.pins "f" instrOf) env t =
-    ⟨evalBitsW env t 1 [.net 3], evalBitsW env t 1 [.net 4], evalBitsW env t 27 (bus 27 5),
-      evalBitsW env t 1 [.net 60], evalBitsW env t 1 [.net 207], evalBitsW env t 27 (bus 27 61)⟩ := rfl
-
-theorem view_d {env t} : issued.view (Queue.pins "d" tokOf) env t =
-    ⟨evalBitsW env t 1 [.net 207], evalBitsW env t 1 [.net 90], evalBitsW env t 59 tokBits,
-      evalBitsW env t 1 [.net 91], evalBitsW env t 1 [.net 208], evalBitsW env t 59 (bus 59 92)⟩ := rfl
-
-theorem view_e {env t} : executed.view (Queue.pins "e" writeOf) env t =
-    ⟨evalBitsW env t 1 [.net 208], evalBitsW env t 1 [.net 151],
-      evalBitsW env t 19 (bus 3 100 ++ bus 16 293), evalBitsW env t 1 [.net 152],
-      evalBitsW env t 1 [.net 209], evalBitsW env t 19 (bus 19 153)⟩ := rfl
-
-theorem view_o {env t} : log.view (Queue.pins "o" writeOf) env t =
-    ⟨evalBitsW env t 1 [.net 209], evalBitsW env t 1 [.net 172], evalBitsW env t 19 (bus 19 153),
-      evalBitsW env t 1 [.net 32], evalBitsW env t 1 [.net 33], evalBitsW env t 19 (bus 19 34)⟩ := rfl
-
-theorem view_x {env t} : registers.view Bypass.pins env t =
-    ⟨evalBitsW env t 1 [.net 207], evalBitsW env t 3 (bus 3 63), evalBitsW env t 3 (bus 3 66),
-      evalBitsW env t 16 (bus 16 175), evalBitsW env t 16 (bus 16 191), evalBitsW env t 1 [.net 209],
-      evalBitsW env t 3 (bus 3 153), evalBitsW env t 16 (bus 16 156)⟩ := rfl
-
-theorem view_s {env t} : board.view Board.pins env t =
-    ⟨evalBitsW env t 1 [.net 209], evalBitsW env t 1 [.net 174], evalBitsW env t 19 (bus 19 153),
-      evalBitsW env t 1 [.net 207], evalBitsW env t 1 [.net 173], evalBitsW env t 59 tokBits⟩ := rfl
-
-section
-
-variable {α β : Type _} {p : Prop} [Decidable p]
-
-theorem flatten_ite {l : List α} : (if p then [l] else []).flatten = if p then l else [] := by
-  split <;> simp
-
-theorem flatMap_ite {a : α} {f : α → List β} :
-    (if p then [a] else []).flatMap f = if p then f a else [] := by
-  split <;> simp
-
-/-- The calls sorted by part are the calls sorted by rule. -/
-theorem shuffle {rd wr fd fe dd de ed ee od oe m c : α} {issue exec commit inp out : Prop}
-    [Decidable issue] [Decidable exec] [Decidable commit] [Decidable inp] [Decidable out] :
-    (((((((if issue then [rd] else []) ++ if commit then [wr] else []) ++
-      ((if issue then [fd] else []) ++ if inp then [fe] else [])) ++
-      ((if exec then [dd] else []) ++ if issue then [de] else [])) ++
-      ((if commit then [ed] else []) ++ if exec then [ee] else [])) ++
-      ((if out then [od] else []) ++ if commit then [oe] else [])) ++
-      ((if issue then [m] else []) ++ if commit then [c] else [])).Perm
-    ((((if issue then [fd, rd, m, de] else []) ++ if exec then [dd, ee] else []) ++
-      if commit then [ed, wr, oe, c] else []) ++
-      ((if out then [od] else []) ++ if inp then [fe] else [])) := by
-  simp only [← Multiset.coe_eq_coe, ← Multiset.coe_add]
-  split <;> split <;> split <;> split <;> split <;>
-    simp only [← Multiset.cons_coe, ← Multiset.singleton_add, Multiset.coe_nil, Multiset.add_zero,
-      Multiset.zero_add] <;>
-    abel
-
-end
+/-- The calls of the ports. -/
+theorem ports_calls {env t} : (((offers env t).filter fun o =>
+      control.rules.all fun r => decide (o.ev.ref ∉ r.calls)).flatMap Offer.shown).Perm
+    ((pins.handshakes (pins.view rtl env t)).flatMap calls) := by
+  have ports : pins.view rtl env t = ⟨evalBitsW env t 1 [.net 3], evalBitsW env t 1 [.net 4],
+      Code.ofBits (evalBitsW env t 27 (bus 27 5)), evalBitsW env t 1 [.net 32],
+      evalBitsW env t 1 [.net 33], (writeOf (evalBitsW env t 19 (bus 19 34))).1,
+      (writeOf (evalBitsW env t 19 (bus 19 34))).2⟩ := by
+    yosys_simp [Pinout.view, pins, rtl, Code.ofBits, writeOf, extract_bits, bus, List.range_succ]
+  rw [ports, handshakes_eq, List.flatMap_append]
+  refine .trans (.of_eq ?_) List.perm_append_comm
+  change Offer.shown _ ++ (Offer.shown _ ++ []) = _
+  rw [List.append_nil]
+  exact congrArg₂ _ (Offer.shown_eq and_comm rfl) (Offer.shown_eq .rfl rfl)
 
 /-- **One cycle**: the calls to the parts are those of the rules that fire and of the ports. -/
 theorem cycle {env} (hv : rtl.valid env) (t : Nat) : ∃ F : List (List (Ev String)),
-    (∀ c ∈ F, Step parts cpu16.toModule Rel places c []) ∧
-    (H env t).Perm (F.flatten ++ (pins.handshakes (pins.view rtl env t)).flatMap calls) := by
-  refine ⟨(if evalBitsW env t 1 [.net 207] = 1#1 then
-      [issues (instrOf (evalBitsW env t 27 (bus 27 61))) (evalBitsW env t 16 (bus 16 175))
-        (evalBitsW env t 16 (bus 16 191))] else []) ++
-    (if evalBitsW env t 1 [.net 208] = 1#1 then [execs (tokOf (evalBitsW env t 59 (bus 59 92)))]
-      else []) ++
-    if evalBitsW env t 1 [.net 209] = 1#1 then [commits (writeOf (evalBitsW env t 19 (bus 19 153)))]
-      else [], ?_, ?_⟩
-  · intro c hc
-    simp only [List.mem_append, List.mem_ite_nil_right, List.mem_singleton] at hc
-    rcases hc with (⟨-, rfl⟩ | ⟨-, rfl⟩) | ⟨-, rfl⟩
-    · exact issues_step
-    · exact execs_step
-    · exact commits_step
-  · obtain ⟨v₁, v₂, v₃, v₄⟩ := values hv t
-    obtain ⟨f₁, f₂, f₃⟩ := fires hv t
-    have ports : pins.view rtl env t = ⟨evalBitsW env t 1 [.net 3], evalBitsW env t 1 [.net 4],
-        Code.ofBits (evalBitsW env t 27 (bus 27 5)), evalBitsW env t 1 [.net 32],
-        evalBitsW env t 1 [.net 33], (writeOf (evalBitsW env t 19 (bus 19 34))).1,
-        (writeOf (evalBitsW env t 19 (bus 19 34))).2⟩ := by
-      yosys_simp [Pinout.view, pins, rtl, Code.ofBits, writeOf, extract_bits, bus, List.range_succ]
-    rw [ports]
-    dsimp only at v₁ v₂ v₃ v₄ f₁ f₂ f₃
-    simp only [H, view_f, view_d, view_e, view_o, view_x, view_s, Queue.handshakes_eq,
-      Bypass.handshakes_eq, Board.handshakes_eq, handshakes_eq, v₂, v₃, v₄, ← v₁,
-      and_iff_right_of_imp fun h => (f₁ h).1, and_iff_left_of_imp fun h => (f₁ h).2.1,
-      and_iff_left_of_imp fun h => (f₁ h).2.2, and_iff_right_of_imp fun h => (f₂ h).1,
-      and_iff_left_of_imp fun h => (f₂ h).2, and_iff_right_of_imp fun h => (f₃ h).1,
-      and_iff_left_of_imp fun h => (f₃ h).2.1, and_iff_left_of_imp fun h => (f₃ h).2.2,
-      List.flatten_append, List.flatMap_append, flatten_ite, flatMap_ite]
-    exact shuffle
+    (∀ c ∈ F, Step parts cpu16.toModule Rel places c []) ∧ ((offers env t).flatMap Offer.shown).Perm
+      (F.flatten ++ (pins.handshakes (pins.view rtl env t)).flatMap calls) := by
+  refine ⟨_, ?_, (control.cycle control_ok (fun c hc =>
+    (PartOf.valid rtl_glue hv).2 c (glue_control hc)) nets).trans (.append_left _ ports_calls)⟩
+  simp only [List.mem_map, List.mem_filter]
+  rintro _ ⟨r, ⟨hr, -⟩, rfl⟩
+  exact picked hv t r hr
 
 /-! ## 5. The result -/
 

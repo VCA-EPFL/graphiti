@@ -99,8 +99,10 @@ statement has to be trusted.
 | `Examples/TwoTotalsRTL.lean` | Two running totals in a chain, from one netlist and its spec; a ring of them, rejected for its loop of gates |
 | `Lowering/Rules.lean` | `Inside.rules`: circuits for the parts of a design, and calls that are those of its rules, give a circuit for the design; `CM.exposed`, the matrix of the result |
 | `Lowering/Instance.lean` | `Instance` (a netlist inside another one, as in Verilog), `assemble` (the netlist, computed), `Instance.inside` (what was proved about the part still holds) |
+| `Lowering/Schedule.lean` | `Schedule.gates`: the gates that fire the rules, computed from the list of rules and their calls; `Schedule.cycle`: they are right, for every design |
 | `Lowering/Parts.lean` | A queue of one place, proved once for all widths and types |
 | `Examples/CpuParts.lean`, `Examples/CpuFromParts.lean` | The pipelined processor again, from circuits for its queues, register file and scoreboard |
+| `Examples/MergeRTL.lean` | Two rules that call the same method: the generated gates let the more urgent one go first |
 
 `Lowers` asks for the wires of the pinout, one clock, an execution for all inputs,
 and executions that follow the design and make progress.  Refinement alone would
@@ -319,7 +321,9 @@ def swap : Module String (T × T) := (regs T a b).withActions (regsCM T a) [swap
   Two ports that the matrix forbids in the same cycle, in both orders, make `OneOrder`
   fail even if they never fire together.
 - **Designs from parts.**  `Inside.rules` needs parts whose specs have no internal rules.
-  The gates that fire the rules are written by hand.  An order that depends on data is
+  The gates that fire the rules are generated, those for the data are not.  If two rules
+  share a call, the more urgent one always wins, so the other may never fire.  A method
+  that is a port of the design is called by that port alone.  An order that depends on data is
   not seen: `issue` and `commit` may also be swapped when they use different registers,
   as `PipelinedCpuRTL.lean` does, but the matrices refuse a plain memory
   (`plain_no_order`).

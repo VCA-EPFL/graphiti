@@ -586,6 +586,13 @@ So there are two separate checks.  `CM.OneOrder` is about the order of ports, on
   This is the choice between a plain and a bypassed register file in Bluespec, with the
   same consequence.  The one-netlist version escapes it with an argument about data (the
   scoreboard: `issue` and `commit` never use the same register), which no matrix can say.
+- **The gates that fire the rules are generated** (`Lowering/Schedule.lean`), and proved
+  right once.  A rule fires when all its calls can happen and no more urgent rule that
+  shares a call fires.  So there are two orders, as in Bluespec: *urgency*, the order of the
+  list, which says who fires when only one can; and the order of the matrices, which says
+  how the rules that do fire are read.
+- **Rules that share a call need no order**: the gates never fire both in one cycle.  Before,
+  the check on orders rejected them, since each `enq` had to come before the other.
 - **The matrix of the result is computed** (`CM.exposed`).  For the processor, `out` comes
   before `in`, although the design allows both orders: the queues of one place show.
 - **Decided: no progress for now.**  `Sound` is `Lowers` without progress.  The progress
