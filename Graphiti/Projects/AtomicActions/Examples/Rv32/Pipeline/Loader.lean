@@ -12,14 +12,16 @@ import Graphiti.Projects.AtomicActions.Lowering.Slots
 
 Three queues: `out`, one request that is not sent yet; `due`, a note for each of the three
 answers to come; `kept`, two answers.  A request goes out in the cycle in which it comes, and
-only waits in `out` if the memory does not take it.
+only waits in `out` if the memory does not take it.  "There is room for a request" is a register:
+the rules that send one know it at the start of the cycle.
 
 Where the answers go differs, so the circuit has parameters.  `note` says what to note about a
 request, in `t` bits.  An answer is kept with the first `m` bits of its note, and it is dropped
-if `drops` is set and bit 0 of the note is 1.
-- For instructions, the note is the address, kept with the word: `t = m = 32`.
-- For data, the note is the bit "this is a store, or for a device", whose answer is dropped:
-  `t = 1`, `m = 0`.
+if `drops` is set and a bit of the note is 1.
+- For instructions, the note is the address with the two `tags` of the program counter, kept with
+  the word: `t = m = 34`.
+- For data, the note is the two bits "this is a store" and "this is for a device", whose answer is
+  dropped: `t = 2`, `m = 0`.
 -/
 
 namespace Graphiti.AtomicActions.Rv32.Loader
@@ -69,7 +71,7 @@ structure Reads (keep : Q → Option Word) (dq : BitVec q → Q) (da : BitVec (3
     (view : Word × Word → A) (note : BitVec q → BitVec t) (drops : Bool)
     (D : Option Word → BitVec t → Prop) (K : Word × Word → BitVec (32 + m) → Prop) : Prop where
   asks : ∀ x, D (keep (dq x)) (note x)
-  keeps : ∀ {d b}, D d b → d.isSome = !(drops && b.getLsbD 0)
+  keeps : ∀ {d b}, D d b → d.isSome = !(drops && b != 0#t)
   word : ∀ {a b} w, D (some a) b → K (a, w) (w ++ b.extractLsb' 0 m)
   shows : ∀ {x b}, K x b → da b = view x
 
@@ -90,7 +92,7 @@ def machine (m : Nat) (note : BitVec q → BitVec t) (drops : Bool) : Machine (W
       if v.sendValid = 1#1 ∧ v.sendReady = 1#1 then [note v.sendData] else []
     kept := (if v.recvReady = 1#1 then r.kept.tail else r.kept) ++
       if v.respValid = 1#1 ∧ v.respReady = 1#1 then
-        (r.due.head?.filter fun b => !(drops && b.getLsbD 0)).toList.map
+        (r.due.head?.filter fun b => !(drops && b != 0#t)).toList.map
           fun b => v.respData ++ b.extractLsb' 0 m
       else [] }
 
@@ -137,7 +139,7 @@ theorem does_resp (hr : Rel dq D K r s) (h : Reads keep dq da view note drops D 
       Rel dq D K { r with
         due := if v.respValid = 1#1 ∧ v.respReady = 1#1 then r.due.tail else r.due
         kept := r.kept ++ if v.respValid = 1#1 ∧ v.respReady = 1#1 then
-          (r.due.head?.filter fun b => !(drops && b.getLsbD 0)).toList.map
+          (r.due.head?.filter fun b => !(drops && b != 0#t)).toList.map
             fun b => v.respData ++ b.extractLsb' 0 m
           else [] } s' := by
   obtain ⟨out, due, kept⟩ := r
@@ -197,8 +199,13 @@ abbrev outs (q : Nat) : Slots := ⟨"out", 1, q, 1000⟩
 abbrev dues (t : Nat) : Slots := ⟨"due", 3, t, 3000⟩
 abbrev keeps (m : Nat) : Slots := ⟨"kept", 2, 32 + m, 5000⟩
 
-/-- `notes` are the gates that compute the note, on the nets `noted`. -/
-def rtl (q t m : Nat) (notes : List Cell) (noted : List Bit) (drops : Bool) : YosysModule where
+/-- Is the answer of the oldest request dropped? -/
+def dropped (t : Nat) (drops : Bool) : List Cell :=
+  if drops then [⟨"dropped", .unary .reduceOr false t 1 (bus t ((dues t).data 0)) [.net 16]⟩]
+  else [⟨"dropped", .unary .reduceOr false 1 1 [.zero] [.net 16]⟩]
+
+/-- `noted` are the bits of the request to note. -/
+def rtl (q t m : Nat) (noted : List Bit) (drops : Bool) : YosysModule where
   name := "loader"
   ports := [⟨"clk", .input, [.net 2]⟩, ⟨"send_valid", .input, [.net 3]⟩,
     ⟨"send_ready", .output, [.net 4]⟩, ⟨"send_data", .input, bus q 100⟩,
@@ -209,60 +216,70 @@ def rtl (q t m : Nat) (notes : List Cell) (noted : List Bit) (drops : Bool) : Yo
     ⟨"recv_data", .output, bus (32 + m) ((keeps m).data 0)⟩]
   cells := (outs q).cells (.net 2) (.net 6) (.net 19) (bus q 100) ++
     (dues t).cells (.net 2) (.net 12) (.net 11) noted ++
-    (keeps m).cells (.net 2) (.net 10) (.net 13) (bus m ((dues t).data 0) ++ bus 32 300) ++ notes ++ [
-    ⟨"out_room", .unary .not false 1 1 [.net ((outs q).full 0)] [.net 14]⟩,
-    ⟨"due_room", .unary .not false 1 1 [.net ((dues t).full 2)] [.net 15]⟩,
-    ⟨"send_ready", .binary .and false false 1 1 1 [.net 14] [.net 15] [.net 4]⟩,
-    ⟨"sends", .binary .and false false 1 1 1 [.net 3] [.net 4] [.net 11]⟩,
+    (keeps m).cells (.net 2) (.net 10) (.net 13) (bus m ((dues t).data 0) ++ bus 32 300) ++
+    dropped t drops ++ open Gate in [
+    -- is there room in the next cycle?
+    any [(outs q).fullD 0, (dues t).fullD 2] 14, not 14 15, reg 1 [.net 15] 4,
+    all [3, 4] 11,
     -- the request goes out at once, or waits
-    ⟨"req_valid", .binary .or false false 1 1 1 [.net ((outs q).full 0)] [.net 11] [.net 5]⟩,
-    ⟨"req_data", .mux q (bus q 100) (bus q ((outs q).data 0)) [.net ((outs q).full 0)] (bus q 400)⟩,
-    ⟨"stays", .unary .not false 1 1 [.net 6] [.net 18]⟩,
-    ⟨"waits", .binary .and false false 1 1 1 [.net 11] [.net 18] [.net 19]⟩,
-    ⟨"kept_room", .unary .not false 1 1 [.net ((keeps m).full 1)] [.net 16]⟩,
-    ⟨"resp_ready", .binary .and false false 1 1 1 [.net ((dues t).full 0)] [.net 16] [.net 8]⟩,
-    ⟨"answers", .binary .and false false 1 1 1 [.net 7] [.net 8] [.net 12]⟩,
-    ⟨"keep", .unary .not false 1 1 [if drops then .net ((dues t).data 0) else .zero] [.net 17]⟩,
-    ⟨"keeps", .binary .and false false 1 1 1 [.net 12] [.net 17] [.net 13]⟩]
-  inits := (outs q).inits ++ (dues t).inits ++ (keeps m).inits
+    any [(outs q).full 0, 11] 5, mux q (bus q 100) (bus q ((outs q).data 0)) ((outs q).full 0) 400,
+    not 6 18, all [11, 18] 19,
+    not ((keeps m).full 1) 20, all [(dues t).full 0, 20] 8, all [7, 8] 12,
+    not 16 17, all [12, 17] 13]
+  inits := (4, true) :: ((outs q).inits ++ (dues t).inits ++ (keeps m).inits)
   netnames := []
 
-/-- The gates `notes` compute `note`. -/
-def Notes (notes : List Cell) (noted : List Bit) (note : BitVec q → BitVec t) : Prop :=
-  ∀ env : NetEnv, (∀ c ∈ notes, cellValid env c) → ∀ k,
-    evalBitsW env k t noted = note (evalBitsW env k q (bus q 100))
+/-- The bits `noted` are the note. -/
+def Notes (noted : List Bit) (note : BitVec q → BitVec t) : Prop :=
+  ∀ (env : NetEnv) k, evalBitsW env k t noted = note (evalBitsW env k q (bus q 100))
 
-theorem rtl_computes {notes noted} {drops : Bool} (hn : Notes notes noted note) (hm : m ≤ t)
-    (hd : drops → 0 < t) :
-    Computes (rtl q t m notes noted drops) (pins n dq da) (machine m note drops) := by
+theorem dropped_eq {env : NetEnv} {drops : Bool} (h : ∀ c ∈ dropped t drops, cellValid env c) (k : Nat) :
+    evalBitsW env k 1 [.net 16] =
+      .ofBool (drops && evalBitsW env k t (bus t ((dues t).data 0)) != 0#t) := by
+  cases drops <;> gates [dropped, ite_true, ite_false, Bool.false_eq_true] at h <;> simp [h, zero_bit]
+
+theorem rtl_computes {noted} {drops : Bool} (hn : Notes noted note) (hm : m ≤ t) :
+    Computes (rtl q t m noted drops) (pins n dq da) (machine m note drops) := by
   intro env hv
   have h := hv.2
   simp only [rtl, List.forall_mem_append] at h
   obtain ⟨⟨⟨⟨ho, hu⟩, hk⟩, ha⟩, h⟩ := h
-  have h0 := hv.1
-  simp only [rtl, List.forall_mem_append] at h0
-  obtain ⟨out, o0, ho⟩ := Slots.runs ho h0.1.1
-  obtain ⟨due, u0, hu⟩ := Slots.runs hu h0.1.2
-  obtain ⟨kept, k0, hk⟩ := Slots.runs hk h0.2
-  gates [] at h
+  obtain ⟨r0, h0⟩ := List.forall_mem_cons.mp hv.1
+  simp only [List.forall_mem_append] at h0
+  simp only [Slots.cells, List.forall_mem_append] at ho hu hk
+  obtain ⟨out, o0, ho'⟩ := Slots.runs ho.1 (Slots.fill_fills ho.2) h0.1.1
+  obtain ⟨due, u0, hu'⟩ := Slots.runs hu.1 (Slots.fill_fills hu.2) h0.1.2
+  obtain ⟨kept, k0, hk⟩ := Slots.runs hk.1 (Slots.fill_fills hk.2) h0.2
+  gates! [] at h
+  obtain ⟨full, notFull, room, sends, reqValid, reqData, stays, waits, kroom, respReady, answers,
+    keep, keepOn⟩ := h
+  -- the register tells the truth
+  have send : ∀ k, evalBitsW env k 1 [.net 4] = 1#1 → out k = [] ∧ (due k).length < 3 := by
+    intro k
+    cases k with
+    | zero => simp [o0, u0]
+    | succ k =>
+      have o := (ho' (k + 1)).1.full 0 (by simp)
+      have u := (hu' (k + 1)).1.full 2 (by simp)
+      rw [Slots.full_next ho.1 k 0 (by simp)] at o
+      rw [Slots.full_next hu.1 k 2 (by simp)] at u
+      rw [room, notFull, full, o, u]
+      simp [ofBool_eq_one]
+      grind
   refine ⟨fun k => ⟨out k, due k, kept k⟩, by simp [machine, o0, u0, k0], fun k => ?_⟩
-  obtain ⟨on, -, onext⟩ := ho k
-  obtain ⟨un, -, unext⟩ := hu k
-  obtain ⟨kn, -, knext⟩ := hk k
-  have ports : (pins n dq da).view (rtl q t m notes noted drops) env k =
+  replace send := send k
+  obtain ⟨on, onext⟩ := ho' k
+  obtain ⟨un, unext⟩ := hu' k
+  obtain ⟨kn, knext⟩ := hk k
+  have ports : (pins n dq da).view (rtl q t m noted drops) env k =
       ⟨evalBitsW env k 1 [.net 3], evalBitsW env k 1 [.net 4], evalBitsW env k q (bus q 100),
         evalBitsW env k 1 [.net 5], evalBitsW env k 1 [.net 6], evalBitsW env k q (bus q 400),
         evalBitsW env k 1 [.net 7], evalBitsW env k 1 [.net 8], evalBitsW env k 32 (bus 32 300),
         evalBitsW env k 1 [.net ((keeps m).full 0)], evalBitsW env k 1 [.net 10],
         evalBitsW env k (32 + m) (bus (32 + m) ((keeps m).data 0))⟩ := rfl
-  obtain ⟨oroom, uroom, sendReady, sends, reqValid, reqData, stays, waits, kroom, respReady,
-    answers, keep, keeps⟩ := h
   have ol := on.length
   have ul := un.length
   have kl := kn.length
-  have send : evalBitsW env k 1 [.net 4] = 1#1 → out k = [] ∧ (due k).length < 3 := by
-    simp [sendReady, oroom, uroom, on.full 0, un.full 2, ofBool_eq_one]
-    grind
   have resp : evalBitsW env k 1 [.net 8] = 1#1 → 0 < (due k).length ∧ (kept k).length < 2 := by
     simp [respReady, kroom, un.full 0, kn.full 1, ofBool_eq_one]
     omega
@@ -271,11 +288,8 @@ theorem rtl_computes {notes noted} {drops : Bool} (hn : Notes notes noted note) 
         (evalBitsW env k t (bus t ((dues t).data 0))).extractLsb' 0 m := by
     rw [append_eq bus_length, ← bus_part 0 (by omega), Nat.add_zero]
   have keep_eq : evalBitsW env k 1 [.net 17] =
-      .ofBool (!(drops && (evalBitsW env k t (bus t ((dues t).data 0))).getLsbD 0)) := by
-    rw [keep]
-    cases drops
-    · simp [evalBitsW_singleton, evalBit]
-    · simpa using congrArg (~~~ ·) (bus_bit (env := env) (t := k) (lo := (dues t).data 0) 0 (hd rfl))
+      .ofBool (!(drops && evalBitsW env k t (bus t ((dues t).data 0)) != 0#t)) := by
+    rw [keep, dropped_eq ha, BitVec.not_ofBool]
   have first := on.data 0
   have some := on.full 0 (by simp)
   rw [ports]
@@ -299,74 +313,78 @@ theorem rtl_computes {notes noted} {drops : Bool} (hn : Notes notes noted note) 
       rw [List.take_of_length_le]
       split <;> grind
   · rw [unext, List.take_of_length_le]
-    · simp only [Slots.left, sends, answers, bit_and_eq_one, hn env ha]
+    · simp only [Slots.left, sends, answers, bit_and_eq_one, hn env]
     · simp only [Slots.left, sends, bit_and_eq_one, List.length_append]
       split <;> split <;> simp <;> grind
   · rw [knext, List.take_of_length_le]
-    · simp only [Slots.left, keeps, answers, bit_and_eq_one]
+    · simp only [Slots.left, keepOn, answers, bit_and_eq_one]
       by_cases ha : evalBitsW env k 1 [.net 7] = 1#1 ∧ evalBitsW env k 1 [.net 8] = 1#1
       · have first := un.data 0
         obtain ⟨b, l, hb⟩ := List.exists_cons_of_length_pos (resp ha.2).1
         rw [first b (by simp [hb])] at kept_eq keep_eq
         simp only [ha, hb, keep_eq, kept_eq, ofBool_eq_one, true_and, and_self, ite_true,
           List.head?_cons, Option.filter_some]
-        generalize (!(drops && b.getLsbD 0)) = p
+        generalize (!(drops && b != 0#t)) = p
         cases p <;> rfl
       · simp [ha]
-    · simp only [Slots.left, keeps, answers, bit_and_eq_one, List.length_append]
+    · simp only [Slots.left, keepOn, answers, bit_and_eq_one, List.length_append]
       split <;> split <;> simp <;> grind
 
-theorem rtl_tracks {env notes noted drops} {D : Option Word → BitVec t → Prop} {K}
-    (h : Reads keep dq da view note drops D K) (hn : Notes notes noted note) (hm : m ≤ t)
-    (hd : drops → 0 < t) (hv : (rtl q t m notes noted drops).valid env) :
+theorem rtl_tracks {env noted drops} {D : Option Word → BitVec t → Prop} {K}
+    (h : Reads keep dq da view note drops D K) (hn : Notes noted note) (hm : m ≤ t)
+    (hv : (rtl q t m noted drops).valid env) :
     ∃ Inv, Tracks (loader keep view n) (.line (order n)) (fun k =>
-      (pins n dq da).handshakes ((pins n dq da).view (rtl q t m notes noted drops) env k)) Inv := by
-  obtain ⟨r, hs, hr⟩ := rtl_computes (n := n) (dq := dq) (da := da) hn hm hd env hv
+      (pins n dq da).handshakes ((pins n dq da).view (rtl q t m noted drops) env k)) Inv := by
+  obtain ⟨r, hs, hr⟩ := rtl_computes (n := n) (dq := dq) (da := da) hn hm env hv
   exact ⟨_, (machine_obeys h).tracks hs hr⟩
 
 /-! ## The two ports -/
 
-/-- An instruction with its address. -/
-def fetchedOf (b : BitVec (32 + 32)) : Fetched := (b.extractLsb' 0 32, b.extractLsb' 32 32)
+/-- What to fetch: the address, without the tags. -/
+def addrOf (b : BitVec 34) : Word := b.extractLsb' 0 32
 
-/-- For instructions, a note is the address, and it is kept with the word. -/
-theorem reads_ib : Reads some (id : Word → Word) fetchedOf id id false (t := 32)
-    (fun d b => d = some b) (fun x b => x = fetchedOf b) where
+/-- An instruction with its address. -/
+def fetchedOf (b : BitVec (32 + 34)) : Fetched := (b.extractLsb' 0 32, b.extractLsb' 34 32)
+
+/-- For instructions, a note is the address with its tags, and it is kept with the word. -/
+theorem reads_ib : Reads some addrOf fetchedOf id id false (t := 34)
+    (fun d b => d = some (addrOf b)) (fun x b => x = fetchedOf b) where
   asks x := by simp
   keeps h := by simp [h]
   word w h := by
     cases h
-    simp only [fetchedOf, Prod.mk.injEq]
+    simp only [fetchedOf, addrOf, Prod.mk.injEq]
     constructor <;> apply BitVec.eq_of_getLsbD_eq <;> simp <;> grind
   shows h := by simp [h]
 
-theorem notes_ib : Notes [] (bus 32 100) (id : Word → Word) := fun _ _ _ => rfl
+theorem notes_ib : Notes (bus 34 100) (id : BitVec 34 → BitVec 34) := fun _ _ => rfl
 
-/-- For data, a note is the bit "this is a store, or for a device". -/
-def dropped (x : BitVec 69) : BitVec 1 := .ofBool (x.getLsbD 68) ||| .ofBool (x.getLsbD 31)
+/-- For data, a note is the two bits "this is a store" and "this is for a device". -/
+def noted (x : BitVec 69) : BitVec 2 := x.extractLsb' 68 1 ++ x.extractLsb' 31 1
 
-def droppedGates : List Cell :=
-  [⟨"dropped", .binary .or false false 1 1 1 [.net 168] [.net 131] [.net 20]⟩]
-
-theorem reads_db : Reads (early mmio) reqOf (id : Word → Word) Prod.snd dropped true (m := 0)
-    (fun d b => d.isSome = !b.getLsbD 0) (fun x b => x.2 = b) where
+theorem reads_db : Reads (early mmio) reqOf (id : Word → Word) Prod.snd noted true (m := 0)
+    (fun d b => d.isSome = (b == 0#2)) (fun x b => x.2 = b) where
   asks x := by
-    have : x.extractLsb' 68 1 = 1#1 ↔ x.getLsbD 68 := by
-      rw [← ofBool_eq_one]
+    have bit : x.getLsbD 31 = decide (x.extractLsb' 31 1 = 1#1) := by
+      rw [Bool.eq_iff_iff, decide_eq_true_eq, ← ofBool_eq_one]
       constructor <;> intro h <;> rw [← h] <;> apply BitVec.eq_of_getLsbD_eq <;> simp
-    cases h : x.getLsbD 68 <;> cases h' : x.getLsbD 31 <;>
-      simp_all [early, mmio, reqOf, dropped]
-  keeps h := by simp [h]
+    have : mmio (reqOf x).addr = decide (x.extractLsb' 31 1 = 1#1) := by
+      rw [← bit]
+      simp [mmio, reqOf]
+    simp only [early, this, noted, show (reqOf x).we = decide (x.extractLsb' 68 1 = 1#1) from rfl]
+    generalize x.extractLsb' 68 1 = a
+    generalize x.extractLsb' 31 1 = b
+    rcases bit_cases a with rfl | rfl <;> rcases bit_cases b with rfl | rfl <;> simp
+  keeps h := by simp [h, bne]
   word w _ := by
     apply BitVec.eq_of_getLsbD_eq
     simp
   shows h := h.symm
 
-theorem notes_db : Notes droppedGates [.net 20] dropped := by
-  intro env h k
-  gates [droppedGates] at h
-  rw [h, bus_bit (w := 69) (lo := 100) 68 (by omega), bus_bit (w := 69) (lo := 100) 31 (by omega)]
-  rfl
+theorem notes_db : Notes [.net 131, .net 168] noted := by
+  intro env k
+  rw [noted, ← bus_part (lo := 100) 68 (by omega), ← bus_part (lo := 100) 31 (by omega)]
+  exact append_eq (m := 1) (n := 1) (l := bus 1 131) (l' := bus 1 168) rfl
 
 end Graphiti.AtomicActions.Rv32.Loader
 

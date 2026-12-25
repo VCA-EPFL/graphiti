@@ -167,6 +167,12 @@ theorem fireEv_perm {cm : CM Ident} {m : Module Ident S} {E E' : List (Ev Ident)
     m.fireEv cm [e] s s' ↔ m.evStep e s s' := by
   simp [fireEv, CM.Admissible]
 
+/-- A read and a write of the same part: the read comes first. -/
+theorem fireEv_out_inp {m : Module Ident S} {p q : InternalPort Ident} {v w s s'} :
+    m.fireEv CM.readsBeforeWrite [.out p v, .inp q w] s s' ↔
+      ∃ t, m.evStep (.out p v) s t ∧ m.evStep (.inp q w) t s' := by
+  simp [fireEv, List.perm_pair_iff, Ev.ref, CM.Admissible]
+
 /-- Conflict-free pairs commute.  An optional property, not a requirement. -/
 def Commutes (cm : CM Ident) (m : Module Ident S) : Prop :=
   ∀ e f : Ev Ident, cm e.ref f.ref → cm f.ref e.ref → m.evFires [e, f] = m.evFires [f, e]

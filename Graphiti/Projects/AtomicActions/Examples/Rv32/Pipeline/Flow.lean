@@ -32,12 +32,9 @@ def Act.dst : Act → BitVec 5
   | .write _ r _ => r
   | .mem _ p => p.rd
 
-theorem rd_eq {i : Word} : rd i =
-    if (i.extractLsb' 0 7).extractLsb' 0 6 = 0x23#6 then 0#5 else i.extractLsb' 7 5 := by
-  have : (i.extractLsb' 0 7).extractLsb' 0 6 = i.extractLsb' 0 6 := by
-    ext
-    simp
-  rw [this, rd]
+theorem rd_eq {i : Word} : rd i = if (i.extractLsb' 0 7).getLsbD 5 && !(i.extractLsb' 0 7).getLsbD 4 &&
+    !(i.extractLsb' 0 7).getLsbD 2 then 0#5 else i.extractLsb' 7 5 := by
+  simp [rd, noRd]
 
 theorem act_dst {i pc v w dec} (h : decodeRV32I i = some dec) : Act.dst (act pc v w dec) = rd i := by
   revert h
@@ -55,10 +52,10 @@ theorem req_clean {c s} {q q' : DMemReq} (hq : clean q' = clean q) (h : multicyc
 
 section
 
-variable {x : Regs} {pc i next v : Word} {o : Option Word} {q : DMemReq} {r : Dest}
+variable {x : Regs} {pc i next : Word} {o : Held} {f : Word → Word} {q : DMemReq} {r : Dest}
 
-theorem Steps.done (h : Steps (token x pc i) (next, o) .done) : multicycleExecNonMem
-    ⟨⟨pc, x⟩, .exec i⟩ ⟨⟨next, writeReg x (rd i) (o.getD v)⟩, .fetch⟩ := by
+theorem Steps.done (h : Steps (token x pc i) (next, o) (.done f)) : multicycleExecNonMem
+    ⟨⟨pc, x⟩, .exec i⟩ ⟨⟨next, writeReg x (rd i) (f o.word)⟩, .fetch⟩ := by
   cases hd : decodeRV32I i with
   | none => simp [does, hd, Steps] at h
   | some dec =>
@@ -69,9 +66,19 @@ theorem Steps.done (h : Steps (token x pc i) (next, o) .done) : multicycleExecNo
     simp only [does, hd, Option.map_some] at h
     cases dec <;> simp_all [act, Act.op, Steps, Act.dst] <;> grind [writeReg_zero]
 
-theorem Steps.mem (h : Steps (token x pc i) (next, o) (.mem q r)) :
-    ∃ s, multicycleDbusReq ⟨⟨pc, x⟩, .exec i⟩ q s ∧ ∀ w,
-      multicycleDbusResp s w ⟨⟨next, writeReg x (rd i) (o.getD (r.value w))⟩, .fetch⟩ := by
+/-- The word that is written at commit is the value that the others have seen. -/
+theorem Steps.known (h : Steps (token x pc i) (next, o) (.done f)) :
+    writeReg x (rd i) (o.value.getD (f o.word)) = writeReg x (rd i) (f o.word) := by
+  cases hd : decodeRV32I i with
+  | none => simp [does, hd, Steps] at h
+  | some dec =>
+    have := act_dst (pc := pc) (v := readReg x (rs1 i)) (w := readReg x (rs2 i)) hd
+    simp only [does, hd, Option.map_some] at h
+    cases dec <;> simp_all [act, Act.op, Steps, Act.dst, Held.value] <;> grind [writeReg_zero]
+
+theorem Steps.mem (h : Steps (token x pc i) (next, o) (.mem q r)) : o.value = none ∧
+    ∃ s, multicycleDbusReq ⟨⟨pc, x⟩, .exec i⟩ (r.send q o.word) s ∧ ∀ w,
+      multicycleDbusResp s w ⟨⟨next, writeReg x (rd i) (r.value w)⟩, .fetch⟩ := by
   cases hd : decodeRV32I i with
   | none => simp [does, hd, Steps] at h
   | some dec =>
@@ -80,12 +87,13 @@ theorem Steps.mem (h : Steps (token x pc i) (next, o) (.mem q r)) :
     cases ha : act pc (readReg x (rs1 i)) (readReg x (rs2 i)) dec with
     | write => cases dec <;> simp [ha, Act.op, Steps] at h
     | mem q' p =>
-      obtain ⟨⟨rfl, rfl⟩, hq, rfl⟩ : (next = p.next ∧ o = none) ∧ clean q = clean q' ∧
-          r = ⟨p.funct3, p.off⟩ := by
-        simpa [ha, Steps] using h
+      obtain ⟨rfl, hk, hq, rfl⟩ : next = p.next ∧ o.known = false ∧
+          clean (r.send q o.word) = clean q' ∧ r = ⟨p.funct3, p.off⟩ := by
+        simp only [ha, Act.op_mem, Steps, Todo.mem.injEq] at h
+        grind
       obtain ⟨s, h₁, h₂⟩ := mem_spec hd ha
       simp only [ha, Act.dst] at this
-      exact ⟨s, req_clean hq h₁, this ▸ h₂⟩
+      exact ⟨by simp [Held.value, hk], s, req_clean hq h₁, this ▸ h₂⟩
 
 /-- A store writes `x0`. -/
 theorem Steps.store (h : Steps (token x pc i) (next, o) (.mem q r)) (hq : q.we = true) :
@@ -94,7 +102,7 @@ theorem Steps.store (h : Steps (token x pc i) (next, o) (.mem q r)) (hq : q.we =
   | none => simp [does, hd, Steps] at h
   | some dec =>
     have := act_dst (pc := pc) (v := readReg x (rs1 i)) (w := readReg x (rs2 i)) hd
-    cases dec <;> simp_all [does, act, Steps, Act.op, Act.dst, clean, memReq]
+    cases dec <;> simp_all [does, act, Steps, Act.op, Act.dst, clean, memReq, Dest.send]
 
 end
 
@@ -144,15 +152,15 @@ end
 /-! ## The instructions in flight -/
 
 /-- With the registers `x`, the entry `t` leads from `pc` to `next`: it is what the instruction
-at `pc` leaves to do, and `m` is what it writes. -/
-def Leads (kept : List (Word × Word)) (x : Regs) (pc : Word) (t : Todo) (m : Write) (next : Word) :
+at `pc` leaves to do, and `m` is the register and the word that `x` keeps. -/
+def Leads (kept : List (Word × Word)) (x : Regs) (pc : Word) (t : Todo) (m : Entry) (next : Word) :
     Prop :=
   ∃ i, (pc, i) ∈ kept ∧ m.1 = rd i ∧ Steps (token x pc i) (next, m.2) t
 
-def Flow (kept : List (Word × Word)) (x : Regs) (pc : Word) : List Todo → List Write → Word → Prop
+def Flow (kept : List (Word × Word)) (x : Regs) (pc : Word) : List Todo → List Entry → Word → Prop
   | [], [], want => pc = want
   | t :: es, m :: ms, want => ∃ next, Leads kept x pc t m next ∧
-      ∀ v, Flow kept (writeReg x m.1 (m.2.getD v)) next es ms want
+      ∀ v, Flow kept (writeReg x m.1 (m.2.value.getD v)) next es ms want
   | _, _, _ => False
 
 /-- The instructions `d`, at the addresses `pcs`, will write the registers `rs`.  They have
@@ -167,11 +175,11 @@ def Ready (kept : List (Word × Word)) (x : Regs) :
 section
 
 variable {kept kept' : List (Word × Word)} {x x' : Regs} {pc want next i : Word} {es : List Todo}
-  {t : Todo} {m : Write} {ms ms' : List Write} {pcs : List Word} {rs : List (BitVec 5)}
+  {t : Todo} {m : Entry} {ms : List Entry} {ws ws' : List Write} {pcs : List Word} {rs : List (BitVec 5)}
   {d : List Token} {f : Token}
 
 theorem Flow.uncons (h : Flow kept x pc (t :: es) ms want) : ∃ m ms' next, ms = m :: ms' ∧
-    Leads kept x pc t m next ∧ ∀ v, Flow kept (writeReg x m.1 (m.2.getD v)) next es ms' want := by
+    Leads kept x pc t m next ∧ ∀ v, Flow kept (writeReg x m.1 (m.2.value.getD v)) next es ms' want := by
   cases ms with
   | nil => exact h.elim
   | cons m ms => exact ⟨m, ms, h.choose, rfl, h.choose_spec⟩
@@ -188,7 +196,7 @@ theorem Flow.mono (h : Flow kept x pc es ms want) (hk : ∀ y ∈ kept, y ∈ ke
 
 /-- One more entry. -/
 theorem Flow.push (h : Flow kept x pc es ms want)
-    (ht : ∀ x', After x ms x' → Leads kept x' want t m next) :
+    (ht : ∀ x', After x (ms.map Entry.write) x' → Leads kept x' want t m next) :
     Flow kept x pc (es ++ [t]) (ms ++ [m]) next := by
   induction es generalizing x pc ms with
   | nil => cases ms <;> simp_all [Flow, After]
@@ -199,19 +207,19 @@ theorem Flow.push (h : Flow kept x pc es ms want)
       obtain ⟨next', h₁, h₂⟩ := h
       exact ⟨next', h₁, fun v => ih (h₂ v) fun x' hx => ht x' ⟨v, hx⟩⟩
 
-theorem Ready.mono (h : Ready kept x ms pcs rs d) (hk : ∀ y ∈ kept, y ∈ kept') :
-    Ready kept' x ms pcs rs d := by
-  induction d generalizing ms pcs rs <;> cases pcs <;> cases rs <;> grind [Ready]
+theorem Ready.mono (h : Ready kept x ws pcs rs d) (hk : ∀ y ∈ kept, y ∈ kept') :
+    Ready kept' x ws pcs rs d := by
+  induction d generalizing ws pcs rs <;> cases pcs <;> cases rs <;> grind [Ready]
 
 /-- Fewer writes to wait for, or more that are known. -/
-theorem Ready.weaken (h : Ready kept x ms pcs rs d) (hm : ∀ y, After x' ms' y → After x ms y) :
-    Ready kept x' ms' pcs rs d := by
-  induction d generalizing ms ms' pcs rs <;> cases pcs <;> cases rs <;> grind [Ready, After.append]
+theorem Ready.weaken (h : Ready kept x ws pcs rs d) (hm : ∀ y, After x' ws' y → After x ws y) :
+    Ready kept x' ws' pcs rs d := by
+  induction d generalizing ws ws' pcs rs <;> cases pcs <;> cases rs <;> grind [Ready, After.append]
 
-theorem Ready.push (h : Ready kept x ms pcs rs d) (hi : (pc, i) ∈ kept)
-    (ht : ∀ x', After x (ms ++ rs.map (·, none)) x' → f = token x' pc i) :
-    Ready kept x ms (pcs ++ [pc]) (rs ++ [rd i]) (d ++ [f]) := by
-  induction d generalizing ms pcs rs with
+theorem Ready.push (h : Ready kept x ws pcs rs d) (hi : (pc, i) ∈ kept)
+    (ht : ∀ x', After x (ws ++ rs.map (·, none)) x' → f = token x' pc i) :
+    Ready kept x ws (pcs ++ [pc]) (rs ++ [rd i]) (d ++ [f]) := by
+  induction d generalizing ws pcs rs with
   | nil => cases pcs <;> cases rs <;> simp_all [Ready]; exact ⟨i, hi, rfl, ht⟩
   | cons t d ih => cases pcs <;> cases rs <;> first | exact ⟨h.1, ih h.2 (by simpa using ht)⟩ | exact h.elim
 

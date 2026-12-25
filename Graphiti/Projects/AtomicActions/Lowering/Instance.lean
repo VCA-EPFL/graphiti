@@ -138,11 +138,15 @@ theorem view_eq {V : Type} {i : Pinout V} {rtl} (h : u.fits rtl) {env t} :
     rw [YosysModule.portSig, this]
     rfl
 
-/-- **What is proved about a netlist holds for its copies.** -/
-theorem inside {V S : Type} {i : Pinout V} {m : StringModule S} {cm rtl} (h : u.fits rtl)
+theorem valid {rtl} (h : u.fits rtl) {env} (hv : rtl.valid env) : u.part.valid (env.via u.net) := by
+  simp only [fits, Bool.and_eq_true] at h
+  exact PartOf.valid h.1 hv
+
+/-- A copy follows its spec.  What is known about the whole netlist can be used for it. -/
+theorem inside_of {V S : Type} {i : Pinout V} {m : StringModule S} {cm rtl} (h : u.fits rtl)
     (hm : m.internals = []) (fit : i.Fits m)
-    (sound : ∀ env, u.part.valid env →
-      ∃ Inv, Tracks m cm (fun t => i.handshakes (i.view u.part env t)) Inv) :
+    (sound : ∀ env, rtl.valid env →
+      ∃ Inv, Tracks m cm (fun t => i.handshakes (i.view u.part (env.via u.net) t)) Inv) :
     Inside rtl m cm i.refs fun env t => i.handshakes (u.view i env t) where
   internals := hm
   owns r hr := by simpa [fit.owns] using hr
@@ -150,8 +154,15 @@ theorem inside {V S : Type} {i : Pinout V} {m : StringModule S} {cm rtl} (h : u.
   calls env t := i.handshakes_refs _
   cycles env hv := by
     simp only [view_eq h]
-    simp only [fits, Bool.and_eq_true] at h
-    exact sound _ (PartOf.valid h.1 hv)
+    exact sound env hv
+
+/-- **What is proved about a netlist holds for its copies.** -/
+theorem inside {V S : Type} {i : Pinout V} {m : StringModule S} {cm rtl} (h : u.fits rtl)
+    (hm : m.internals = []) (fit : i.Fits m)
+    (sound : ∀ env, u.part.valid env →
+      ∃ Inv, Tracks m cm (fun t => i.handshakes (i.view u.part env t)) Inv) :
+    Inside rtl m cm i.refs fun env t => i.handshakes (u.view i env t) :=
+  inside_of h hm fit fun _ hv => sound _ (valid h hv)
 
 end Instance
 

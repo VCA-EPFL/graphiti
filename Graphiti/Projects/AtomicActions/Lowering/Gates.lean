@@ -3,7 +3,7 @@ Copyright (c) 2026 VCA Lab, EPFL. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 -/
 
-import Graphiti.Projects.AtomicActions.Lowering.Machine
+import Graphiti.Projects.AtomicActions.Lowering.Schedule
 
 /-!
 # Gates on wide buses
@@ -127,11 +127,57 @@ theorem bit_zext {b : Bit} {n : Nat} : evalBitsW env t (n + 1) (b :: List.replic
 
 end
 
+/-! ## Short names for gates
+
+Each is named after the first net that it drives. -/
+
+namespace Gate
+
+def all (l : List Nat) (z : Nat) : Cell :=
+  ⟨s!"and{z}", .unary .reduceAnd false l.length 1 (l.map .net) [.net z]⟩
+def any (l : List Nat) (z : Nat) : Cell :=
+  ⟨s!"or{z}", .unary .reduceOr false l.length 1 (l.map .net) [.net z]⟩
+def not (a z : Nat) : Cell := ⟨s!"not{z}", .unary .not false 1 1 [.net a] [.net z]⟩
+/-- `z := if s then b else a`. -/
+def mux (w : Nat) (a b : List Bit) (s z : Nat) : Cell := ⟨s!"mux{z}", .mux w a b [.net s] (bus w z)⟩
+def eq (w : Nat) (a b : List Bit) (z : Nat) : Cell :=
+  ⟨s!"eq{z}", .binary .eq false false w w 1 a b [.net z]⟩
+def xor (w : Nat) (a b : List Bit) (z : Nat) : Cell :=
+  ⟨s!"xor{z}", .binary .xor false false w w w a b (bus w z)⟩
+def add (w : Nat) (a b : List Bit) (z : Nat) : Cell :=
+  ⟨s!"add{z}", .binary .add false false w w w a b (bus w z)⟩
+/-- A register.  Net 2 is the clock. -/
+def reg (w : Nat) (d : List Bit) (q : Nat) : Cell := ⟨s!"reg{q}", .dff w true [.net 2] d (bus w q)⟩
+/-- A register that loads when `en` is 1. -/
+def load (w : Nat) (d : List Bit) (en q : Nat) : Cell :=
+  ⟨s!"reg{q}", .dffe w true true [.net 2] d [.net en] (bus w q)⟩
+
+end Gate
+
+/-- One net is a bus of one. -/
+theorem bus_one {n : Nat} : bus 1 n = [.net n] := rfl
+
+theorem load_eq {w : Nat} {q d : BitVec w} {en : BitVec 1} :
+    (dffeSpec w).next q (d, en) = if en = 1#1 then d else q := by
+  simp [dffeSpec]
+
+theorem zero_bit {env : NetEnv} {t : Nat} : evalBitsW env t 1 [.zero] = 0#1 := by
+  simp [evalBitsW_singleton, evalBit]
+
+theorem one_bit {env : NetEnv} {t : Nat} : evalBitsW env t 1 [.one] = 1#1 := by
+  simp [evalBitsW_singleton, evalBit]
+
 /-- The equations of a netlist, on whole buses. -/
 macro "gates" "[" ms:Lean.Parser.Tactic.simpLemma,* "]" loc:(Lean.Parser.Tactic.location)? : tactic =>
   `(tactic| simp only [YosysModule.valid, List.forall_mem_cons, List.not_mem_nil, false_implies,
     implies_true, forall_const, and_true, cellValid, evalUnaryOp, evalBinaryOp, gate_eq, gate_lt,
     gate_slt, gate_shl, gate_shr, gate_sshr, gate_mux, evalNot, evalAnd, evalOr, evalXor, evalAdd,
     evalSub, rtlilExt_same, $ms,*] $[$loc]?)
+
+/-- The same for a list of `Gate`s. -/
+macro "gates!" "[" ms:Lean.Parser.Tactic.simpLemma,* "]" loc:(Lean.Parser.Tactic.location)? : tactic =>
+  `(tactic| gates [Gate.all, Gate.any, Gate.not, Gate.mux, Gate.eq, Gate.xor, Gate.add, Gate.reg,
+    Gate.load, bus_one, List.map_cons, List.map_nil, List.length_cons, List.length_nil, Nat.reduceAdd,
+    all_cons, any_cons, all_nil, any_nil, constBits_eq, load_eq, zero_bit, one_bit, bit_and_one, BitVec.or_zero, $ms,*] $[$loc]?)
 
 end Graphiti.AtomicActions.Lowering

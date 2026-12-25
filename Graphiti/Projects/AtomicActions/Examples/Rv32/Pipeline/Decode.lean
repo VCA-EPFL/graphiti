@@ -4,18 +4,15 @@ Released under Apache 2.0 license as described in the file LICENSE.
 -/
 
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Pipeline.Micro
-import Graphiti.Projects.AtomicActions.Examples.Rv32.Pipeline.Board
-import Graphiti.Projects.AtomicActions.Examples.Rv32.Datapath
 
 /-!
 # The decode stage
 
-From an instruction, its address and the two words read, the bits that go into the queue `d`
-(`decode_eq`).  Net `use1` or `use2` is 0 if the instruction does not depend on that word
-(`enough`).
+The gates for `Micro.decode`: from an instruction and its address, and what the scoreboard
+answers for the two operands, the bits that go into the queue `d` (`bits_eq`).
 
-The operands are chosen by a few bits of the opcode, not by the kind of the instruction: the
-words come late in the cycle.
+The gates for the control bits look at the opcode, and those for the operands only choose among
+words that go into registers of their own.
 -/
 
 namespace Graphiti.AtomicActions.Rv32.Decode
@@ -23,235 +20,254 @@ namespace Graphiti.AtomicActions.Rv32.Decode
 open Graphiti.RTLIL Graphiti.RTLIL.Stream Graphiti.RTLIL.Json
 open Graphiti.RTLIL.GeneralizedRV32ISpec
 open Lowering
-open Datapath hiding cells n next value rd loads
+open Datapath hiding cells n next value rd loads pc4
 
 /-! ## The nets -/
 
-/-- Inner nets. -/
-def m := 5100
+/-- The word that the execute stage computes now, and the one that the commit stage writes now. -/
+def filling := 8600
+def writing := 8640
 
-/-- What goes into `d`: the operands, `pc4` and `funct3`, and some of the control bits. -/
-def out := 8500
-def use1 := m + 17
-def use2 := m + 19
-def dst := 7460
+/-- What the scoreboard says of each operand: it is `filling`, it is `writing`. -/
+def filled₁ := 8680
+def written₁ := 8681
+def filled₂ := 8682
+def written₂ := 8683
+def tag := 8684
+
+/-- Control bits. -/
+def o := 8000
+/-- Inner nets. -/
+def n := 8700
+
+def imm := o + 200
+def pc4 := o + 240
+def target := o + 280
+def noDst := n + 41
 
 /-- What goes into `d`, in the order of `microOf`. -/
-def bits : List Bit := bus 134 out ++ [.net isJalr, .net isJal, .net isBranch, .net isMem,
-  .net isStore, .net (m + 16)]
+def bits : List Bit := bus 32 v1 ++ (bus 32 v2 ++ (bus 32 filling ++ (bus 32 writing ++ (bus 32 pc ++
+  (bus 32 imm ++ (bus 32 pc4 ++ (bus 32 target ++ (bus 3 (insn + 12) ++ ([.net o, .net (o + 1),
+  .net (insn + 30)] ++ bus 21 (o + 2) ++ [.net tag])))))))))
 
 /-! ## The gates -/
 
-/-- The first operand: the word read, the address of the instruction, or 0 for `lui`. -/
-def first : List Cell := [
-  not1 (insn + 6) (m + 1), and1 (insn + 2) (m + 1) (m + 2), or1 (insn + 3) (m + 2) (m + 3),
-  and1 (insn + 5) (m + 1) (m + 4), not1 (m + 3) use1,
-  ⟨"pc_or_0", .mux 32 (bus 32 pc) (constBits 32 0) [.net (m + 4)] (bus 32 (m + 100))⟩,
-  ⟨"operand1", .mux 32 (bus 32 v1) (bus 32 (m + 100)) [.net (m + 3)] (bus 32 out)⟩]
+def words : List Cell := open Gate in [
+  mux 32 (immIBits insn) (constBits 32 4) (insn + 3) (n + 100),
+  mux 32 (immUBits insn) (bus 32 (n + 100)) (insn + 6) (n + 140),
+  all [insn + 5, n + 4] (n + 9), mux 32 (immIBits insn) (immSBits insn) (n + 9) (n + 180),
+  mux 32 (bus 32 (n + 180)) (bus 32 (n + 140)) (insn + 2) imm,
+  add 32 (bus 32 pc) (constBits 32 4) pc4,
+  mux 32 (immBBits insn) (immJBits insn) (insn + 3) (n + 220),
+  add 32 (bus 32 pc) (bus 32 (n + 220)) target]
 
-/-- The second one: the word read, an immediate, or 4. -/
-def second : List Cell := [
-  ⟨"imm_or_4", .mux 32 (immIBits insn) (constBits 32 4) [.net (insn + 3)] (bus 32 (m + 140))⟩,
-  ⟨"imm_upper", .mux 32 (immUBits insn) (bus 32 (m + 140)) [.net (insn + 6)] (bus 32 (m + 180))⟩,
-  not1 (insn + 4) (m + 5), and1 (insn + 5) (m + 5) (m + 6),
-  ⟨"imm_store", .mux 32 (immIBits insn) (immSBits insn) [.net (m + 6)] (bus 32 (m + 220))⟩,
-  ⟨"reads2", .mux 1 [.net (insn + 6)] [.net (insn + 5)] [.net (insn + 4)] [.net (m + 7)]⟩,
-  ⟨"imm_or_reg", .mux 32 (bus 32 (m + 220)) (bus 32 v2) [.net (m + 7)] (bus 32 (m + 260))⟩,
-  ⟨"operand2", .mux 32 (bus 32 (m + 260)) (bus 32 (m + 180)) [.net (insn + 2)] (bus 32 (out + 32))⟩,
-  or1 isBranch isStore (m + 18), or1 (m + 18) isReg use2]
+/-- The bits that say where the operands are. -/
+def selects : List Cell := open Gate in [
+  any [insn + 3, n + 6] (n + 11), all [insn + 2, n + 11] (n + 12),
+  mux 1 [.net (insn + 6)] [.net (insn + 5)] (insn + 4) (n + 13), all [n + 2, n + 13] (n + 14),
+  not (n + 14) (n + 15), not filled₁ (n + 16), all [written₁, n + 16] (n + 17),
+  not filled₂ (n + 18), all [written₂, n + 18] (n + 19),
+  any [filled₁, n + 12] (o + 16), any [n + 17, n + 12] (o + 17),
+  any [filled₂, n + 15] (o + 18), any [n + 19, n + 15] (o + 19),
+  any [filled₂, insn + 6] (o + 20), any [n + 19, insn + 6] (o + 21)]
 
-/-- The target of a jump, or `pc + 4` for `jalr`; the data to store. -/
-def third : List Cell := [
-  ⟨"pc4", .binary .add false false 32 32 32 (bus 32 pc) (constBits 32 4) (bus 32 (out + 96))⟩,
-  ⟨"disp_branch", .mux 32 (immBBits insn) (constBits 32 4) [.net (insn + 2)] (bus 32 (m + 300))⟩,
-  ⟨"disp", .mux 32 (bus 32 (m + 300)) (immJBits insn) [.net (insn + 3)] (bus 32 (m + 340))⟩,
-  ⟨"target", .binary .add false false 32 32 32 (bus 32 pc) (bus 32 (m + 340)) (bus 32 (m + 380))⟩,
-  ⟨"operand3", .mux 32 (bus 32 v2) (bus 32 (m + 380)) [.net (insn + 6)] (bus 32 (out + 64))⟩]
+/-- Net `n + k` is the inverse of bit `k` of the opcode, and `n + 20 + k` says that `funct3` is `k`. -/
+def control : List Cell := open Gate in
+  [not (insn + 2) (n + 2), not (insn + 3) (n + 3), not (insn + 4) (n + 4), not (insn + 5) (n + 5),
+    not (insn + 6) (n + 6), all [insn + 4, n + 2] (n + 10)] ++
+  [eq 3 (bus 3 (insn + 12)) (constBits 3 0) (n + 20), eq 3 (bus 3 (insn + 12)) (constBits 3 1) (n + 21),
+    eq 3 (bus 3 (insn + 12)) (constBits 3 2) (n + 22), eq 3 (bus 3 (insn + 12)) (constBits 3 3) (n + 23),
+    eq 3 (bus 3 (insn + 12)) (constBits 3 4) (n + 24), eq 3 (bus 3 (insn + 12)) (constBits 3 5) (n + 25),
+    eq 3 (bus 3 (insn + 12)) (constBits 3 6) (n + 26), eq 3 (bus 3 (insn + 12)) (constBits 3 7) (n + 27)] ++
+  [-- `minus` and `uns`
+    all [insn + 6, n + 2] (n + 30), all [n + 20, insn + 5, insn + 30] (n + 31),
+    any [n + 22, n + 23, n + 31] (n + 32), all [n + 10, n + 32] (n + 33), any [n + 30, n + 33] o,
+    mux 1 [.net (insn + 12)] [.net (insn + 13)] (insn + 14) (o + 1),
+    -- `jalr`, `ld`, `st`, `late`
+    all [insn + 6, insn + 2, n + 3] (o + 2), all [n + 6, n + 5, n + 4] (o + 3),
+    all [n + 6, insn + 5, n + 4] (o + 4), any [n + 21, n + 25] (n + 34), all [n + 10, n + 34] (n + 35),
+    all [n + 4, n + 6] (n + 36), any [n + 35, n + 36] (o + 5),
+    -- `op`
+    mux 3 (constBits 3 5) (constBits 3 2) (n + 27) (n + 50), mux 3 (bus 3 (n + 50)) (constBits 3 1) (n + 26) (n + 53),
+    mux 3 (bus 3 (n + 53)) (constBits 3 0) (n + 24) (n + 56), all [insn + 4, insn + 5] (n + 40),
+    mux 3 (constBits 3 4) (constBits 3 3) (n + 40) (n + 60),
+    mux 3 (bus 3 (n + 60)) (bus 3 (n + 56)) (n + 10) (o + 6),
+    -- `right`, `left`, `less`, `sum`
+    all [n + 10, n + 25] (o + 9), all [n + 10, n + 21] (o + 10), any [n + 22, n + 23] (n + 37),
+    all [n + 10, n + 37] (o + 11), all [insn + 6, insn + 3] (n + 39),
+    mux 1 [.net (n + 39)] [.net (n + 5)] (insn + 4) (n + 38), mux 1 [.net (n + 38)] [.net (n + 20)] (n + 10) (o + 12),
+    -- `t`
+    mux 3 [.net (insn + 12), .one, .zero] [.net (insn + 12), .zero, .one] (insn + 14) (n + 63),
+    mux 3 (constBits 3 0) (bus 3 (n + 63)) (n + 30) (n + 66), mux 3 (bus 3 (n + 66)) (constBits 3 1) (insn + 3) (o + 13),
+    any [isExec, isMem] (o + 22), all [insn + 5, n + 4, n + 2] noDst]
 
-/-- `funct3` is 0 (an addition) for the instructions that have none.  The adder subtracts for
-`sub`, and to compare. -/
-def control : List Cell := [
-  or1 isImm isReg m, or1 m isBranch (m + 8), or1 (m + 8) isMem (m + 9),
-  ⟨"funct3", .mux 3 (constBits 3 0) (bus 3 (insn + 12)) [.net (m + 9)] (bus 3 (out + 128))⟩,
-  not1 (insn + 14) (m + 10), and1 (m + 10) (insn + 13) (m + 11), and1 isReg (insn + 30) (m + 12),
-  or1 (m + 11) (m + 12) (m + 13), and1 m (m + 13) (m + 14), or1 isBranch (m + 14) (out + 131),
-  ⟨"unsigned", .mux 1 [.net (insn + 12)] [.net (insn + 13)] [.net (insn + 14)] [.net (out + 132)]⟩,
-  or1 isReg (insn + 12) (m + 15), and1 (insn + 30) (m + 15) (out + 133),
-  or1 isExec isMem (m + 16),
-  -- the register to write: `x0` for a branch or a store
-  ⟨"no_rd", .binary .eq false false 6 6 1 (bus 6 insn) (constBits 6 0x23) [.net (m + 20)]⟩,
-  ⟨"dst", .mux 5 (bus 5 (insn + 7)) (constBits 5 0) [.net (m + 20)] (bus 5 dst)⟩]
-
-def cells : List Cell := decoder ++ first ++ second ++ third ++ control
+def cells : List Cell := decoder ++ control ++ words ++ selects
 
 /-! ## What they compute -/
+
+/-- The other operands of `pick` are not needed together. -/
+theorem pick_eq {f w : BitVec 1} {p : Bool} {word fill wrote other : Word} :
+    pick (f ||| .ofBool p) (w &&& ~~~f ||| .ofBool p) word wrote fill other =
+      if p then other else (Board.Answer.mk word f w).value fill wrote := by
+  rcases bit_cases f with rfl | rfl <;> rcases bit_cases w with rfl | rfl <;> cases p <;>
+    simp [pick, Board.Answer.value]
 
 variable {env : NetEnv} (h : ∀ c ∈ cells, cellValid env c) (t : Nat)
 include h
 
-/-- One bit of the instruction. -/
-abbrev bitAt (env : NetEnv) (t k : Nat) : Bool := (evalBitsW env t 32 (bus 32 insn)).getLsbD k
-
-theorem first_eq : let net := fun w l => evalBitsW env t w l
-    net 32 (bus 32 out) = (if bitAt env t 3 || bitAt env t 2 && !bitAt env t 6 then
-      if bitAt env t 5 && !bitAt env t 6 then 0#32 else net 32 (bus 32 pc) else net 32 (bus 32 v1)) ∧
-    net 1 [.net use1] = .ofBool !(bitAt env t 3 || bitAt env t 2 && !bitAt env t 6) := by
-  have h : ∀ c ∈ first, cellValid env c := fun c hc => h c (by simp [cells, hc])
-  gates [first, not1, and1, or1, constBits_eq] at h
-  have b := fun k (hk : k < 32) => bus_bit (env := env) (t := t) (w := 32) (lo := insn) k hk
-  simp only [h, b 2 (by decide), b 3 (by decide), b 5 (by decide), b 6 (by decide),
-    BitVec.not_ofBool, BitVec.ofBool_and_ofBool, BitVec.ofBool_or_ofBool, ofBool_eq_one, and_self]
-
-theorem second_eq : let net := fun w l => evalBitsW env t w l
-    let i := net 32 (bus 32 insn)
-    net 32 (bus 32 (out + 32)) = (if bitAt env t 2 then
-      if bitAt env t 6 then if bitAt env t 3 then 4#32 else immI i else immU i
-      else if (if bitAt env t 4 then bitAt env t 5 else bitAt env t 6) then net 32 (bus 32 v2)
-      else if bitAt env t 5 && !bitAt env t 4 then immS i else immI i) ∧
-    net 1 [.net use2] = net 1 [.net isBranch] ||| net 1 [.net isStore] ||| net 1 [.net isReg] := by
-  have h : ∀ c ∈ second, cellValid env c := fun c hc => h c (by simp [cells, hc])
-  gates [second, not1, and1, or1, constBits_eq, immI_eq, immU_eq, immS_eq] at h
-  have b := fun k (hk : k < 32) => bus_bit (env := env) (t := t) (w := 32) (lo := insn) k hk
-  have ite : ∀ (p : Prop) [Decidable p] (x y : Bool), (if p then BitVec.ofBool x else .ofBool y) =
-    .ofBool (if p then x else y) := by intros; split <;> rfl
-  simp only [h, b 2 (by decide), b 3 (by decide), b 4 (by decide), b 5 (by decide), b 6 (by decide),
-    BitVec.not_ofBool, BitVec.ofBool_and_ofBool, ite, ofBool_eq_one, and_self]
-
-theorem third_eq : let net := fun w l => evalBitsW env t w l
-    let i := net 32 (bus 32 insn)
-    net 32 (bus 32 (out + 96)) = net 32 (bus 32 pc) + 4#32 ∧
-    net 32 (bus 32 (out + 64)) = if bitAt env t 6 then net 32 (bus 32 pc) +
-      (if bitAt env t 3 then immJ i else if bitAt env t 2 then 4#32 else immB i)
-      else net 32 (bus 32 v2) := by
-  have h : ∀ c ∈ third, cellValid env c := fun c hc => h c (by simp [cells, hc])
-  gates [third, constBits_eq, immB_eq, immJ_eq] at h
-  have b := fun k (hk : k < 32) => bus_bit (env := env) (t := t) (w := 32) (lo := insn) k hk
-  simp only [h, b 2 (by decide), b 3 (by decide), b 6 (by decide), ofBool_eq_one, and_self]
-
-theorem control_eq : let net := fun w l => evalBitsW env t w l
-    let i := net 32 (bus 32 insn)
-    let arith := net 1 [.net isImm] ||| net 1 [.net isReg]
-    net 3 (bus 3 (out + 128)) = (if arith ||| net 1 [.net isBranch] ||| net 1 [.net isMem] = 1#1 then
-      funct3 i else 0#3) ∧
-    net 1 [.net (out + 131)] = net 1 [.net isBranch] ||| arith &&&
-      (.ofBool (!(funct3 i).getLsbD 2 && (funct3 i).getLsbD 1) ||| net 1 [.net isReg] &&& altBit i) ∧
-    net 1 [.net (out + 132)] = Alu.unsigned (funct3 i) ∧
-    net 1 [.net (out + 133)] = altBit i &&& (net 1 [.net isReg] ||| .ofBool ((funct3 i).getLsbD 0)) ∧
-    net 1 [.net (m + 16)] = net 1 [.net isExec] ||| net 1 [.net isMem] ∧
-    net 5 (bus 5 dst) = Rv32.rd i := by
-  have h : ∀ c ∈ control, cellValid env c := fun c hc => h c (by simp [cells, hc])
-  gates [control, not1, and1, or1, constBits_eq] at h
-  have f := field (env := env) (t := t) (i := insn) 12 3
-  have b := fun k (hk : k < 3) => bus_bit (env := env) (t := t) (w := 3) (lo := insn + 12) k hk
-  have b₃ := bus_bit (env := env) (t := t) (w := 7) (lo := insn + 25) 5 (by omega)
-  rw [field (i := insn) 25 7] at b₃
-  rw [f] at b
-  have b₀ := b 0 (by decide)
-  have b₁ := b 1 (by decide)
-  have b₂ := b 2 (by decide)
-  simp only [Nat.add_assoc, Nat.reduceAdd, Nat.add_zero] at b₀ b₁ b₂ b₃
-  have op := field (env := env) (t := t) (i := insn) 0 6
-  rw [Nat.add_zero] at op
-  simp only [h, f, b₀, b₁, b₂, b₃, op, field (i := insn) 7 5, true_and]
-  refine ⟨?_, ?_, ?_⟩
-  · simp only [BitVec.not_ofBool, BitVec.ofBool_and_ofBool, altBit]
-  · simp only [Alu.unsigned, ofBool_eq_one]
-    split <;> rfl
-  · simp only [Rv32.rd, ofBool_eq_one]
-    grind
+/-- The words of the operands. -/
+abbrev operand₁ (env : NetEnv) (t : Nat) : Word := (Board.Answer.mk (evalBitsW env t 32 (bus 32 v1))
+  (evalBitsW env t 1 [.net filled₁]) (evalBitsW env t 1 [.net written₁])).value
+    (evalBitsW env t 32 (bus 32 filling)) (evalBitsW env t 32 (bus 32 writing))
+abbrev operand₂ (env : NetEnv) (t : Nat) : Word := (Board.Answer.mk (evalBitsW env t 32 (bus 32 v2))
+  (evalBitsW env t 1 [.net filled₂]) (evalBitsW env t 1 [.net written₂])).value
+    (evalBitsW env t 32 (bus 32 filling)) (evalBitsW env t 32 (bus 32 writing))
 
 omit h in
-theorem bits_eq : microOf (evalBitsW env t 140 bits) =
-    let net := fun w l => evalBitsW env t w l
-    ⟨net 32 (bus 32 out), net 32 (bus 32 (out + 32)), net 32 (bus 32 (out + 64)),
-      net 32 (bus 32 (out + 96)), net 3 (bus 3 (out + 128)), net 1 [.net (out + 131)],
-      net 1 [.net (out + 132)], net 1 [.net (out + 133)], net 1 [.net isJalr], net 1 [.net isJal],
-      net 1 [.net isBranch], net 1 [.net isMem], net 1 [.net isStore], net 1 [.net (m + 16)]⟩ := by
+/-- What `bits` says, on the nets. -/
+theorem micro_eq : microOf (evalBitsW env t 284 bits) =
+    let net := fun k => evalBitsW env t 1 [.net k]
+    let word := fun k => evalBitsW env t 32 (bus 32 k)
+    { a := pick (net (o + 16)) (net (o + 17)) (word v1) (word writing) (word filling) (word pc)
+      b := pick (net (o + 18)) (net (o + 19)) (word v2) (word writing) (word filling) (word imm)
+      c := pick (net (o + 20)) (net (o + 21)) (word v2) (word writing) (word filling) (word pc4)
+      pc4 := word pc4, target := word target, f3 := evalBitsW env t 3 (bus 3 (insn + 12)), minus := net o
+      uns := net (o + 1), alt := net (insn + 30), jalr := net (o + 2), ld := net (o + 3), st := net (o + 4)
+      late := net (o + 5), op := evalBitsW env t 3 (bus 3 (o + 6)), right := net (o + 9), left := net (o + 10)
+      less := net (o + 11), sum := net (o + 12), t := evalBitsW env t 3 (bus 3 (o + 13)), legal := net (o + 22) } := by
   simp only [microOf, extract_bits, Nat.reduceAdd, Nat.reduceLeDiff]
   rfl
 
-/-- **What goes into `d` is what the instruction does.** -/
-theorem decode_eq : let net := fun w l => evalBitsW env t w l
-    (microOf (net 140 bits)).token =
-      does (net 32 (bus 32 pc)) (net 32 (bus 32 v1)) (net 32 (bus 32 v2)) (net 32 (bus 32 insn)) := by
-  have hd : ∀ c ∈ decoder, cellValid env c := fun c hc => h c (by simp [cells, hc])
-  have hk := decoder_eq hd t
-  obtain ⟨k₁, k₂, k₃, k₄, k₅, k₆, k₇, k₈⟩ := kinds hd t
-  obtain ⟨a, -⟩ := first_eq h t
-  obtain ⟨b, -⟩ := second_eq h t
-  obtain ⟨p, c⟩ := third_eq h t
-  obtain ⟨f, mi, un, al, le, -⟩ := control_eq h t
-  dsimp only at *
-  rw [bits_eq]
-  dsimp only
-  rw [a, b, c, p, f, mi, un, al, le]
-  have low : ∀ k < 7, bitAt env t k = (opcode (evalBitsW env t 32 (bus 32 insn))).getLsbD k := by
-    intro k hk
-    simp [hk]
-  simp only [low 2 (by decide), low 3 (by decide), low 4 (by decide), low 5 (by decide),
-    low 6 (by decide), k₃, k₄, k₅, k₆, k₇, k₈]
-  clear low a b c p f mi un al le k₁ k₂ k₃ k₄ k₅ k₆ k₇ k₈ hd h
-  generalize evalBitsW env t 32 (bus 32 insn) = i at *
-  generalize evalBitsW env t 32 (bus 32 pc) = pc at *
-  generalize evalBitsW env t 32 (bus 32 v1) = v₁ at *
-  generalize evalBitsW env t 32 (bus 32 v2) = v₂ at *
-  generalize evalBitsW env t 1 [.net isExec] = ex at *
-  generalize evalBitsW env t 1 [.net isMem] = me at *
-  cases hdec : decodeRV32I i with
-  | none =>
-    simp only [hdec, kind, Prod.mk.injEq] at hk
-    simp [does, hdec, Micro.token, hk]
-  | some dec =>
-    have sh := shape hdec
-    simp only [does, hdec, Option.map_some]
-    cases dec <;> simp only [hdec, kind, Prod.mk.injEq] at hk <;> simp only [Datapath.Shape] at sh <;>
-      obtain ⟨rfl, rfl⟩ := hk <;> 
-      simp [sh, act, Act.op]
-    case lui => simp [Micro.token_add]
-    case auipc => simp [Micro.token_add]
-    case jal => simp [Micro.token_jump]
-    case jalr => simp [Micro.token_jalr]
-    case branch => simp [Micro.token_branch sh.2.2.2.1 sh.2.2.2.2]
-    case load => simp [Micro.token_mem]
-    case store => simp [Micro.token_mem]
-    -- arithmetic
-    all_goals
-      have bits : i[12] = (funct3 i).getLsbD 0 ∧ i[13] = (funct3 i).getLsbD 1 ∧
-        i[14] = (funct3 i).getLsbD 2 ∧ altBit i = .ofBool i[30] := by simp [altBit]
-    case opImm op _ _ imm =>
-      obtain ⟨-, -, rfl, same⟩ := sh
-      simp only [bits, BitVec.ofBool_and_ofBool] at same ⊢
-      rw [same, Micro.token_alu ?_ ?_ rfl] <;> clear same <;> generalize funct3 i = f <;>
-        generalize i[30] = s <;> revert f s <;> decide
-    case opReg =>
-      simp only [bits]
-      rw [Micro.token_alu ?_ ?_ rfl] <;> generalize funct3 i = f <;> generalize i[30] = s <;>
-        revert f s <;> decide
+/-- One bit of the instruction. -/
+abbrev bitAt (env : NetEnv) (t k : Nat) : Bool := (evalBitsW env t 32 (bus 32 insn)).getLsbD k
 
-/-- The other instructions do not depend on the words that are not asked for. -/
-theorem enough : let net := fun w l => evalBitsW env t w l
-    Pipeline.Enough (net 32 (bus 32 insn)) (Board.opt (net 1 [.net use1]) (net 5 (bus 5 (insn + 15))),
-      Board.opt (net 1 [.net use2]) (net 5 (bus 5 (insn + 20))), net 5 (bus 5 dst)) := by
-  have hd : ∀ c ∈ decoder, cellValid env c := fun c hc => h c (by simp [cells, hc])
-  obtain ⟨-, -, -, -, k₅, k₆, -, k₈⟩ := kinds hd t
-  obtain ⟨-, u₁⟩ := first_eq h t
-  obtain ⟨-, u₂⟩ := second_eq h t
-  obtain ⟨-, -, -, -, -, d⟩ := control_eq h t
-  dsimp only at *
-  have low : ∀ k < 7, bitAt env t k = (opcode (evalBitsW env t 32 (bus 32 insn))).getLsbD k := by
-    intro k hk
-    simp [hk]
-  rw [u₁, u₂, d, k₅, k₆, k₈, low 2 (by decide), low 3 (by decide), low 6 (by decide), field 15 5, field 20 5]
-  clear low d u₁ u₂ k₅ k₆ k₈ hd h
-  generalize evalBitsW env t 32 (bus 32 insn) = i at *
-  refine ⟨?_, ?_, rfl⟩ <;> dsimp only <;> cases hdec : decodeRV32I i with
-  | none => simp [does, hdec]
-  | some dec =>
-    have sh := shape hdec
-    cases dec <;> simp only [Datapath.Shape] at sh <;>
-      simp [does, hdec, sh, act, Act.op, Board.opt, rs1, rs2, clean, memReq]
+omit h in
+theorem bit (k : Nat) (hk : k < 32) : evalBitsW env t 1 [.net (insn + k)] = .ofBool (bitAt env t k) :=
+  bus_bit k hk
+
+theorem words_eq : let word := fun k => evalBitsW env t 32 (bus 32 k)
+    let i := word insn
+    word imm = (if bitAt env t 2 then if bitAt env t 6 then if bitAt env t 3 then 4#32 else immI i else immU i
+      else if bitAt env t 5 && !bitAt env t 4 then immS i else immI i) ∧
+    word pc4 = word pc + 4#32 ∧ word target = word pc + if bitAt env t 3 then immJ i else immB i := by
+  have w : ∀ c ∈ words, cellValid env c := fun c hc => h c (by simp [cells, hc])
+  have n₄ := h (Gate.not (insn + 4) (n + 4)) (by simp [cells, control])
+  simp only [words] at w
+  gates! [immI_eq, immU_eq, immS_eq, immB_eq, immJ_eq] at w n₄
+  simp only [w, n₄, bit _ 2 (by decide), bit _ 3 (by decide), bit _ 4 (by decide), bit _ 5 (by decide),
+    bit _ 6 (by decide), BitVec.not_ofBool, BitVec.ofBool_and_ofBool, ofBool_eq_one, and_self]
+
+theorem operands_eq : let net := fun k => evalBitsW env t 1 [.net k]
+    let b := bitAt env t
+    (∀ w x y z, pick (net (o + 16)) (net (o + 17)) w x y z = if b 2 && (b 3 || !b 6) then z else
+      (Board.Answer.mk w (net filled₁) (net written₁)).value y x) ∧
+    (∀ w x y z, pick (net (o + 18)) (net (o + 19)) w x y z = if !b 2 && (if b 4 then b 5 else b 6) then
+      (Board.Answer.mk w (net filled₂) (net written₂)).value y x else z) ∧
+    (∀ w x y z, pick (net (o + 20)) (net (o + 21)) w x y z = if b 6 then z else
+      (Board.Answer.mk w (net filled₂) (net written₂)).value y x) := by
+  have s : ∀ c ∈ selects, cellValid env c := fun c hc => h c (by simp [cells, hc])
+  have n₂ := h (Gate.not (insn + 2) (n + 2)) (by simp [cells, control])
+  have n₆ := h (Gate.not (insn + 6) (n + 6)) (by simp [cells, control])
+  simp only [selects] at s
+  gates! [] at s n₂ n₆
+  have ite : ∀ (p : Prop) [Decidable p] (x y : Bool), (if p then BitVec.ofBool x else .ofBool y) =
+    .ofBool (if p then x else y) := by intros; split <;> rfl
+  simp only [s, n₂, n₆, bit _ 2 (by decide), bit _ 3 (by decide), bit _ 4 (by decide), bit _ 5 (by decide),
+    bit _ 6 (by decide), BitVec.not_ofBool, BitVec.ofBool_and_ofBool, BitVec.ofBool_or_ofBool, ite, ofBool_eq_one]
+  refine ⟨?_, ?_, ?_⟩ <;> intros <;> rw [pick_eq]
+  generalize (!bitAt env t 2 && if bitAt env t 4 = true then bitAt env t 5 else bitAt env t 6) = x
+  cases x <;> rfl
+
+/-- The control bits, for the bits `b` of the opcode and `f` of `funct3`. -/
+theorem control_eq : let net := fun k => evalBitsW env t 1 [.net k]
+    let b := bitAt env t
+    let f := funct3 (evalBitsW env t 32 (bus 32 insn))
+    let arith := b 4 && !b 2
+    net o = .ofBool (b 6 && !b 2 || arith && (f == 2#3 || f == 3#3 || f == 0#3 && b 5 && b 30)) ∧
+    net (o + 1) = Alu.unsigned f ∧ net (o + 2) = .ofBool (b 6 && b 2 && !b 3) ∧
+    net (o + 3) = .ofBool (!b 6 && !b 5 && !b 4) ∧ net (o + 4) = .ofBool (!b 6 && b 5 && !b 4) ∧
+    net (o + 5) = .ofBool (arith && (f == 1#3 || f == 5#3) || !b 4 && !b 6) ∧
+    evalBitsW env t 3 (bus 3 (o + 6)) = (if arith then if f = 4#3 then 0#3 else if f = 6#3 then 1#3
+      else if f = 7#3 then 2#3 else 5#3 else if b 4 && b 5 then 3#3 else 4#3) ∧
+    net (o + 9) = .ofBool (arith && f == 5#3) ∧ net (o + 10) = .ofBool (arith && f == 1#3) ∧
+    net (o + 11) = .ofBool (arith && (f == 2#3 || f == 3#3)) ∧
+    net (o + 12) = .ofBool (if arith then f == 0#3 else if b 4 then !b 5 else b 6 && b 3) ∧
+    evalBitsW env t 3 (bus 3 (o + 13)) = (if b 3 then 1#3 else if b 6 && !b 2 then
+      if f.getLsbD 2 then 4#3 ||| (f &&& 1#3) else 2#3 ||| (f &&& 1#3) else 0#3) ∧
+    net noDst = .ofBool (b 5 && !b 4 && !b 2) := by
+  have k : ∀ c ∈ control, cellValid env c := fun c hc => h c (by simp [cells, hc])
+  simp only [control, List.cons_append, List.nil_append] at k
+  gates! [] at k
+  have f : _ = funct3 _ := field (env := env) (t := t) (i := insn) 12 3
+  have low := fun k (hk : k < 3) => bus_bit (env := env) (t := t) (w := 3) (lo := insn + 12) k hk
+  rw [f] at low
+  have f₀ := low 0 (by decide)
+  have f₁ := low 1 (by decide)
+  have f₂ := low 2 (by decide)
+  simp only [Nat.add_assoc, Nat.reduceAdd, Nat.add_zero] at f₀ f₁ f₂
+  have ite : ∀ (p : Prop) [Decidable p] (x y : Bool), (if p then BitVec.ofBool x else .ofBool y) =
+    .ofBool (if p then x else y) := by intros; split <;> rfl
+  have code : ∀ a b c : Bit, evalBitsW env t 3 [a, b, c] = evalBitsW env t 1 [c] ++ (evalBitsW env t 1 [b] ++ evalBitsW env t 1 [a]) := by
+    intro a b c
+    rw [show [a, b, c] = [a] ++ ([b] ++ [c]) from rfl, append_eq (m := 2) (n := 1) rfl, append_eq (m := 1) (n := 1) rfl]
+    apply BitVec.eq_of_getLsbD_eq
+    grind
+  simp only [k, f, f₀, f₁, f₂, code, bit _ 2 (by decide), bit _ 3 (by decide), bit _ 4 (by decide), bit _ 5 (by decide),
+    bit _ 6 (by decide), bit _ 30 (by decide), BitVec.not_ofBool, BitVec.ofBool_and_ofBool, BitVec.ofBool_or_ofBool, ite,
+    ofBool_eq_one, zero_bit, one_bit]
+  clear k f low f₀ f₁ f₂ ite code
+  generalize funct3 (evalBitsW env t 32 (bus 32 insn)) = f
+  simp only [Alu.unsigned]
+  generalize bitAt env t 2 = b₂
+  generalize bitAt env t 3 = b₃
+  generalize bitAt env t 4 = b₄
+  generalize bitAt env t 5 = b₅
+  generalize bitAt env t 6 = b₆
+  generalize bitAt env t 30 = b₇
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  case refine_7 => simp
+  case refine_12 =>
+    have (f : BitVec 3) : 1#1 ++ (0#1 ++ BitVec.ofBool (f.getLsbD 0)) = 4#3 ||| f &&& 1#3 ∧
+      0#1 ++ (1#1 ++ BitVec.ofBool (f.getLsbD 0)) = 2#3 ||| f &&& 1#3 := by revert f; decide
+    simp only [this]
+  all_goals simp [Bool.and_assoc, Bool.or_assoc]
+
+theorem bits_eq : microOf (evalBitsW env t 284 bits) =
+    .decode (evalBitsW env t 32 (bus 32 pc)) (operand₁ env t) (operand₂ env t)
+      (evalBitsW env t 32 (bus 32 insn)) (evalBitsW env t 1 [.net (o + 22)]) := by
+  obtain ⟨w₁, w₂, w₃⟩ := words_eq h t
+  obtain ⟨p₁, p₂, p₃⟩ := operands_eq h t
+  obtain ⟨c₁, c₂, c₃, c₄, c₅, c₆, c₇, c₈, c₉, c₁₀, c₁₁, c₁₂, -⟩ := control_eq h t
+  dsimp only at w₁ w₂ w₃ p₁ p₂ p₃ c₁ c₂ c₃ c₄ c₅ c₆ c₇ c₈ c₉ c₁₀ c₁₁ c₁₂
+  rw [micro_eq]
+  simp only [p₁, p₂, p₃, w₁, w₂, w₃, c₁, c₂, c₃, c₄, c₅, c₆, c₇, c₈, c₉, c₁₀, c₁₁, c₁₂, field (i := insn) 12 3,
+    bit _ 30 (by decide)]
+  rfl
+
+/-- **What goes into `d` is what the instruction does.** -/
+theorem decode_eq : (microOf (evalBitsW env t 284 bits)).token =
+    does (evalBitsW env t 32 (bus 32 pc)) (operand₁ env t) (operand₂ env t) (evalBitsW env t 32 (bus 32 insn)) := by
+  have k := h (Gate.any [isExec, isMem] (o + 22)) (by simp [cells, control])
+  gates! [] at k
+  have d := decoder_eq (fun c hc => h c (by simp [cells, hc])) t
+  rw [bits_eq h, Micro.decode_token]
+  rw [k, ← d]
+
+theorem kept : Kept (evalBitsW env t 284 bits) := by
+  rw [Kept, bits_eq h]
+  exact ⟨Micro.decode_late, Micro.decode_one⟩
+
+/-- What the scoreboard is asked for is enough. -/
+theorem enough : Pipeline.Enough (evalBitsW env t 32 (bus 32 insn)) (some (evalBitsW env t 5 (bus 5 (insn + 15))),
+    Board.opt (evalBitsW env t 1 [.net (insn + 5)]) (evalBitsW env t 5 (bus 5 (insn + 20))),
+    if evalBitsW env t 1 [.net noDst] = 1#1 then 0#5 else evalBitsW env t 5 (bus 5 (insn + 7))) := by
+  have d := (control_eq h t).2.2.2.2.2.2.2.2.2.2.2.2
+  dsimp only at d
+  rw [d, field (i := insn) 15 5, field (i := insn) 20 5, field (i := insn) 7 5, bit _ 5 (by decide)]
+  simp only [ofBool_eq_one]
+  exact Micro.enough
 
 end Graphiti.AtomicActions.Rv32.Decode
 
-#print axioms Graphiti.AtomicActions.Rv32.Decode.enough
 #print axioms Graphiti.AtomicActions.Rv32.Decode.decode_eq
+#print axioms Graphiti.AtomicActions.Rv32.Decode.enough

@@ -24,6 +24,9 @@ that fire are read (`CM.OneOrder`).
 `Schedule.cycle` is the proof, once for all designs: the calls that the wires show in a
 cycle are those of the rules that fire, and those of the ports.  What is left to a design
 is its data: the gates that compute the values, and what they compute.
+
+A design that must be fast can have its own control.  `Schedule.Fired` is what this must ensure,
+and `Fired.cycle` gives the same result.
 -/
 
 namespace Graphiti.AtomicActions.Lowering
@@ -352,10 +355,74 @@ theorem place (ok : s.Ok) {os} (nets : s.Nets env t os) {r} (hr : r ∈ s.rules)
   rw [pick_refs (nets.refs ▸ (ok.calls r hr).2)]
   exact List.mem_append_left _ (List.mem_map_of_mem hr)
 
-/-- **The gates are right.**  In every cycle, the calls that the wires show are those of the
-rules that fire, and those of the ports. -/
-theorem cycle (ok : s.Ok) (h : ∀ c ∈ s.gates, cellValid env c) {os : List Offer}
-    (nets : s.Nets env t os) :
+/-- What the control of a netlist must ensure in a cycle.  The generated gates do, but a design
+can also have its own gates: for example, when two rules never fire together for a reason that
+only the design knows, none of them has to wait for the other. -/
+structure Fired (s : Schedule) (env : NetEnv) (t : Nat) : Prop where
+  can : ∀ r ∈ s.rules, On env t (.net r.net) → ∀ m ∈ s.methods, m.ref ∈ r.calls → On env t m.can
+  apart : ∀ r ∈ s.rules, ∀ q ∈ s.rules, q ≠ r → On env t (.net r.net) → On env t (.net q.net) →
+    q.calls.Disjoint r.calls
+  asked : ∀ m ∈ s.methods, s.callers m ≠ [] →
+    (On env t m.ask ↔ ∃ r ∈ s.callers m, On env t (.net r.net))
+
+theorem gates_fired (h : ∀ c ∈ s.gates, cellValid env c) : s.Fired env t where
+  can r hr on m hm hc := (fires h hr).mp on _ (List.mem_append_left _ (List.mem_append_left _
+    (List.mem_map_of_mem (List.mem_filter.mpr ⟨hm, by simpa using hc⟩))))
+  apart _ hr _ hq := exclusive h hr hq
+  asked _ hm := asked h hm
+
+/-- The net is 1 when the rule fires. -/
+abbrev _root_.Graphiti.AtomicActions.Lowering.Rule.Has (r : Rule) (n : Nat) : Prop := ∃ b ∈ .net r.net :: r.guard, b = .net n
+
+/-- What a design with its own gates has to check about its schedule.  Here the `guard` of a rule
+lists the nets that are 1 when it fires.  `opposites` are pairs of nets that are never 1 together,
+and `asks` says which nets are the "or" of others. -/
+structure Covers (s : Schedule) (opposites : List (Nat × Nat)) (asks : List (Nat × List Nat)) : Prop where
+  can : ∀ r ∈ s.rules, ∀ m ∈ s.methods, m.ref ∈ r.calls → m.can = .one ∨ ∃ b ∈ r.guard, b = m.can
+  apart : ∀ r ∈ s.rules, ∀ q ∈ s.rules, q = r ∨ q.calls.apart r.calls = true ∨ ∃ p ∈ opposites,
+    r.Has p.1 ∧ q.Has p.2 ∨ q.Has p.1 ∧ r.Has p.2
+  asks : ∀ m ∈ s.methods, s.callers m = [] ∨ (s.callers m).map (fun r => .net r.net) = [m.ask] ∨
+    ∃ p ∈ asks, m.ask = .net p.1 ∧ (s.callers m).map (·.net) = p.2
+
+instance {opposites asks} : Decidable (s.Covers opposites asks) :=
+  decidable_of_iff (_ ∧ _ ∧ _) ⟨fun h => ⟨h.1, h.2.1, h.2.2⟩, fun h => ⟨h.can, h.apart, h.asks⟩⟩
+
+/-- The rest is about the gates. -/
+theorem Covers.fired {opposites asks} (h : s.Covers opposites asks)
+    (guards : ∀ r ∈ s.rules, On env t (.net r.net) → ∀ b ∈ r.guard, On env t b)
+    (never : ∀ p ∈ opposites, On env t (.net p.1) → ¬ On env t (.net p.2))
+    (ors : ∀ p ∈ asks, On env t (.net p.1) ↔ ∃ n ∈ p.2, On env t (.net n)) : s.Fired env t where
+  can r hr on m hm hc := by
+    rcases h.can r hr m hm hc with e | ⟨b, hb, e⟩
+    · simp [on_iff, e, evalBit]
+    · exact e ▸ guards r hr on b hb
+  apart r hr q hq hne on on' := by
+    have all : ∀ r ∈ s.rules, On env t (.net r.net) → ∀ b ∈ .net r.net :: r.guard, On env t b := by
+      intro r hr on b hb
+      rcases List.mem_cons.mp hb with rfl | hb
+      · exact on
+      · exact guards r hr on b hb
+    rcases h.apart r hr q hq with e | e | ⟨p, hp, e⟩
+    · exact absurd e hne
+    · intro c hc hc'
+      simp only [Place.apart, List.all_eq_true] at e
+      have := e c hc
+      simp at this
+      exact this c hc' rfl
+    · have := never p hp
+      grind
+  asked m hm hc := by
+    rcases h.asks m hm with e | e | ⟨p, hp, e, e'⟩
+    · exact absurd e hc
+    · have : (∃ r ∈ s.callers m, On env t (.net r.net)) ↔
+          ∃ b ∈ (s.callers m).map (fun r => Bit.net r.net), On env t b := by simp
+      simp [this, e]
+    · rw [e, ors p hp, ← e']
+      simp
+
+/-- **The calls of a cycle** that the wires show are those of the rules that fire, and those of
+the ports. -/
+theorem Fired.cycle (ok : s.Ok) (h : s.Fired env t) {os : List Offer} (nets : s.Nets env t os) :
     (os.flatMap Offer.shown).Perm
       (((s.rules.filter fun r => On env t (.net r.net)).map fun r => pick os r.calls).flatten ++
         (os.filter fun o => s.rules.all fun r => decide (o.ev.ref ∉ r.calls)).flatMap Offer.shown) := by
@@ -373,22 +440,28 @@ theorem cycle (ok : s.Ok) (h : ∀ c ∈ s.gates, cellValid env c) {os : List Of
   · refine List.nodup_flatten.mpr ⟨fun p hp => (fired p hp).1, List.pairwise_map.mpr ?_⟩
     refine (ok.rules.filter _).imp_of_mem fun {a b} ha hb hne => ?_
     simp only [List.mem_filter, decide_eq_true_eq] at ha hb
-    exact exclusive h hb.1 ha.1 hne hb.2 ha.2
+    exact h.apart b hb.1 a ha.1 hne hb.2 ha.2
   · intro o ho hf
     obtain ⟨m, hm, he⟩ := List.mem_map.mp (nets ▸ List.mem_map_of_mem ho)
     simp only [Prod.mk.injEq] at he
     have hc : s.callers m ≠ [] := by
       simp only [callers, ne_eq, List.filter_eq_nil_iff]
       grind
-    rw [← he.1, ← he.2.1, ← he.2.2, show evalBitsW env t 1 [m.ask] = 1#1 ↔ _ from asked h hm hc]
+    rw [← he.1, ← he.2.1, ← he.2.2, show evalBitsW env t 1 [m.ask] = 1#1 ↔ _ from h.asked m hm hc]
     simp only [callers, List.mem_filter, List.mem_map, decide_eq_true_eq]
     constructor
     · rintro ⟨-, r, ⟨hr, hmr⟩, hon⟩
       exact ⟨_, ⟨r, ⟨hr, hon⟩, rfl⟩, hmr⟩
     · rintro ⟨_, ⟨r, ⟨hr, hon⟩, rfl⟩, hmr⟩
-      refine ⟨(fires h hr).mp hon _ (?_ : m.can ∈ _), r, ⟨hr, hmr⟩, hon⟩
-      exact List.mem_append_left _ (List.mem_append_left _
-        (List.mem_map_of_mem (List.mem_filter.mpr ⟨hm, by simpa using hmr⟩)))
+      exact ⟨h.can r hr hon m hm hmr, r, ⟨hr, hmr⟩, hon⟩
+
+/-- **The gates are right.** -/
+theorem cycle (ok : s.Ok) (h : ∀ c ∈ s.gates, cellValid env c) {os : List Offer}
+    (nets : s.Nets env t os) :
+    (os.flatMap Offer.shown).Perm
+      (((s.rules.filter fun r => On env t (.net r.net)).map fun r => pick os r.calls).flatten ++
+        (os.filter fun o => s.rules.all fun r => decide (o.ev.ref ∉ r.calls)).flatMap Offer.shown) :=
+  (gates_fired h).cycle ok nets
 
 end Schedule
 

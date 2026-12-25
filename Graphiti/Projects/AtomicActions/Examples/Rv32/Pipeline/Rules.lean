@@ -16,9 +16,9 @@ for the six ports (`port_step`).
 
 `order`: the circuits of the parts leave one order for the rules of a cycle.  It goes from the
 last stage to the first, so that each stage can refill in the cycle that empties it:
-`retire`/`loaded`/`store`/`finish`, then `drop`/`exec`/`load`, then `decode`, then `fetch`.
-The parts are made for this order: `x.rd` sees the value that `x.fill` brings, and `p.come` finds
-the place that `p.run` leaves.
+`retire`/`loaded`/`store`/`finish`, then `drop`/`exec`/`load`, then `decode`/`lose`, then `fetch`.
+The parts are made for this order: `x.rd` sees the values that `x.wr` and `x.fill` bring, and
+`p.come` finds the place that `p.run` leaves.
 -/
 
 namespace Graphiti.AtomicActions.Rv32.Pipeline
@@ -103,27 +103,32 @@ def decodes (f : Fetched) (o : Issue) (t : Token) : List (Ev String) :=
   [.out (port "ib" "recv") ⟨_, f⟩, .out (port "x" "rd") ⟨_, o⟩, .inp (port "p" "come") ⟨_, f.1⟩,
     .inp (port "d" "enq") ⟨_, t⟩]
 
+def loses (f : Fetched) : List (Ev String) :=
+  [.out (port "ib" "recv") ⟨_, f⟩, .inp (port "p" "lose") ⟨_, f⟩]
+
 def drops (t : Token) : List (Ev String) :=
   [.out (port "d" "deq") ⟨_, t⟩, .inp (port "p" "skip") ⟨Unit, ()⟩, .inp (port "x" "skip") ⟨Unit, ()⟩]
 
-def runs (t : Token) (next : Word) (o : Option Word) (a : Todo) : List (Ev String) :=
+def runs (t : Token) (next : Word) (o : Held) (a : Todo) : List (Ev String) :=
   [.out (port "d" "deq") ⟨_, t⟩, .inp (port "p" "run") ⟨_, next⟩, .inp (port "x" "fill") ⟨_, o⟩,
     .inp (port "e" "enq") ⟨_, a⟩]
 
-def loads (t : Token) (next : Word) (o : Option Word) (a : Todo) (q : DMemReq) : List (Ev String) :=
+def loads (t : Token) (next : Word) (o : Held) (a : Todo) (q : DMemReq) : List (Ev String) :=
   runs t next o a ++ [.inp (port "db" "send") ⟨_, q⟩]
 
-def retires (t : Todo) (w : Word) : List (Ev String) :=
-  [.out (port "e" "deq") ⟨_, t⟩, .inp (port "x" "wr") ⟨_, w⟩]
+def retires (t : Todo) (b w : Word) : List (Ev String) :=
+  [.out (port "e" "deq") ⟨_, t⟩, .out (port "x" "first") ⟨_, b⟩, .inp (port "x" "wr") ⟨_, w⟩]
 
 def answers (t : Todo) (a w : Word) : List (Ev String) :=
   [.out (port "e" "deq") ⟨_, t⟩, .out (port "db" "recv") ⟨_, a⟩, .inp (port "x" "wr") ⟨_, w⟩]
 
-def stores (t : Todo) (q : DMemReq) (w : Word) : List (Ev String) :=
-  [.out (port "e" "deq") ⟨_, t⟩, .inp (port "db" "send") ⟨_, q⟩, .inp (port "x" "wr") ⟨_, w⟩]
+def stores (t : Todo) (b : Word) (q : DMemReq) (w : Word) : List (Ev String) :=
+  [.out (port "e" "deq") ⟨_, t⟩, .out (port "x" "first") ⟨_, b⟩, .inp (port "db" "send") ⟨_, q⟩,
+    .inp (port "x" "wr") ⟨_, w⟩]
 
-def devices (t : Todo) (q : DMemReq) : List (Ev String) :=
-  [.out (port "e" "first") ⟨_, t⟩, .inp (port "mm" "send") ⟨DMemReq × Unit, (q, ())⟩]
+def devices (t : Todo) (b : Word) (q : DMemReq) : List (Ev String) :=
+  [.out (port "e" "first") ⟨_, t⟩, .out (port "x" "first") ⟨_, b⟩,
+    .inp (port "mm" "send") ⟨DMemReq × Unit, (q, ())⟩]
 
 def finishes (t : Todo) (a : Unit × Word) (w : Word) : List (Ev String) :=
   [.out (port "e" "deq") ⟨_, t⟩, .out (port "mm" "recv") ⟨_, a⟩, .inp (port "x" "wr") ⟨_, w⟩]
@@ -147,41 +152,69 @@ theorem calls_at (e : Ev String) : (calls e).map Ev.ref = callsAt e.ref := by
 
 /-! ## The schedule -/
 
-/-- The methods of the parts, with their nets, and the rules, the most urgent first.  The
-guards look at what `e` and `d` hold: see `Netlist.lean`. -/
+/-- The methods of the parts, with their nets, and the rules, with the nets that are 1 when they
+fire.  The gates are in `Netlist.lean`.  No rule waits for another one, because no two rules that
+share a call ever want to fire together: see `opposites`.
+
+Nets 7350 to 7393 are the oldest thing to do: 7350 says that it is not a request, 7380 that it is
+for a device, 7386 and 7393 that it is a store or a load; 7310 and 7311 are the inverses of the
+first two.  Net 9263 says that `d` has a load, and 7312 is its inverse; 9282 is "legal".  Net 7320
+says that `ib` has an instruction from the wrong path, and 7314 is its inverse. -/
 def control : Schedule where
-  methods := [⟨.out (port "x" "rd"), .net 7201, .net 7246⟩, ⟨.inp (port "x" "wr"), .net 7202, .net 7203⟩,
+  methods := [⟨.out (port "x" "rd"), .net 7201, .net 7246⟩, ⟨.out (port "x" "first"), .net 7202, .net 7228⟩,
+    ⟨.inp (port "x" "wr"), .net 7202, .net 7203⟩,
     ⟨.inp (port "x" "fill"), .net 7221, .net 7222⟩, ⟨.inp (port "x" "skip"), .net 7223, .net 7240⟩,
     ⟨.out (port "p" "guess"), .one, .net 7248⟩, ⟨.inp (port "p" "come"), .net 7224, .net 7246⟩,
-    ⟨.inp (port "p" "run"), .net 7204, .net 7205⟩, ⟨.inp (port "p" "skip"), .net 7206, .net 7240⟩,
-    ⟨.out (port "ib" "req"), .net 3, .net 4⟩, ⟨.out (port "ib" "recv"), .net 7207, .net 7246⟩,
+    ⟨.inp (port "p" "run"), .net 7204, .net 7222⟩, ⟨.inp (port "p" "skip"), .net 7206, .net 7240⟩,
+    ⟨.inp (port "p" "lose"), .one, .net 7250⟩,
+    ⟨.out (port "ib" "req"), .net 3, .net 4⟩, ⟨.out (port "ib" "recv"), .net 7207, .net 7252⟩,
     ⟨.inp (port "ib" "send"), .net 7208, .net 7248⟩, ⟨.inp (port "ib" "resp"), .net 6, .net 5⟩,
     ⟨.out (port "db" "req"), .net 7, .net 8⟩, ⟨.out (port "db" "recv"), .net 7209, .net 7232⟩,
     ⟨.inp (port "db" "send"), .net 7210, .net 7211⟩, ⟨.inp (port "db" "resp"), .net 10, .net 9⟩,
     ⟨.out (port "mm" "req"), .net 11, .net 12⟩, ⟨.out (port "mm" "recv"), .net 7212, .net 7230⟩,
     ⟨.inp (port "mm" "send"), .net 7213, .net 7238⟩, ⟨.inp (port "mm" "resp"), .net 14, .net 13⟩,
     ⟨.out (port "d" "deq"), .net 7214, .net 7215⟩, ⟨.inp (port "d" "enq"), .net 7216, .net 7246⟩,
-    ⟨.out (port "e" "deq"), .net 7217, .net 7218⟩, ⟨.out (port "e" "first"), .net 7217, .net 7238⟩,
-    ⟨.inp (port "e" "enq"), .net 7219, .net 7220⟩]
+    ⟨.out (port "e" "deq"), .net 7217, .net 7203⟩, ⟨.out (port "e" "first"), .net 7217, .net 7238⟩,
+    ⟨.inp (port "e" "enq"), .net 7219, .net 7222⟩]
   rules := [
-    ⟨"finish", 7230, [.out (port "e" "deq"), .out (port "mm" "recv"), .inp (port "x" "wr")],
-      [.net 7300, .net 7332]⟩,
-    ⟨"loaded", 7232, [.out (port "e" "deq"), .out (port "db" "recv"), .inp (port "x" "wr")],
-      [.net 7300, .net 7402, .net 7403]⟩,
-    ⟨"store", 7234, [.out (port "e" "deq"), .inp (port "db" "send"), .inp (port "x" "wr")],
-      [.net 7300, .net 7369, .net 7403]⟩,
-    ⟨"retire", 7236, [.out (port "e" "deq"), .inp (port "x" "wr")], [.net 7401]⟩,
-    ⟨"device", 7238, [.out (port "e" "first"), .inp (port "mm" "send")], [.net 7300, .net 7332]⟩,
-    ⟨"drop", 7240, [.out (port "d" "deq"), .inp (port "p" "skip"), .inp (port "x" "skip")], []⟩,
+    ⟨"finish", 7230, [.out (port "e" "deq"), .out (port "mm" "recv"), .inp (port "x" "wr")], 
+      [.net 7217, .net 7202, .net 7310, .net 7380, .net 7212]⟩,
+    ⟨"loaded", 7232, [.out (port "e" "deq"), .out (port "db" "recv"), .inp (port "x" "wr")], 
+      [.net 7217, .net 7202, .net 7393, .net 7311, .net 7209]⟩,
+    ⟨"store", 7234, [.out (port "e" "deq"), .out (port "x" "first"), .inp (port "db" "send"),
+      .inp (port "x" "wr")], 
+      [.net 7217, .net 7202, .net 7386, .net 7311, .net 7210]⟩,
+    ⟨"retire", 7236, [.out (port "e" "deq"), .out (port "x" "first"), .inp (port "x" "wr")], 
+      [.net 7217, .net 7202, .net 7350]⟩,
+    ⟨"device", 7238, [.out (port "e" "first"), .out (port "x" "first"), .inp (port "mm" "send")], 
+      [.net 7217, .net 7202, .net 7310, .net 7380, .net 7213]⟩,
+    ⟨"drop", 7240, [.out (port "d" "deq"), .inp (port "p" "skip"), .inp (port "x" "skip")], 
+      [.net 7214, .net 7206, .net 7223]⟩,
     ⟨"exec", 7242, [.out (port "d" "deq"), .inp (port "p" "run"), .inp (port "x" "fill"),
-      .inp (port "e" "enq")], [.net 9139, .net 7404]⟩,
+      .inp (port "e" "enq")], 
+      [.net 7214, .net 9282, .net 7204, .net 7221, .net 7219, .net 7312]⟩,
     ⟨"load", 7244, [.out (port "d" "deq"), .inp (port "p" "run"), .inp (port "x" "fill"),
-      .inp (port "e" "enq"), .inp (port "db" "send")], [.net 9139, .net 7405]⟩,
+      .inp (port "e" "enq"), .inp (port "db" "send")], 
+      [.net 7214, .net 9282, .net 7204, .net 7221, .net 7219, .net 9263, .net 7210]⟩,
     ⟨"decode", 7246, [.out (port "ib" "recv"), .out (port "x" "rd"), .inp (port "p" "come"),
-      .inp (port "d" "enq")], []⟩,
-    ⟨"fetch", 7248, [.out (port "p" "guess"), .inp (port "ib" "send")], []⟩]
+      .inp (port "d" "enq")], 
+      [.net 7207, .net 7314, .net 7201, .net 7224, .net 7216]⟩,
+    ⟨"lose", 7250, [.out (port "ib" "recv"), .inp (port "p" "lose")], 
+      [.net 7207, .net 7320]⟩,
+    ⟨"fetch", 7248, [.out (port "p" "guess"), .inp (port "ib" "send")], 
+      [.net 7208]⟩]
 
 theorem control_ok : control.Ok := by decide
+
+/-- Pairs of nets that are never 1 together. -/
+def opposites : List (Nat × Nat) := [(7380, 7311), (7350, 7310), (9263, 7312), (7320, 7314), (7204, 7206),
+  (7232, 7234), (7232, 7236), (7234, 7236), (7234, 7244)]
+
+/-- The nets that ask for a method for more than one rule. -/
+def asks : List (Nat × List Nat) := [(7203, [7230, 7232, 7234, 7236]), (7228, [7234, 7236, 7238]),
+  (7222, [7242, 7244]), (7215, [7240, 7242, 7244]), (7252, [7246, 7250]), (7211, [7234, 7244])]
+
+theorem control_covers : control.Covers opposites asks := by decide +kernel
 
 abbrev places : List Place := control.places
 
@@ -197,7 +230,7 @@ theorem init_holds (s) (h : parts.init_state s) :
     ∃ d, (pipeline mmio).toModule.init_state d ∧ Holds s d := by
   obtain ⟨⟨⟨⟨⟨⟨x, p⟩, ib⟩, db⟩, mm⟩, d⟩, e⟩ := s
   obtain ⟨⟨⟨⟨⟨⟨hx, hp⟩, hi⟩, hb⟩, hm⟩, hd⟩, he⟩ := h
-  exact ⟨ofParts _, ⟨hp, hi, hb, hm, hx, hd, he, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+  exact ⟨ofParts _, ⟨hp, hi, hb, hm, hx, hd, he, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
 
 /-- `cs` are the calls of the rule `a`, and `f` says what the rule does. -/
 macro "step_rule" a:ident cs:ident f:ident "[" ds:ident,* "]" : tactic => `(tactic| (
@@ -223,6 +256,9 @@ theorem decodes_step {f o t} (h : Decodes f o (f.1, t)) :
     Step parts (pipeline mmio).toModule Holds places (decodes f o t) [] := by
   step_rule decode decodes decode_fire [Decodes]
 
+theorem loses_step {f} : Step parts (pipeline mmio).toModule Holds places (loses f) [] := by
+  step_rule lose loses lose_fire []
+
 theorem drops_step {t} : Step parts (pipeline mmio).toModule Holds places (drops t) [] := by
   step_rule drop drops drop_fire []
 
@@ -234,26 +270,30 @@ theorem loads_step {t next o a q} (hy : Loads t (next, o) (a, q)) :
     Step parts (pipeline mmio).toModule Holds places (loads t next o a q) [] := by
   step_rule load loads load_fire []
 
-theorem retires_step {t w} (h : Retires t w) :
-    Step parts (pipeline mmio).toModule Holds places (retires t w) [] := by
-  step_rule retire retires retire_fire [Retires]
+theorem retires_step {t b w} (h : Retires t b w) :
+    Step parts (pipeline mmio).toModule Holds places (retires t b w) [] := by
+  obtain ⟨f, rfl, rfl⟩ := h
+  step_rule retire retires retire_fire []
 
 theorem answers_step {t a w} (h : Loaded mmio t a w) :
     Step parts (pipeline mmio).toModule Holds places (answers t a w) [] := by
   obtain ⟨hl, q, r, rfl, rfl⟩ := h
   step_rule loaded answers loaded_fire [Todo.loads]
 
-theorem stores_step {t q w} (h : Stores mmio t q w) :
-    Step parts (pipeline mmio).toModule Holds places (stores t q w) [] := by
-  step_rule store stores store_fire [Stores]
+theorem stores_step {t b q w} (h : Stores mmio t b (q, w)) :
+    Step parts (pipeline mmio).toModule Holds places (stores t b q w) [] := by
+  obtain ⟨hs, q', r, rfl, rfl⟩ := h
+  step_rule store stores store_fire []
 
-theorem devices_step {t q} (h : Asks mmio t (q, ())) :
-    Step parts (pipeline mmio).toModule Holds places (devices t q) [] := by
-  step_rule device devices device_fire [Asks]
+theorem devices_step {t b q} (h : Asks mmio t b (q, ())) :
+    Step parts (pipeline mmio).toModule Holds places (devices t b q) [] := by
+  obtain ⟨q', r, rfl, hd, rfl⟩ := h
+  step_rule device devices device_fire []
 
 theorem finishes_step {t a w} (h : Finishes t a w) :
     Step parts (pipeline mmio).toModule Holds places (finishes t a w) [] := by
-  step_rule finish finishes finish_fire [Finishes]
+  obtain ⟨q', r, rfl, rfl⟩ := h
+  step_rule finish finishes finish_fire []
 
 /-- The same for the ports. -/
 theorem port_step {v : Wires} : ∀ e ∈ pins.handshakes v,

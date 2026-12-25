@@ -17,12 +17,20 @@ import Graphiti.Projects.AtomicActions.Lowering.Ram
 
 **Right or wrong path.**  Whether this address is `want` is known at the start of a cycle: it
 was compared in the cycle before, when the instruction came.  The new `want` was computed in
-that cycle too, so the address is compared with each value that `want` can get.  Only after an
-indirect jump the comparison takes one cycle more (`known`).
+that cycle too, and it is not known early if a branch is taken.  So two addresses are kept, the
+target of the jump (`far`) and the other one (`near`), with a bit that says which one is `want`,
+and there is one comparison with each.  After an indirect jump the comparison takes one cycle
+more (`late`).
 
-**The guess.**  A table of 32 jumps gives the target of the last jump at each address, and
-otherwise the guess is the next word.  The first instruction on a wrong path corrects the guess
-and the table.  No proof is about the guess: the design allows any.
+**The guess.**  The first instruction on a wrong path corrects it.  Otherwise it is the next
+word, or the target of a jump:
+- a table of 32 jumps gives the target;
+- 256 counters of two bits say if the jump is likely, given its address and which way the last 8
+  jumps went.
+
+No proof is about the guess: the design allows any.  The unit also gives a bit that changes at
+each correction, `epoch`, to lose the instructions that were fetched before it.  It is no more
+than a hint for the rules, and nothing is proved about it.
 -/
 
 namespace Graphiti.AtomicActions.Rv32.PcUnit
@@ -31,213 +39,227 @@ open Module
 open Graphiti.RTLIL Graphiti.RTLIL.Stream Graphiti.RTLIL.Json
 open Lowering
 
+/-- `insn` is the word at `comePc`, which the unit does not look at. -/
 structure Wires where
   (comeValid : BitVec 1) (comeReady : BitVec 1) (comePc : Word)
   (runValid : BitVec 1) (runReady : BitVec 1)
-  (indirect : BitVec 1) (jump : BitVec 1) (ptr : Word) (target : Word) (next4 : Word)
-  (skipValid : BitVec 1) (skipReady : BitVec 1) (guessReady : BitVec 1) (guess : Word)
+  (jump : BitVec 1) (indirect : BitVec 1) (target : Word) (ptr : Word) (next4 : Word)
+  (skipValid : BitVec 1) (skipReady : BitVec 1) (loseValid : BitVec 1) (insn : Word)
+  (guessReady : BitVec 1) (guess : Word)
+
+def Wires.near (v : Wires) : Word := if v.indirect = 1#1 then v.ptr else v.next4
 
 /-- The next address, chosen out of three. -/
-def Wires.next (v : Wires) : Word :=
-  if v.indirect = 1#1 then v.ptr else if v.jump = 1#1 then v.target else v.next4
+def Wires.next (v : Wires) : Word := if v.jump = 1#1 then v.target else v.near
 
+/-- `epoch`, `tags` and `run_hit` are for the guesses.  `tags` is noted with each fetch: the
+`epoch`, and if the table knows this address.  This second bit comes back when the instruction
+runs. -/
 def pins : Pinout Wires where
   ports := [("clk", .input, 1), ("come_valid", .input, 1), ("come_ready", .output, 1),
     ("come_pc", .input, 32), ("run_valid", .input, 1), ("run_ready", .output, 1),
-    ("indirect", .input, 1), ("jump", .input, 1), ("ptr", .input, 32), ("target", .input, 32),
+    ("jump", .input, 1), ("indirect", .input, 1), ("target", .input, 32), ("ptr", .input, 32),
     ("next4", .input, 32), ("skip_valid", .input, 1), ("skip_ready", .output, 1),
-    ("guess_ready", .input, 1), ("guess", .output, 32)]
+    ("lose_valid", .input, 1), ("insn", .input, 32), ("guess_ready", .input, 1),
+    ("guess", .output, 32), ("epoch", .output, 1), ("tags", .output, 2), ("run_hit", .input, 1)]
   clock := "clk"
   read r := ⟨r "come_valid" 1, r "come_ready" 1, r "come_pc" 32, r "run_valid" 1, r "run_ready" 1,
-    r "indirect" 1, r "jump" 1, r "ptr" 32, r "target" 32, r "next4" 32, r "skip_valid" 1,
-    r "skip_ready" 1, r "guess_ready" 1, r "guess" 32⟩
+    r "jump" 1, r "indirect" 1, r "target" 32, r "ptr" 32, r "next4" 32, r "skip_valid" 1,
+    r "skip_ready" 1, r "lose_valid" 1, r "insn" 32, r "guess_ready" 1, r "guess" 32⟩
   ins := [⟨port "p" "come", Word, Wires.comeValid, Wires.comeReady, Wires.comePc⟩,
     ⟨port "p" "run", Word, Wires.runValid, Wires.runReady, Wires.next⟩,
-    ⟨port "p" "skip", Unit, Wires.skipValid, Wires.skipReady, fun _ => ()⟩]
+    ⟨port "p" "skip", Unit, Wires.skipValid, Wires.skipReady, fun _ => ()⟩,
+    ⟨port "p" "lose", Fetched, Wires.loseValid, fun _ => 1#1, fun v => (v.comePc, v.insn)⟩]
   outs := [⟨port "p" "guess", Word, fun _ => 1#1, Wires.guessReady, Wires.guess⟩]
 
 theorem pins_fit : pins.Fits (pcUnit "p") := ⟨rfl, rfl, by simp [pins], by simp [pins]⟩
 
-abbrev order : List (PortRef String) :=
-  [.inp (port "p" "run"), .inp (port "p" "skip"), .inp (port "p" "come"), .out (port "p" "guess")]
+abbrev order : List (PortRef String) := [.inp (port "p" "run"), .inp (port "p" "skip"),
+  .inp (port "p" "come"), .inp (port "p" "lose"), .out (port "p" "guess")]
 
-/-- `full`: an instruction is coming, at `pc`.  `good` is the comparison, once it is `known`. -/
+/-- `full`: an instruction is coming, at `pc`.  `goodF` and `goodN` say if this is `far` or
+`near`, unless the comparison is `late`. -/
 structure Regs where
-  (want pc : Word) (full known good : BitVec 1)
+  (far near pc : Word) (jumped full late goodF goodN : BitVec 1)
 
-def Wires.runs (v : Wires) : Prop := v.runValid = 1#1 ∧ v.runReady = 1#1
-def Wires.skips (v : Wires) : Prop := v.skipValid = 1#1 ∧ v.skipReady = 1#1
-def Wires.comes (v : Wires) : Prop := v.comeValid = 1#1 ∧ v.comeReady = 1#1
+def Regs.want (r : Regs) : Word := if r.jumped = 1#1 then r.far else r.near
+def Regs.good (r : Regs) : BitVec 1 := if r.jumped = 1#1 then r.goodF else r.goodN
 
-instance {v : Wires} : Decidable v.runs := by unfold Wires.runs; infer_instance
-instance {v : Wires} : Decidable v.skips := by unfold Wires.skips; infer_instance
-instance {v : Wires} : Decidable v.comes := by unfold Wires.comes; infer_instance
+def Wires.runs (v : Wires) : BitVec 1 := v.runValid &&& v.runReady
 
 def machine : Machine Wires Regs where
-  start r := r.want = 0#32 ∧ r.full = 0#1
-  wires r v := v.runReady = r.full &&& (r.known &&& r.good) ∧
-    v.skipReady = r.full &&& (r.known &&& ~~~r.good) ∧
-    (v.comeReady = 1#1 → r.full = 0#1 ∨ v.runs ∨ v.skips)
-  next r v := {
-    want := if v.runs then v.next else r.want
-    pc := if v.comes then v.comePc else r.pc
-    full := if v.comes then 1#1 else if v.runs ∨ v.skips then 0#1 else r.full
-    known := .ofBool !decide (v.comes ∧ v.runs ∧ v.indirect = 1#1)
-    good := .ofBool (if v.comes then
-      if v.runs then if v.jump = 1#1 then v.comePc == v.target else v.comePc == v.next4
-      else v.comePc == r.want else r.pc == r.want) }
+  start r := r.jumped = 0#1 ∧ r.near = 0#32 ∧ r.full = 0#1 ∧ r.late = 0#1
+  wires r v := v.runReady = r.full &&& (~~~r.late &&& r.good) ∧
+    v.skipReady = r.full &&& (~~~r.late &&& ~~~r.good) ∧ v.comeReady = ~~~r.full ||| v.runs
+  next r v :=
+    let test (x : Word) : BitVec 1 := if r.late = 1#1 then .ofBool (r.pc == r.want) else
+      .ofBool (v.comePc == if v.runs = 1#1 then x else r.want)
+    let new := v.comeReady ||| r.late
+    { far := if v.runs = 1#1 then v.target else r.far
+      near := if v.runs = 1#1 then v.near else r.near
+      jumped := if v.runs = 1#1 then v.jump else r.jumped
+      pc := if v.comeReady = 1#1 then v.comePc else r.pc
+      full := if v.comeReady = 1#1 then v.comeValid else
+        if v.skipValid &&& v.skipReady = 1#1 then 0#1 else r.full
+      late := v.runs &&& (v.indirect &&& v.comeValid)
+      goodF := if new = 1#1 then test v.target else r.goodF
+      goodN := if new = 1#1 then test v.next4 else r.goodN }
 
 /-- What the registers mean. -/
 def Rel (r : Regs) (s : Word × List Word) : Prop := s = (r.want, held r.full r.pc) ∧
-  (r.full = 1#1 → r.known = 1#1 → (r.good = 1#1 ↔ r.pc = r.want))
+  (r.late = 1#1 → r.full = 1#1) ∧
+  (r.full = 1#1 → r.late = 0#1 → (r.good = 1#1 ↔ r.pc = r.want))
 
 theorem machine_obeys : machine.Obeys (pcUnit "p") (.line order) pins Rel :=
   .of_line (fun v => [⟨v.runReady, v.runValid, .inp (port "p" "run") ⟨_, v.next⟩⟩,
       ⟨v.skipReady, v.skipValid, .inp (port "p" "skip") ⟨Unit, ()⟩⟩,
       ⟨v.comeReady, v.comeValid, .inp (port "p" "come") ⟨_, v.comePc⟩⟩,
+      ⟨1#1, v.loseValid, .inp (port "p" "lose") ⟨Fetched, (v.comePc, v.insn)⟩⟩,
       ⟨1#1, v.guessReady, .out (port "p" "guess") ⟨_, v.guess⟩⟩])
     (fun _ => rfl) (by decide)
-    (fun _ => (List.perm_append_comm (l₁ := [_, _]) (l₂ := [_, _])).trans
-      (.trans (.swap _ _ _) (.cons _ (.refl _))))
+    (fun _ => (List.perm_append_comm (l₁ := [_, _, _, _]) (l₂ := [_])).trans
+      (.cons _ (.trans (.cons _ (.swap _ _ _)) (.swap _ _ _))))
     (by decide)
-    (fun r hr => ⟨_, rfl, by simp [hr.1, hr.2, held], by simp [hr.2]⟩) (by
-      rintro ⟨want, pc, full, known, good⟩ v _ ⟨h₁, h₂, h₃⟩ ⟨rfl, h⟩
-      dsimp only at h h₁ h₂ h₃
-      refine ⟨_, ?_, rfl, ?_⟩
-      · have hr : v.runs → full = 1#1 ∧ pc = want := by
-          rintro ⟨-, hr⟩
-          rw [h₁, bit_and_eq_one, bit_and_eq_one] at hr
-          grind
-        have hs : v.skips → full = 1#1 ∧ pc ≠ want := by
-          rintro ⟨-, hs⟩
-          rw [h₂, bit_and_eq_one, bit_and_eq_one, bit_not_eq_one] at hs
-          grind
-        have hc : v.comes → full = 0#1 ∨ v.runs ∨ v.skips := fun h => h₃ h.2
-        have shown : ∀ {a b : BitVec 1} {e}, Offer.shown ⟨a, b, e⟩ = if b = 1#1 ∧ a = 1#1 then [e] else [] :=
-          fun {a b e} => by simp only [Offer.shown, and_comm]
-        simp only [List.flatMap_cons, List.flatMap_nil, shown]
-        change (pcUnit "p").evFires ((if v.runs then _ else _) ++ ((if v.skips then _ else _) ++
-          ((if v.comes then _ else _) ++ _))) _ _
-        clear h h₁ h₂ h₃ shown
-        rcases bit_cases full with rfl | rfl <;> by_cases r : v.runs <;> by_cases s : v.skips <;>
-          by_cases c : v.comes <;> by_cases g : v.guessReady = 1#1 <;> simp_all [machine, held]
-      · simp only [machine]
-        split <;> split <;> simp_all [ofBool_eq_one, Wires.next]
-        grind)
+    (fun r hr => ⟨_, rfl, by simp [Regs.want, hr.1, hr.2, held], by simp [hr.2]⟩) (by
+      rintro r v _ ⟨h₁, h₂, h₃⟩ ⟨rfl, hl, h⟩
+      have next : v.runs = 1#1 → (machine.next r v).want = v.next := by
+        simp +contextual [machine, Regs.want, Wires.next]
+      have stay : v.runs = 0#1 → (machine.next r v).want = r.want := by
+        simp +contextual [machine, Regs.want]
+      have runs : v.runs = v.runValid &&& v.runReady := rfl
+      have idle : ∀ s, (pcUnit "p").evFires
+          ((if v.loseValid = 1#1 then [.inp (port "p" "lose") ⟨Fetched, (v.comePc, v.insn)⟩] else []) ++
+            if v.guessReady = 1#1 then [.out (port "p" "guess") ⟨Word, v.guess⟩] else []) s s := by
+        intro s
+        split <;> (split <;> simp)
+      refine ⟨_, ?_, rfl, ?_, ?_⟩
+      · generalize (machine.next r v).want = w at *
+        rcases bit_cases r.full with f | f <;> rcases bit_cases r.late with l | l <;>
+          rcases bit_cases r.good with g | g <;> rcases bit_cases v.runValid with a | a <;>
+          rcases bit_cases v.skipValid with b | b <;> rcases bit_cases v.comeValid with c | c <;>
+          simp only [f, l, g, a] at h h₁ h₂ runs <;> simp at h h₁ h₂ runs <;>
+          simp only [runs, f] at next stay h₃ <;> simp at next stay h₃ <;>
+          simp [machine, held, Offer.shown, f, a, b, c, h₁, h₂, h₃, next, stay, h, runs, idle]
+      · simp only [machine, h₃, runs, h₁]
+        rcases bit_cases r.full with f | f <;> rcases bit_cases v.runValid with a | a <;>
+          simp [f, a] at hl ⊢ <;> grind
+      · simp only [machine, Regs.good, Regs.want, h₃, runs] at *
+        generalize v.runReady = rr at *
+        generalize v.skipReady = sr at *
+        subst h₁ h₂
+        clear runs next stay h₃ idle
+        rcases bit_cases r.full with f | f <;> rcases bit_cases r.late with l | l <;>
+          rcases bit_cases v.runValid with a | a <;> rcases bit_cases r.jumped with j | j <;>
+          rcases bit_cases r.goodF with g | g <;> rcases bit_cases r.goodN with g' | g' <;>
+          simp [f, l, a, j, g, g'] at h hl ⊢ <;> grind [Wires.near])
 
 /-! ## The netlist
 
-`want`, `pc` and `guess` are `bus 32 1000`, `1100` and `1200`; `last`, the address of the last
-instruction that ran, is `bus 32 1300`; `full`, `known`, `good` and `corrected` are the nets 40
-to 43. -/
+`far`, `near` and `pc` are `bus 32 1000`, `1100` and `1200`; `want` is `bus 32 1300` and `guess`
+is `bus 32 1400`; `full`, `late`, `jumped`, `goodF` and `goodN` are the nets 40 to 44. -/
+
+open Gate in
+def core : List Cell := [
+  mux 32 (bus 32 1100) (bus 32 1000) 42 1300, mux 1 [.net 44] [.net 43] 42 20,
+  -- on the right path, or on the wrong one
+  not 41 22, not 20 23, all [40, 22, 20] 6, all [40, 22, 23] 10,
+  all [5, 6] 15, all [9, 10] 16, not 40 18, any [18, 15] 4,
+  -- the registers
+  mux 1 [.net 40] [.zero] 16 24, mux 1 [.net 24] [.net 3] 4 25, reg 1 [.net 25] 40,
+  all [15, 7, 3] 26, reg 1 [.net 26] 41,
+  load 1 [.net 8] 15 42, load 32 (bus 32 300) 15 1000,
+  mux 32 (bus 32 400) (bus 32 200) 7 1600, load 32 (bus 32 1600) 15 1100,
+  load 32 (bus 32 100) 4 1200,
+  -- the comparisons, chosen when they are done
+  eq 32 (bus 32 100) (bus 32 300) 27, eq 32 (bus 32 100) (bus 32 400) 28,
+  eq 32 (bus 32 100) (bus 32 1300) 29, eq 32 (bus 32 1200) (bus 32 1300) 30,
+  mux 1 [.net 29] [.net 27] 15 31, mux 1 [.net 31] [.net 30] 41 32,
+  mux 1 [.net 29] [.net 28] 15 33, mux 1 [.net 33] [.net 30] 41 34,
+  any [4, 41] 35, load 1 [.net 32] 35 43, load 1 [.net 34] 35 44]
+
+/-- The guesses.  Net 10 says that this cycle corrects the last one.
+
+The next address to guess is `bus 32 1500`.  The table has the target of a jump, 30 bits, and 9
+bits of its address, negated: at the start no address is in it.  A counter is stored with its
+top bit negated, so that all start at "likely, but not sure". -/
+def guesses : List Cell := open Gate in [
+  mux 32 (bus 32 1500) (bus 32 1300) 10 1400,
+  -- the table: is the address there, and is the jump likely?
+  ⟨"targets", ram 5 39 (.net 2) (bus 5 1702) (bus 30 1302 ++ bus 9 60) (.net 51)
+    [(bus 5 1502, bus 39 1800)]⟩,
+  ⟨"guess_tag", .unary .not false 9 9 (bus 9 1507) (bus 9 70)⟩,
+  ⟨"last_tag", .unary .not false 9 9 (bus 9 1707) (bus 9 60)⟩,
+  eq 9 (bus 9 1830) (bus 9 70) 50, not 90 91, all [50, 91] 52, all [52, 12] 53,
+  add 32 (bus 32 1300) ([.zero, .zero, .net 12] ++ List.replicate 29 .zero) 1900,
+  add 32 (bus 32 1500) ([.zero, .zero, .net 12] ++ List.replicate 29 .zero) 1940,
+  mux 32 (bus 32 1940) ([.zero, .zero] ++ bus 30 1800) 53 1980,
+  mux 32 (bus 32 1980) (bus 32 1900) 10 2020, reg 32 (bus 32 2020) 1500,
+  -- the epoch, and what to note
+  xor 1 [.net 45] [.net 10] 46, reg 1 [.net 46] 45, not 10 54, all [50, 54] 47,
+  -- the last instruction that ran, and the one before
+  load 32 (bus 32 1200) 15 1700, load 8 (bus 8 1702) 15 2100, load 1 [.net 13] 15 55,
+  any [8, 7] 56, load 1 [.net 56] 15 57, reg 1 [.net 15] 58, all [10, 57] 51,
+  -- which way the last jumps went, for the instructions that ran and for the guesses
+  any [55, 57] 59, all [58, 59] 80,
+  mux 8 (bus 8 2110) ([.net 57] ++ bus 7 2110) 80 2120, reg 8 (bus 8 2120) 2110,
+  load 8 (bus 8 2110) 58 2130,
+  mux 8 (bus 8 2140) ([.net 91] ++ bus 7 2140) 50 2150, mux 8 (bus 8 2140) (bus 8 2150) 12 2160,
+  mux 8 (bus 8 2160) (bus 8 2120) 10 2170, reg 8 (bus 8 2170) 2140,
+  -- where the next counter is
+  mux 8 (bus 8 1502) (bus 8 1302) 10 2180, mux 8 (bus 8 2140) (bus 8 2120) 10 2190,
+  xor 8 (bus 8 2180) (bus 8 2190) 2200, any [12, 10] 81, load 8 (bus 8 2200) 81 2210,
+  ⟨"likely", ram 8 1 (.net 2) (bus 8 2230) [.net 86] (.net 82) [(bus 8 2210, [.net 90])]⟩,
+  -- count, in three steps: find the counter, add or subtract, write
+  xor 8 (bus 8 2100) (bus 8 2130) 2240, reg 8 (bus 8 2240) 2220, reg 1 [.net 80] 83,
+  reg 1 [.net 57] 84,
+  ⟨"counters", ram 8 2 (.net 2) (bus 8 2230) (bus 2 85) (.net 82) [(bus 8 2220, bus 2 92)]⟩,
+  not 93 94, all [94, 92] 95, any [94, 92] 96, not 92 97, all [94, 97] 98, any [94, 97] 99,
+  mux 1 [.net 95] [.net 96] 84 100000, not 100000 100001, mux 1 [.net 98] [.net 99] 84 100002,
+  reg 8 (bus 8 2220) 2230, reg 1 [.net 83] 82, reg 2 [.net 100002, .net 100001] 85]
 
 def rtl : YosysModule where
   name := "pc_unit"
   ports := [⟨"clk", .input, [.net 2]⟩, ⟨"come_valid", .input, [.net 3]⟩,
     ⟨"come_ready", .output, [.net 4]⟩, ⟨"come_pc", .input, bus 32 100⟩,
     ⟨"run_valid", .input, [.net 5]⟩, ⟨"run_ready", .output, [.net 6]⟩,
-    ⟨"indirect", .input, [.net 7]⟩, ⟨"jump", .input, [.net 8]⟩, ⟨"ptr", .input, bus 32 200⟩,
-    ⟨"target", .input, bus 32 300⟩, ⟨"next4", .input, bus 32 400⟩,
+    ⟨"jump", .input, [.net 8]⟩, ⟨"indirect", .input, [.net 7]⟩, ⟨"target", .input, bus 32 300⟩,
+    ⟨"ptr", .input, bus 32 200⟩, ⟨"next4", .input, bus 32 400⟩,
     ⟨"skip_valid", .input, [.net 9]⟩, ⟨"skip_ready", .output, [.net 10]⟩,
-    ⟨"guess_ready", .input, [.net 11]⟩, ⟨"guess", .output, bus 32 1200⟩]
-  cells := [
-    -- on the right path, or on the wrong one
-    ⟨"right_known", .binary .and false false 1 1 1 [.net 41] [.net 42] [.net 12]⟩,
-    ⟨"run_ready", .binary .and false false 1 1 1 [.net 40] [.net 12] [.net 6]⟩,
-    ⟨"bad", .unary .not false 1 1 [.net 42] [.net 13]⟩,
-    ⟨"wrong_known", .binary .and false false 1 1 1 [.net 41] [.net 13] [.net 14]⟩,
-    ⟨"skip_ready", .binary .and false false 1 1 1 [.net 40] [.net 14] [.net 10]⟩,
-    ⟨"runs", .binary .and false false 1 1 1 [.net 5] [.net 6] [.net 15]⟩,
-    ⟨"skips", .binary .and false false 1 1 1 [.net 9] [.net 10] [.net 16]⟩,
-    ⟨"leaves", .binary .or false false 1 1 1 [.net 15] [.net 16] [.net 17]⟩,
-    ⟨"empty", .unary .not false 1 1 [.net 40] [.net 18]⟩,
-    ⟨"come_ready", .binary .or false false 1 1 1 [.net 18] [.net 17] [.net 4]⟩,
-    ⟨"comes", .binary .and false false 1 1 1 [.net 3] [.net 4] [.net 19]⟩,
-    -- the registers
-    ⟨"near", .mux 32 (bus 32 400) (bus 32 300) [.net 8] (bus 32 500)⟩,
-    ⟨"next", .mux 32 (bus 32 500) (bus 32 200) [.net 7] (bus 32 600)⟩,
-    ⟨"want_reg", .dffe 32 true true [.net 2] (bus 32 600) [.net 15] (bus 32 1000)⟩,
-    ⟨"pc_reg", .dffe 32 true true [.net 2] (bus 32 100) [.net 19] (bus 32 1100)⟩,
-    ⟨"stays", .mux 1 [.net 40] [.zero] [.net 17] [.net 20]⟩,
-    ⟨"full_next", .binary .or false false 1 1 1 [.net 19] [.net 20] [.net 21]⟩,
-    ⟨"full_reg", .dff 1 true [.net 2] [.net 21] [.net 40]⟩,
-    -- the comparisons, chosen with `and` and `or`: the choice comes last
-    ⟨"is_target", .binary .eq false false 32 32 1 (bus 32 100) (bus 32 300) [.net 22]⟩,
-    ⟨"is_next4", .binary .eq false false 32 32 1 (bus 32 100) (bus 32 400) [.net 23]⟩,
-    ⟨"is_want", .binary .eq false false 32 32 1 (bus 32 100) (bus 32 1000) [.net 24]⟩,
-    ⟨"was_want", .binary .eq false false 32 32 1 (bus 32 1100) (bus 32 1000) [.net 25]⟩,
-    ⟨"both", .binary .and false false 1 1 1 [.net 19] [.net 15] [.net 26]⟩,
-    ⟨"no_jump", .unary .not false 1 1 [.net 8] [.net 27]⟩,
-    ⟨"no_run", .unary .not false 1 1 [.net 15] [.net 28]⟩,
-    ⟨"no_come", .unary .not false 1 1 [.net 19] [.net 29]⟩,
-    ⟨"case_target", .unary .reduceAnd false 3 1 [.net 26, .net 8, .net 22] [.net 30]⟩,
-    ⟨"case_next4", .unary .reduceAnd false 3 1 [.net 26, .net 27, .net 23] [.net 31]⟩,
-    ⟨"case_want", .unary .reduceAnd false 3 1 [.net 19, .net 28, .net 24] [.net 32]⟩,
-    ⟨"case_wait", .binary .and false false 1 1 1 [.net 29] [.net 25] [.net 33]⟩,
-    ⟨"good_next", .unary .reduceOr false 4 1 [.net 30, .net 31, .net 32, .net 33] [.net 34]⟩,
-    ⟨"good_reg", .dff 1 true [.net 2] [.net 34] [.net 42]⟩,
-    ⟨"late", .binary .and false false 1 1 1 [.net 26] [.net 7] [.net 35]⟩,
-    ⟨"known_next", .unary .not false 1 1 [.net 35] [.net 36]⟩,
-    ⟨"known_reg", .dff 1 true [.net 2] [.net 36] [.net 41]⟩,
-    -- the guess: 30 bits of the target, and 9 bits of the address of the jump, negated
-    ⟨"last_reg", .dffe 32 true true [.net 2] (bus 32 1100) [.net 15] (bus 32 1300)⟩,
-    ⟨"first_wrong", .unary .not false 1 1 [.net 43] [.net 50]⟩,
-    ⟨"correct", .binary .and false false 1 1 1 [.net 16] [.net 50] [.net 51]⟩,
-    ⟨"corrected_or", .binary .or false false 1 1 1 [.net 43] [.net 51] [.net 52]⟩,
-    ⟨"corrected_next", .mux 1 [.net 52] [.zero] [.net 15] [.net 53]⟩,
-    ⟨"corrected_reg", .dff 1 true [.net 2] [.net 53] [.net 43]⟩,
-    ⟨"last_tag", .unary .not false 9 9 (bus 9 1307) (bus 9 60)⟩,
-    ⟨"guess_tag", .unary .not false 9 9 (bus 9 1207) (bus 9 70)⟩,
-    ⟨"targets", ram 5 39 (.net 2) (bus 5 1302) (bus 30 1002 ++ bus 9 60) (.net 51)
-      [(bus 5 1202, bus 39 700)]⟩,
-    ⟨"hit", .binary .eq false false 9 9 1 (bus 9 730) (bus 9 70) [.net 54]⟩,
-    ⟨"guess4", .binary .add false false 32 32 32 (bus 32 1200) (constBits 32 4) (bus 32 800)⟩,
-    ⟨"likely", .mux 32 (bus 32 800) (constBits 2 0 ++ bus 30 700) [.net 54] (bus 32 900)⟩,
-    ⟨"moves", .mux 32 (bus 32 1200) (bus 32 900) [.net 11] (bus 32 1400)⟩,
-    ⟨"guess_next", .mux 32 (bus 32 1400) (bus 32 1000) [.net 51] (bus 32 1500)⟩,
-    ⟨"guess_reg", .dff 32 true [.net 2] (bus 32 1500) (bus 32 1200)⟩]
-  inits := (40, false) :: (43, false) :: ((List.range 32).map (fun k => (1000 + k, false)) ++
-    (List.range 32).map fun k => (1200 + k, false))
-  netnames := [("guess_reg", bus 32 1200), ("want_reg", bus 32 1000)]
+    ⟨"lose_valid", .input, [.net 11]⟩, ⟨"insn", .input, bus 32 500⟩,
+    ⟨"guess_ready", .input, [.net 12]⟩, ⟨"guess", .output, bus 32 1400⟩,
+    ⟨"epoch", .output, [.net 45]⟩, ⟨"tags", .output, [.net 46, .net 47]⟩, ⟨"run_hit", .input, [.net 13]⟩]
+  cells := core ++ guesses
+  inits := (40, false) :: (41, false) :: (42, false) :: (List.range 32).map (fun k => (1100 + k, false)) ++
+    (45, false) :: (List.range 32).map (fun k => (1500 + k, false))
+  netnames := []
 
 theorem rtl_computes : Computes rtl pins machine := by
   intro env hv
-  have h := hv.2
-  gates [rtl, constBits_eq, all_cons, any_cons, all_nil, any_nil, List.length_cons,
-    List.length_nil, Nat.reduceAdd] at h
-  obtain ⟨g₁, g₂, g₃, g₄, g₅, runs, skips, g₈, g₉, g₁₀, comes, h⟩ := h
+  have h : ∀ c ∈ core, cellValid env c := fun c hc => hv.2 c (List.mem_append_left _ hc)
+  gates! [core] at h
   refine ⟨fun t => ⟨evalBitsW env t 32 (bus 32 1000), evalBitsW env t 32 (bus 32 1100),
-      evalBitsW env t 1 [.net 40], evalBitsW env t 1 [.net 41], evalBitsW env t 1 [.net 42]⟩,
-    ⟨evalBitsW_zero_of_inits _ 0#32 hv, evalBitsW_zero_of_inits _ 0#1 hv⟩, fun t => ?_⟩
+      evalBitsW env t 32 (bus 32 1200), evalBitsW env t 1 [.net 42], evalBitsW env t 1 [.net 40],
+      evalBitsW env t 1 [.net 41], evalBitsW env t 1 [.net 43], evalBitsW env t 1 [.net 44]⟩,
+    ⟨evalBitsW_zero_of_inits _ 0#1 hv, evalBitsW_zero_of_inits _ 0#32 hv,
+      evalBitsW_zero_of_inits _ 0#1 hv, evalBitsW_zero_of_inits _ 0#1 hv⟩, fun t => ?_⟩
   have ports : pins.view rtl env t = ⟨evalBitsW env t 1 [.net 3], evalBitsW env t 1 [.net 4],
       evalBitsW env t 32 (bus 32 100), evalBitsW env t 1 [.net 5], evalBitsW env t 1 [.net 6],
-      evalBitsW env t 1 [.net 7], evalBitsW env t 1 [.net 8], evalBitsW env t 32 (bus 32 200),
-      evalBitsW env t 32 (bus 32 300), evalBitsW env t 32 (bus 32 400), evalBitsW env t 1 [.net 9],
-      evalBitsW env t 1 [.net 10], evalBitsW env t 1 [.net 11], evalBitsW env t 32 (bus 32 1200)⟩ :=
-    rfl
+      evalBitsW env t 1 [.net 8], evalBitsW env t 1 [.net 7], evalBitsW env t 32 (bus 32 300),
+      evalBitsW env t 32 (bus 32 200), evalBitsW env t 32 (bus 32 400), evalBitsW env t 1 [.net 9],
+      evalBitsW env t 1 [.net 10], evalBitsW env t 1 [.net 11], evalBitsW env t 32 (bus 32 500),
+      evalBitsW env t 1 [.net 12], evalBitsW env t 32 (bus 32 1400)⟩ := rfl
   rw [ports]
-  constructor
-  · simp only [machine, g₁, g₂, g₃, g₄, g₅, g₈, g₉, g₁₀, runs, skips, true_and, Wires.runs, Wires.skips]
-    generalize evalBitsW env t 1 [.net 40] = full
-    generalize evalBitsW env t 1 [.net 41] = known
-    generalize evalBitsW env t 1 [.net 42] = good
-    generalize evalBitsW env t 1 [.net 5] = r
-    generalize evalBitsW env t 1 [.net 9] = s
-    clear * -
-    revert full known good r s
-    decide
-  · simp only [machine, Wires.runs, Wires.skips, Wires.comes, Wires.next, ← bit_and_eq_one, ← runs,
-      ← skips, ← comes, h, g₈]
-    clear * -
-    generalize evalBitsW env t 1 [.net 15] = r
-    generalize evalBitsW env t 1 [.net 16] = s
-    generalize evalBitsW env t 1 [.net 19] = c
-    generalize evalBitsW env t 1 [.net 40] = full
-    generalize evalBitsW env t 1 [.net 7] = i
-    generalize evalBitsW env t 1 [.net 8] = j
+  simp only [machine, Wires.runs, Wires.near, Regs.good, Regs.want, h]
+  clear * -
+  generalize evalBitsW env t 1 [.net 40] = full
+  generalize evalBitsW env t 1 [.net 41] = late
+  generalize evalBitsW env t 1 [.net 5] = r
+  generalize evalBitsW env t 1 [.net 9] = s
+  generalize (if evalBitsW env t 1 [.net 42] = 1#1 then evalBitsW env t 1 [.net 43] else
+    evalBitsW env t 1 [.net 44]) = good
+  rcases bit_cases full with rfl | rfl <;> rcases bit_cases late with rfl | rfl <;>
     rcases bit_cases r with rfl | rfl <;> rcases bit_cases s with rfl | rfl <;>
-      rcases bit_cases c with rfl | rfl <;> rcases bit_cases i with rfl | rfl <;>
-      rcases bit_cases j with rfl | rfl <;> simp [evalBitsW_singleton, evalBit]
+    rcases bit_cases good with rfl | rfl <;> simp
 
 theorem rtl_tracks {env} (hv : rtl.valid env) : ∃ Inv, Tracks (pcUnit "p") (.line order)
     (fun t => pins.handshakes (pins.view rtl env t)) Inv := by

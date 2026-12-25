@@ -20,6 +20,7 @@ import Graphiti.Projects.AtomicActions.Lowering.Schedule
 import Graphiti.Projects.AtomicActions.Lowering.Gates
 import Graphiti.Projects.AtomicActions.Lowering.Line
 import Graphiti.Projects.AtomicActions.Lowering.Slots
+import Graphiti.Projects.AtomicActions.Lowering.Stage
 import Graphiti.Projects.AtomicActions.Examples.RunningTotalByte
 import Graphiti.Projects.AtomicActions.Examples.RunningTotalRTL
 import Graphiti.Projects.AtomicActions.Examples.LoweringCheats

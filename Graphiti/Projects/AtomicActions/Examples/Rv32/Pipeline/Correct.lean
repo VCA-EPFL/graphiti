@@ -31,45 +31,50 @@ namespace Pipeline
 /-- The core of the spec is at the oldest entry of `e`, which writes the first of `ms`.  The
 state of `mm` says how far a request to a device is. -/
 inductive At (dev : Word → Bool) (kept : List (Word × Word)) (want : Word) (x : Regs) :
-    Client DMemReq Unit Word → List Todo → List Write → MulticycleState → Prop
+    Client DMemReq Unit Word → List Todo → List Entry → MulticycleState → Prop
   | idle {pc e ms} (h : Flow kept x pc e ms want) : At dev kept want x .idle e ms ⟨⟨pc, x⟩, .fetch⟩
-  | asked {q r e m ms c s next} (hq : dev q.addr = true) (h : multicycleDbusReq c q s)
-      (hs : ∀ w, multicycleDbusResp s w
-        ⟨⟨next, writeReg x m.1 (m.2.getD (r.value w))⟩, .fetch⟩)
-      (hf : ∀ v, Flow kept (writeReg x m.1 (m.2.getD v)) next e ms want) :
-      At dev kept want x (.asked q ()) (.mem q r :: e) (m :: ms) c
-  | waiting {q r e m ms s next} (hq : dev q.addr = true)
-      (hs : ∀ w, multicycleDbusResp s w
-        ⟨⟨next, writeReg x m.1 (m.2.getD (r.value w))⟩, .fetch⟩)
-      (hf : ∀ v, Flow kept (writeReg x m.1 (m.2.getD v)) next e ms want) :
+  | asked {q q' r e m ms c s next} (hm : m.2.value = none) (hq : dev q.addr = true)
+      (hq' : dev q'.addr = true) (h : multicycleDbusReq c q' s)
+      (hs : ∀ w, multicycleDbusResp s w ⟨⟨next, writeReg x m.1 (r.value w)⟩, .fetch⟩)
+      (hf : ∀ v, Flow kept (writeReg x m.1 v) next e ms want) :
+      At dev kept want x (.asked q' ()) (.mem q r :: e) (m :: ms) c
+  | waiting {q r e m ms s next} (hm : m.2.value = none) (hq : dev q.addr = true)
+      (hs : ∀ w, multicycleDbusResp s w ⟨⟨next, writeReg x m.1 (r.value w)⟩, .fetch⟩)
+      (hf : ∀ v, Flow kept (writeReg x m.1 v) next e ms want) :
       At dev kept want x (.waiting ()) (.mem q r :: e) (m :: ms) s
-  | answered {q r e m ms w next} (hq : dev q.addr = true)
-      (hf : ∀ v, Flow kept (writeReg x m.1 (m.2.getD v)) next e ms want) :
+  | answered {q r e m ms w next} (hm : m.2.value = none) (hq : dev q.addr = true)
+      (hf : ∀ v, Flow kept (writeReg x m.1 v) next e ms want) :
       At dev kept want x (.answered () w) (.mem q r :: e) (m :: ms)
-        ⟨⟨next, writeReg x m.1 (m.2.getD (r.value w))⟩, .fetch⟩
+        ⟨⟨next, writeReg x m.1 (r.value w)⟩, .fetch⟩
 
 section
 
 variable {dev : Word → Bool} {kept kept' : List (Word × Word)} {want next : Word} {x : Regs}
-  {mm : Client DMemReq Unit Word} {e : List Todo} {t : Todo} {m : Write} {ms : List Write}
+  {mm : Client DMemReq Unit Word} {e : List Todo} {t : Todo} {m : Entry} {ms : List Entry}
   {c : MulticycleState}
 
 theorem At.mono (h : At dev kept want x mm e ms c) (hk : ∀ y ∈ kept, y ∈ kept') :
     At dev kept' want x mm e ms c := by
   cases h with
   | idle h => exact .idle (h.mono hk)
-  | asked hq h hs hf => exact .asked hq h hs fun v => (hf v).mono hk
-  | waiting hq hs hf => exact .waiting hq hs fun v => (hf v).mono hk
-  | answered hq hf => exact .answered hq fun v => (hf v).mono hk
+  | asked hm hq hq' h hs hf => exact .asked hm hq hq' h hs fun v => (hf v).mono hk
+  | waiting hm hq hs hf => exact .waiting hm hq hs fun v => (hf v).mono hk
+  | answered hm hq hf => exact .answered hm hq fun v => (hf v).mono hk
+
+/-- While the word is not known, any value may be written. -/
+theorem after {x' : Regs} {v : Word} (hm : m.2.value = none)
+    (h : After (writeReg x m.1 v) (ms.map Entry.write) x') : After x ((m :: ms).map Entry.write) x' :=
+  ⟨v, by simpa [Entry.write, hm] using h⟩
 
 theorem At.push (h : At dev kept want x mm e ms c)
-    (ht : ∀ x', After x ms x' → Leads kept x' want t m next) :
+    (ht : ∀ x', After x (ms.map Entry.write) x' → Leads kept x' want t m next) :
     At dev kept next x mm (e ++ [t]) (ms ++ [m]) c := by
   cases h with
   | idle h => exact .idle (h.push ht)
-  | asked hq h hs hf => exact .asked hq h hs fun v => (hf v).push fun x' hx => ht x' ⟨v, hx⟩
-  | waiting hq hs hf => exact .waiting hq hs fun v => (hf v).push fun x' hx => ht x' ⟨v, hx⟩
-  | answered hq hf => exact .answered hq fun v => (hf v).push fun x' hx => ht x' ⟨v, hx⟩
+  | asked hm hq hq' h hs hf =>
+    exact .asked hm hq hq' h hs fun v => (hf v).push fun x' hx => ht x' (after hm hx)
+  | waiting hm hq hs hf => exact .waiting hm hq hs fun v => (hf v).push fun x' hx => ht x' (after hm hx)
+  | answered hm hq hf => exact .answered hm hq fun v => (hf v).push fun x' hx => ht x' (after hm hx)
 
 end
 
@@ -80,7 +85,7 @@ end
 - `hp`: no early load went before an older store to its address. -/
 inductive Rel (dev : Word → Bool) : State → Generalized → Prop
   | mk {want pcs iout idue got ikept dout ddue due dgot dkept mm x ms rs d e c}
-      (hi : ∀ y ∈ got, y ∈ ikept) (hd : Ready ikept x ms pcs rs d)
+      (hi : ∀ y ∈ got, y ∈ ikept) (hd : Ready ikept x (ms.map Entry.write) pcs rs d)
       (ha : At dev ikept want x mm e ms c)
       (hu : List.Forall₂ (fun a b => a = none ∨ a = b) ddue due)
       (hl : e.filterMap (Todo.loads dev) = dgot.map Prod.fst ++ ddue.filterMap id)
@@ -120,8 +125,8 @@ theorem Rel.inp {q v} (h : Rel dev s g) (hs : (pipeline dev).toModule.evStep (.i
   · obtain ⟨w, rfl, rfl, rfl⟩ := hs
     subst q
     cases ha with
-    | waiting hq hs hf =>
-      exact ⟨_, generalized_inp.mpr ⟨w, rfl, _, hs w, rfl⟩, .mk hi hd (.answered hq hf) hu hl hk hp⟩
+    | waiting hm hq hs hf =>
+      exact ⟨_, generalized_inp.mpr ⟨w, rfl, _, hs w, rfl⟩, .mk hi hd (.answered hm hq hf) hu hl hk hp⟩
   · exact hs.elim
 
 theorem Rel.out {q v} (h : Rel dev s g) (hs : (pipeline dev).toModule.evStep (.out q v) s s') :
@@ -141,8 +146,8 @@ theorem Rel.out {q v} (h : Rel dev s g) (hs : (pipeline dev).toModule.evStep (.o
   · obtain ⟨a, rfl, rfl, rfl⟩ := hs
     subst q
     cases ha with
-    | asked hq h hs hf =>
-      exact ⟨_, generalized_out.mpr ⟨a, rfl, hq, _, h, rfl⟩, .mk hi hd (.waiting hq hs hf) hu hl hk hp⟩
+    | asked hm hq hq' h hs hf =>
+      exact ⟨_, generalized_out.mpr ⟨a, rfl, hq', _, h, rfl⟩, .mk hi hd (.waiting hm hq hs hf) hu hl hk hp⟩
   · exact hs.elim
 
 /-! ## The rules before commit -/
@@ -162,6 +167,13 @@ theorem Rel.decode {p ib db mm x d e l q v₁ v₂} {f : Fetched} (h : Rel dev (
   have e₁ : ∀ w, does f.1 v₁ w f.2 = does f.1 (readReg x' (rs1 f.2)) w f.2 := by grind
   have e₂ : ∀ v, does f.1 v v₂ f.2 = does f.1 v (readReg x' (rs2 f.2)) f.2 := by grind
   rw [e₁, e₂]
+
+/-- `lose`: the spec keeps the instruction, and may never run it. -/
+theorem Rel.lose {p ib db mm x d e f l} (h : Rel dev (st p ib db mm x d e) g) (hf : ib.kept = f :: l) :
+    Rel dev (st p { ib with kept := l } db mm x d e) g := by
+  obtain ⟨hi, hd, ha, hu, hl, hk, hp⟩ := h
+  obtain rfl : _ = _ := hf
+  exact .mk (by grind) hd ha hu hl hk hp
 
 /-- `drop`: the instruction writes nothing. -/
 theorem Rel.drop {w pc pcs ib db mm x ms r rs d e t}
@@ -183,8 +195,9 @@ theorem Rel.run {want pcs ib db mm x ms r rs d e t a next o c ibuf dbuf out l l'
   obtain ⟨⟨i, hi', hr, ho⟩, hd⟩ := hd
   refine .mk hi (hd.weaken fun y hy => ?_) (ha.push fun x' hx => ⟨i, hi', hr, ho x' hx ▸ ht⟩)
     (List.rel_append hu hu') ?_ hk ?_
-  · obtain ⟨z, hz, v, hy⟩ := After.append.mp hy
-    exact After.append.mpr ⟨z, hz, o.getD v, hy⟩
+  · rw [List.map_append] at hy
+    obtain ⟨z, hz, v, hy⟩ := After.append.mp hy
+    exact After.append.mpr ⟨z, hz, o.value.getD v, hy⟩
   · simp only [List.filterMap_append, hl, hl', List.append_assoc]
     cases h : a.loads dev <;> simp [h]
   · simpa [List.pairwise_append, hp] using hp'
@@ -200,20 +213,22 @@ theorem free_fetch {x : Regs} {pc i ib db} (h : (pc, i) ∈ ib.kept) :
     ⟨pc, i, _, _, ⟨rfl, rfl, rfl⟩, h, ⟨rfl, rfl⟩, rfl⟩ (.done _)
 
 /-- What stays true when the oldest entry leaves. -/
-theorem Ready.pop {kept} {x : Regs} {m : Write} {ms pcs rs d v} (h : Ready kept x (m :: ms) pcs rs d) :
-    Ready kept (writeReg x m.1 (m.2.getD v)) ms pcs rs d :=
+theorem Ready.pop {kept} {x : Regs} {m : Entry} {ms pcs rs d} (v : Word)
+    (h : Ready kept x ((m :: ms).map Entry.write) pcs rs d) :
+    Ready kept (writeReg x m.1 (m.2.value.getD v)) (ms.map Entry.write) pcs rs d :=
   h.weaken fun _ hy => ⟨v, hy⟩
 
-theorem Rel.retire {p ib db mm x d e m ms rs v}
-    (h : Rel dev (st p ib db mm (x, m :: ms, rs) d (.done :: e)) g) :
-    ∃ g', Free dev g g' ∧ Rel dev (st p ib db mm (writeReg x m.1 (m.2.getD v), ms, rs) d e) g' := by
+theorem Rel.retire {p ib db mm x d e m ms rs f}
+    (h : Rel dev (st p ib db mm (x, m :: ms, rs) d (.done f :: e)) g) :
+    ∃ g', Free dev g g' ∧ Rel dev (st p ib db mm (writeReg x m.1 (f m.2.word), ms, rs) d e) g' := by
   obtain ⟨hi, hd, ha, hu, hl, hk, hp⟩ := h
   cases ha with
   | idle hf =>
     obtain ⟨next, ⟨i, hi', hr, ht⟩, hf⟩ := hf
+    have same := hr ▸ ht.known
     exact ⟨_, existSR_transitive _ _ _ _ (free_fetch hi') (.step _ _ _ Generalized.exec
       (by simp [generalized]) ⟨_, hr ▸ ht.done, rfl⟩ (.done _)),
-      .mk hi hd.pop (.idle (hf v)) hu hl hk hp.of_cons⟩
+      .mk hi (same ▸ hd.pop _) (.idle (same ▸ hf _)) hu hl hk hp.of_cons⟩
 
 theorem early_eq {q} (h : (early dev q).isSome) :
     q.we = false ∧ dev q.addr = false ∧ early dev q = some q.addr := by
@@ -227,7 +242,7 @@ theorem Rel.loaded {p ib db mm x d e q r m ms rs y k}
     (h : Rel dev (st p ib db mm (x, m :: ms, rs) d (.mem q r :: e)) g)
     (hq : (early dev q).isSome) (hy : db.kept = y :: k) :
     ∃ g', Free dev g g' ∧ Rel dev (st p ib { db with kept := k } mm
-      (writeReg x m.1 (m.2.getD (r.value y.2)), ms, rs) d e) g' := by
+      (writeReg x m.1 (r.value y.2), ms, rs) d e) g' := by
   obtain ⟨hwe, hdev, hq⟩ := early_eq hq
   obtain ⟨hi, hd, ha, hu, hl, hk, hp⟩ := h
   obtain rfl : _ = _ := hy
@@ -235,10 +250,13 @@ theorem Rel.loaded {p ib db mm x d e q r m ms rs y k}
   cases ha with
   | idle hf =>
     obtain ⟨next, ⟨i, hi', hr, ht⟩, hf⟩ := hf
-    obtain ⟨s, h₁, h₂⟩ := ht.mem
+    obtain ⟨hm, s, h₁, h₂⟩ := ht.mem
+    have hd := hd.pop (r.value y.2)
+    replace hf := hf (r.value y.2)
+    simp only [hm, Option.getD_none] at hd hf
     exact ⟨_, existSR_transitive _ _ _ _ (free_fetch hi') (.step _ _ _ (Generalized.load dev)
-      (by simp [generalized]) ⟨q, y.2, _, _, h₁, hwe, hdev, hya ▸ hk y (by simp), hr ▸ h₂ _, rfl⟩
-      (.done _)), .mk hi hd.pop (.idle (hf _)) hu hl (by grind) hp.of_cons⟩
+      (by simp [generalized]) ⟨_, y.2, _, _, h₁, hwe, hdev, hya ▸ hk y (by simp), hr ▸ h₂ _, rfl⟩
+      (.done _)), .mk hi hd (.idle hf) hu hl (by grind) hp.of_cons⟩
   | _ => simp_all
 
 /-- Behind a store, no early load of its address is in flight: there is nothing to discard. -/
@@ -263,8 +281,8 @@ theorem no_load {s : Todo} {e got a} {due due' : List (Option Word)}
 theorem Rel.store {p ib db mm x d e q r m ms rs v}
     (h : Rel dev (st p ib db mm (x, m :: ms, rs) d (.mem q r :: e)) g)
     (hq : ((Todo.mem q r).stores dev).isSome) :
-    ∃ g', Free dev g g' ∧ Rel dev (st p ib (db.ask q (early dev q)) mm
-      (writeReg x m.1 (m.2.getD v), ms, rs) d e) g' := by
+    ∃ g', Free dev g g' ∧ Rel dev (st p ib (db.ask (r.send q m.2.word) (early dev q)) mm
+      (writeReg x m.1 v, ms, rs) d e) g' := by
   obtain ⟨hwe, hdev, hs, hq⟩ := stores_mem hq
   obtain ⟨hi, hd, ha, hu, hl, hk, hp⟩ := h
   simp only [List.filterMap_cons, Todo.loads, hq] at hl
@@ -272,33 +290,36 @@ theorem Rel.store {p ib db mm x d e q r m ms rs v}
   cases ha with
   | idle hf =>
     obtain ⟨next, ⟨i, hi', hr, ht⟩, hf⟩ := hf
-    obtain ⟨s, h₁, h₂⟩ := ht.mem
+    obtain ⟨hm, s, h₁, h₂⟩ := ht.mem
     have h0 : m.1 = 0#5 := hr.trans (ht.store hwe)
     refine ⟨_, existSR_transitive _ _ _ _ (free_fetch hi') (.step _ _ _ (Generalized.store dev)
-      (by simp [generalized]) ⟨q, 0#32, _, _, h₁, hwe, hdev, hr ▸ h₂ _, rfl⟩ (.done _)), ?_⟩
-    simp only [LoadBuffer.forget, LoadBuffer.ask, hq, h0, writeReg_zero]
+      (by simp [generalized]) ⟨_, 0#32, _, _, h₁, hwe, hdev, hr ▸ h₂ _, rfl⟩ (.done _)), ?_⟩
+    simp only [LoadBuffer.forget, LoadBuffer.ask, hq, h0, writeReg_zero, Dest.send_addr]
     refine .mk hi ?_ ?_ (List.rel_append hu (.cons (.inl rfl) .nil)) (by simp [hl]) (by grind) hp.of_cons
-    · simpa [h0] using hd.pop (v := v)
+    · simpa [h0] using hd.pop v
     · simpa [h0] using At.idle (dev := dev) (hf 0#32)
   | _ => simp_all
 
-theorem Rel.device {p ib db x d e q r}
-    (h : Rel dev (st p ib db .idle x d (.mem q r :: e)) g) (hq : dev q.addr = true) :
-    ∃ g', Free dev g g' ∧ Rel dev (st p ib db (.asked q ()) x d (.mem q r :: e)) g' := by
+theorem Rel.device {p ib db d e q r m ms} {x : Board}
+    (h : Rel dev (st p ib db .idle x d (.mem q r :: e)) g) (hq : dev q.addr = true)
+    (hx : x.2.1 = m :: ms) :
+    ∃ g', Free dev g g' ∧ Rel dev (st p ib db (.asked (r.send q m.2.word) ()) x d (.mem q r :: e)) g' := by
   obtain ⟨hi, hd, ha, hu, hl, hk, hp⟩ := h
   cases ha with
   | idle hf =>
-    obtain ⟨m, ms, next, rfl, ⟨i, hi', hr, ht⟩, hf⟩ := hf.uncons
-    obtain ⟨s, h₁, h₂⟩ := ht.mem
-    exact ⟨_, free_fetch hi', .mk hi hd (.asked hq h₁ (hr ▸ h₂) hf) hu hl hk hp⟩
+    obtain rfl : _ = _ := hx
+    obtain ⟨next, ⟨i, hi', hr, ht⟩, hf⟩ := hf
+    obtain ⟨hm, s, h₁, h₂⟩ := ht.mem
+    exact ⟨_, free_fetch hi',
+      .mk hi hd (.asked hm hq hq h₁ (hr ▸ h₂) (by simpa [hm] using hf)) hu hl hk hp⟩
 
 theorem Rel.finish {p ib db x d e q r m ms rs w}
     (h : Rel dev (st p ib db (.answered () w) (x, m :: ms, rs) d (.mem q r :: e)) g) :
-    Rel dev (st p ib db .idle (writeReg x m.1 (m.2.getD (r.value w)), ms, rs) d e) g := by
+    Rel dev (st p ib db .idle (writeReg x m.1 (r.value w), ms, rs) d e) g := by
   obtain ⟨hi, hd, ha, hu, hl, hk, hp⟩ := h
   cases ha with
-  | answered hq hf =>
-    exact .mk hi hd.pop (.idle (hf _)) hu (by simpa [Todo.loads, early, hq] using hl) hk hp.of_cons
+  | answered hm hq hf =>
+    exact .mk hi (by simpa [hm] using hd.pop (r.value w)) (.idle (hf _)) hu (by simpa [Todo.loads, early, hq] using hl) hk hp.of_cons
 
 /-! ## The refinement -/
 
@@ -314,12 +335,14 @@ theorem Rel.rule {a} (h : Rel dev s g) (hr : a ∈ (pipeline dev).rules)
   have h' := h
   obtain ⟨hi, hd, ha, hu, hl, hk, hp⟩ := h'
   simp only [pipeline, List.mem_cons, List.not_mem_nil, or_false] at hr
-  rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · obtain ⟨a, rfl⟩ := fetch_fire.mp hs
     exact ⟨_, .step _ _ _ Generalized.earlyFetch (by simp [generalized]) ⟨_, ⟨_, _, rfl, rfl⟩, rfl⟩
       (.done _), .mk hi hd ha hu hl hk hp⟩
   · obtain ⟨f, l, q, v₁, v₂, hf, hq, h₁, h₂, rfl⟩ := decode_fire.mp hs
     exact ⟨_, .done _, hq.2.2 ▸ h.decode hf hq h₁ h₂⟩
+  · obtain ⟨f, l, hf, rfl⟩ := lose_fire.mp hs
+    exact ⟨_, .done _, h.lose hf⟩
   · obtain ⟨t, d', pc, l, r, m, rfl, rfl, -, rfl, rfl⟩ := drop_fire.mp hs
     exact ⟨_, .done _, h.drop⟩
   · replace hs := exec_fire.mp hs
@@ -336,15 +359,15 @@ theorem Rel.rule {a} (h : Rel dev s g) (hr : a ∈ (pipeline dev).rules)
       ⟨_, ⟨q, q.addr, by simp_all [Request.loads], rfl⟩, rfl⟩ (.done _),
       h.run (l := [_]) (l' := [_]) ht hp' (by cases h : early dev q' <;> simp [Todo.loads, he, h])
         (.cons (by grind [early]) .nil)⟩
-  · obtain ⟨e', r, o, l, w, rfl, rfl, rfl⟩ := retire_fire.mp hs
+  · obtain ⟨f, e', m, l, rfl, rfl, rfl⟩ := retire_fire.mp hs
     exact h.retire
-  · obtain ⟨q, r, e', y, k, b, o, l, rfl, hq, hy, rfl, rfl⟩ := loaded_fire.mp hs
+  · obtain ⟨q, r, e', y, k, m, l, rfl, hq, hy, rfl, rfl⟩ := loaded_fire.mp hs
     exact h.loaded hq hy
-  · obtain ⟨q, r, e', b, o, l, w, rfl, hq, rfl, rfl⟩ := store_fire.mp hs
+  · obtain ⟨q, r, e', m, l, w, rfl, hq, rfl, rfl⟩ := store_fire.mp hs
     exact h.store hq
-  · obtain ⟨q, r, e', rfl, hq, rfl, rfl⟩ := device_fire.mp hs
-    exact h.device hq
-  · obtain ⟨q, r, e', w, b, o, l, rfl, rfl, rfl, rfl⟩ := finish_fire.mp hs
+  · obtain ⟨q, r, e', m, l, rfl, hq, rfl, hx, rfl⟩ := device_fire.mp hs
+    exact h.device hq hx
+  · obtain ⟨q, r, e', w, m, l, rfl, rfl, rfl, rfl⟩ := finish_fire.mp hs
     exact ⟨_, .done _, h.finish⟩
 
 /-- **The pipeline implements the generalized specification**, relative to every matrix. -/
@@ -357,9 +380,9 @@ theorem pipeline_refines {cm : CM String} : (pipeline dev).toModule ⊑[cm] gene
     rw [pipeline_internals] at hr
     obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hr
     exact h.rule ha he
-  · rintro ⟨p, ib, db, mm, ⟨x, ms, rs⟩, d, e, n₁, n₂, n₃, n₄, n₅, n₆, n₇, n₈, n₉, n₁₀, n₁₁, n₁₂, n₁₃⟩ h
+  · rintro ⟨p, ib, db, mm, ⟨x, ms, rs⟩, d, e, n₁, n₂, n₃, n₄, n₅, n₆, n₇, n₈, n₉, n₁₀, n₁₁, n₁₂, n₁₃, n₁₄⟩ h
     obtain ⟨rfl, rfl, rfl, rfl, ⟨hx, h⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl⟩ := h
+      rfl, rfl, rfl⟩ := h
     cases h
     exact ⟨_, ⟨⟨⟨0#32, x⟩, .fetch⟩, ⟨rfl, rfl, hx⟩, rfl⟩,
       .mk (by simp) trivial (.idle rfl) .nil rfl (by simp) .nil⟩
