@@ -657,11 +657,13 @@ Choices made while writing it:
   no invariant about epochs, and the guess can be any address: a better predictor would not
   change the proof.  The cost is a comparator of 32 bits.  An instruction that was fetched
   before a jump can even run after it, if the jump goes there.
-- **The scoreboard is in the register file.**  `rd` reads and announces a write, `wr` writes
-  and ends the oldest one.  Then every commit is one call, and a dropped instruction is a
-  write to `x0`.
-- **A dropped instruction keeps its place.**  It goes through the last queue as a write to
-  `x0`, so the scoreboard stays a queue.
+- **The scoreboard is in the register file.**  `rd` reads and announces a write, `fill` gives its
+  value when the instruction has run, `wr` does the oldest one, and `skip` takes back the
+  announcement of an instruction on the wrong path.  `rd` answers with the value of the last
+  write, so an instruction rarely waits for the ones before it.
+- **`d` holds what an instruction does**: its result, its next address, its request.  A rule has
+  no clock, so the design does not say when this is computed, and the circuit is free to do it
+  in the next cycle (see below).
 - **A load waits for an older store to the same address**, in the queue `e`.  This is what
   makes case C harmless: when a store commits, no load of its address is in flight, so
   `generalized` has nothing to discard (`no_load`).
@@ -675,23 +677,23 @@ Choices made while writing it:
 
 - **The order of a cycle goes from the last stage to the first**: a commit, then the rule that
   runs an instruction, then `decode`, then `fetch`.  Each stage refills in the cycle that
-  empties it.  The registers write before they read, so an instruction does not wait for a
-  write of the same cycle, and `fetch` sees the jump of the same cycle.
-- **`e` has two places**, and `deq` comes before `enq`.  An early load compares its address
-  with the places as they were before the `deq`: it may wait one cycle for nothing, but the
-  gates of `enq` do not depend on those of the commit.
+  empties it.  `rd` comes after `wr` and `fill`, so an instruction is decoded in the cycle in
+  which the one before it computes its operand.
+- **`e` has three places, and refuses a load while it holds any store.**  The design asks for
+  less, but the queue would then compare addresses that are computed late in the cycle.
 - **One order for each part is enough.**  `CM.line` gives the matrix of a list of methods.
   With it, the whole order is checked by `check_order` before any gate is written.
 - **`mmio a` is bit 31 of `a`.**  The design is proved for every choice; the netlist needs one.
-- **Do not make a gate depend on who fires, if a weaker fact will do.**  What enters `e` is
-  chosen by "on the right path", not by the net of the rule `drop`, which reads `e.enq_ready`:
-  that would be a loop of gates.
-- **Speed, by simulation, not proved.**  With memories that answer in the next cycle:
-  independent instructions run at one per cycle, loads at one every two cycles (`e` has two
-  places), and small programs take a bit more than half the cycles of the first processor
-  (225 for 416, 564 for 998).  `decode` reads `rs2` for every instruction, so the bits of an
-  immediate can look like a register with a write in flight, and the instruction waits for
-  nothing.  Reading `x0` in its place, as `rd` does for a branch, would fix it in the design.
+- **Do not make a gate depend on who fires, if a weaker fact will do**: such a net depends on
+  the `ready` of every part that the rule calls.  This can be slow, or a loop of gates.
+- **A circuit may keep operands where the design keeps a result.**  The queue `d` of the netlist
+  has 140 bits: three operands, the next address, and control bits.  `Micro.token` says what the
+  instruction does, as a function of these bits, and it is the abstraction function of the
+  queue: `Queue.rtl_tracks` holds for any.  So the arithmetic moves from `decode` to the next
+  cycle without a change in the design.  `Decode.decode_eq` and `Execute.steps` are the two
+  halves of the proof, and neither looks at the other.
+- **Compare early.**  `p` compares the address of the coming instruction with every value that
+  `want` can get, in the cycle before it is needed.  `drop` or `exec` is then chosen by a register.
 - **One adder and one shifter in the ALU.**  A 34-bit `$add` gives the sum, the difference and
   both comparisons: its lowest bit makes the carry, its top bit is "less".  The shifter goes to
   the right, and `sll` reverses the bits before and after.  `Alu.cells_eq` kept its statement,
@@ -699,10 +701,22 @@ Choices made while writing it:
   measure): the ALU alone went from 468 to 335 LUTs and from 22 to 9 CARRY4, the pipeline from
   about 1650 to about 1450 LUTs (the mapper varies by 2 or 3 %) and from 62 to 49 CARRY4, with
   1009 registers and 12 RAM32M.
-- **The ALU alone is a bit slower, and the pipeline about the same.**  With published cell
-  delays and 500 ps assumed for each wire, not placed or routed: 5.9 ns for 5.2 ns in the ALU
-  alone, about 13 ns in the pipeline before and after.  The longest path of the pipeline goes
-  from the instruction in `d` through the comparison of a branch and the next program counter
-  to the redirected `guess`, and there through a second adder, `guess4`, in the same cycle.
+- **Speed, measured and not proved.**  Eight small C programs, with memories that answer in the
+  next cycle, on the exported netlist.  "Before" is the pipeline without forwarding, whose
+  `decode` did the arithmetic.  7-series: mapped by Yosys, published cell delays, 500 ps assumed
+  for each wire, not placed.  ECP5: placed and routed by nextpnr, the range of three seeds.
+
+  | | before | now |
+  |---|---|---|
+  | cycles, geometric mean | 50792 | 35021 |
+  | 7-series, longest path | 12.6 ns | 7.0 ns |
+  | ECP5, clock | 67.5 to 68.2 MHz | 113 to 118 MHz |
+  | 7-series, LUT / FF / RAM32M | 1450 / 988 / 12 | 1636 / 1135 / 19 |
+  | ECP5, LUT4 | 2227 | 3275 |
+
+  So a program takes about 2.5 times less time, for 13 % more LUTs on 7-series and 47 % more on ECP5.
+  The changes against lost cycles: forwarding, a table of 32 jumps for the guess, loads that leave
+  in the cycle in which they run, and immediates that no longer look like registers.  They do not
+  help everywhere: the matrix product, which multiplies in software, takes 76579 cycles for 77265.
 - **Names of cells must be different.**  The proofs see a list of cells and do not need it, but
   a file keeps one cell for each name.  The rule `loaded` and a multiplexer had the same name.

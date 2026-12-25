@@ -109,7 +109,7 @@ theorem picked : ∀ r ∈ control.rules, On env t (.net r.net) →
   refine ⟨fun on => ?_, fun on => ?_, fun on => ?_, fun on => ?_⟩
   · -- finish
     let todo' := pendOf (evalBitsW env t 42 (bus 42 todo))
-    have l := loaded_eq (datapath_valid hv) t todo' (bus_part 37 (by omega)).symm
+    have l := loaded_eq (fun c hc => datapath_valid hv c (by simp [cells, hc])) t todo' (bus_part 37 (by omega)).symm
       (bus_part 40 (by omega)).symm
     have r : todo'.rd = _ := (bus_part 32 (by omega)).symm
     have n : todo'.next = evalBitsW env t 32 (bus 32 todo) := (bus_part 0 (by omega)).symm

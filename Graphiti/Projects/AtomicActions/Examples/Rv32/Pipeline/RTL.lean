@@ -20,13 +20,13 @@ open Module
 open Graphiti.RTLIL Graphiti.RTLIL.Stream Graphiti.RTLIL.Json Graphiti.RTLIL.DownliftRV
 open Graphiti.RTLIL.GeneralizedRV32ISpec
 open Lowering
-open Datapath hiding cells rd loaded
+open Datapath (pc insn v1 v2 answer todo not1 and1)
+open Execute (micro todo_eq bit_eq)
 
 /-! ## A cycle -/
 
-/-- An instruction with the words that it read. -/
-def tokOf (b : BitVec 128) : Token :=
-  ((b.extractLsb' 0 32, b.extractLsb' 32 32), (b.extractLsb' 64 32, b.extractLsb' 96 32))
+/-- What the bits in `d` stand for. -/
+def tokOf (b : BitVec 140) : Token := (microOf b).token
 
 abbrev ibPins := Loader.pins "ib" (id : Word → Word) Loader.fetchedOf
 abbrev dbPins := Loader.pins (m := 0) "db" reqOf (id : Word → Word)
@@ -55,9 +55,9 @@ theorem inside : Inside rtl parts partsCM ((((((Board.pins.refs ++ PcUnit.pins.r
     (Instance.inside fits_x rfl Board.pins_fit fun _ => Board.rtl_tracks)
     (Instance.inside fits_p rfl PcUnit.pins_fit fun _ => PcUnit.rtl_tracks) (by check_order))
     (Instance.inside fits_ib rfl Loader.pins_fit fun _ => Loader.rtl_tracks Loader.reads_ib
-      (by decide) (by decide) (by decide)) (by check_order))
+      Loader.notes_ib (by decide) (by decide)) (by check_order))
     (Instance.inside fits_db rfl Loader.pins_fit fun _ => Loader.rtl_tracks Loader.reads_db
-      (by decide) (by decide) (by decide)) (by check_order))
+      Loader.notes_db (by decide) (by decide)) (by check_order))
     (Instance.inside fits_mm rfl Client.pins_fit fun _ => Client.rtl_tracks) (by check_order))
     (Instance.inside fits_d rfl Queue.pins_fit fun _ => Queue.rtl_tracks) (by check_order))
     (Instance.inside fits_e rfl Todos.pins_fit fun _ => Todos.rtl_tracks) (by check_order)
@@ -68,11 +68,8 @@ section Bits
 
 variable {env : NetEnv} {t : Nat}
 
-theorem ask_eq : reqOf (evalBitsW env t 69 askBits) =
-    ⟨evalBitsW env t 32 reqAddr, evalBitsW env t 32 (bus 32 reqData),
-      evalBitsW env t 4 (bus 4 reqSel), evalBitsW env t 1 [.net isStore] = 1#1⟩ := by
-  simp only [reqOf, extract_bits, Nat.reduceAdd, Nat.reduceLeDiff]
-  rfl
+theorem clean_we {q : DMemReq} : (clean q).we = q.we := by
+  grind [clean]
 
 theorem req_eq {k : Nat} : reqOf (evalBitsW env t 69 (bus 69 k)) =
     ⟨evalBitsW env t 32 (bus 32 k), evalBitsW env t 32 (bus 32 (k + 32)),
@@ -81,63 +78,25 @@ theorem req_eq {k : Nat} : reqOf (evalBitsW env t 69 (bus 69 k)) =
   simp only [reqOf, ← h 0 32 (by omega), ← h 32 32 (by omega), ← h 64 4 (by omega),
     ← h 68 1 (by omega), Nat.add_zero]
 
-theorem tok_eq {f v v' w : Nat} : tokOf (evalBitsW env t 128 (bus 32 f ++ (bus 32 v ++
-    (bus 32 v' ++ bus 32 w)))) = ((evalBitsW env t 32 (bus 32 f), evalBitsW env t 32 (bus 32 v)),
-      (evalBitsW env t 32 (bus 32 v'), evalBitsW env t 32 (bus 32 w))) := by
-  simp only [tokOf, extract_bits, Nat.reduceAdd, Nat.reduceLeDiff]
-  rfl
-
-/-- What `ib.recv` shows. -/
-theorem fetched_eq {k : Nat} : Loader.fetchedOf (evalBitsW env t 64 (bus 64 k)) =
-    (evalBitsW env t 32 (bus 32 k), evalBitsW env t 32 (bus 32 (k + 32))) := by
-  have h := fun i (h : i + 32 ≤ 64) => bus_part (env := env) (t := t) (lo := k) (n := 32) i h
-  simp only [Loader.fetchedOf, ← h 0 (by omega), ← h 32 (by omega), Nat.add_zero]
-
-/-- What `d.enq` gets. -/
-theorem issued_eq {k v w : Nat} :
-    tokOf (evalBitsW env t 128 (bus 64 k ++ (bus 32 v ++ bus 32 w))) =
-      (Loader.fetchedOf (evalBitsW env t 64 (bus 64 k)),
-        (evalBitsW env t 32 (bus 32 v), evalBitsW env t 32 (bus 32 w))) := by
-  simp only [tokOf, Loader.fetchedOf, extract_bits, Nat.reduceAdd, Nat.reduceLeDiff]
-  rfl
-
-theorem bit_eq {w : Nat} {x : BitVec w} {k : Nat} :
-    x.getLsbD k = decide (x.extractLsb' k 1 = 1#1) := by
-  rw [Bool.eq_iff_iff, decide_eq_true_eq, ← ofBool_eq_one]
-  constructor <;> intro h <;> rw [← h] <;> apply BitVec.eq_of_getLsbD_eq <;> simp
-
-theorem todo_eq {l : List Bit} : todoOf (evalBitsW env t 80 l) =
-    if evalBitsW env t 1 (l.take 1) = 1#1 then
-      .mem (reqOf (evalBitsW env t 69 ((l.drop 1).take 69))) ⟨evalBitsW env t 5 ((l.drop 70).take 5),
-        evalBitsW env t 3 ((l.drop 75).take 3), evalBitsW env t 2 ((l.drop 78).take 2)⟩
-    else .write (evalBitsW env t 5 ((l.drop 70).take 5)) (evalBitsW env t 32 ((l.drop 33).take 32)) := by
-  simp only [todoOf, bit_eq, extract_bits, Nat.reduceAdd, Nat.reduceLeDiff, List.drop_zero,
-    decide_eq_true_eq]
-
-/-- The oldest thing to do. -/
-theorem top_eq : todoOf (evalBitsW env t 80 topBits) =
-    if evalBitsW env t 1 [.net top] = 1#1 then
-      .mem (reqOf (evalBitsW env t 69 (bus 69 (top + 1)))) ⟨evalBitsW env t 5 (bus 5 (todo + 32)),
-        evalBitsW env t 3 (bus 3 (todo + 37)), evalBitsW env t 2 (bus 2 (todo + 40))⟩
-    else .write (evalBitsW env t 5 (bus 5 (todo + 32))) (evalBitsW env t 32 (bus 32 (top + 33))) :=
-  todo_eq
-
-/-- The new thing to do. -/
-theorem new_eq : todoOf (evalBitsW env t 80 newBits) =
-    if evalBitsW env t 1 [.net 7412] = 1#1 then
-      .mem ⟨evalBitsW env t 32 reqAddr, evalBitsW env t 32 (bus 32 7500),
-        evalBitsW env t 4 (bus 4 reqSel), evalBitsW env t 1 [.net isStore] = 1#1⟩
-        ⟨evalBitsW env t 5 (bus 5 7440), evalBitsW env t 3 (bus 3 (insn + 12)),
-          evalBitsW env t 2 (bus 2 addr)⟩
-    else .write (evalBitsW env t 5 (bus 5 7440)) (evalBitsW env t 32 (bus 32 7500)) := by
-  refine todo_eq.trans ?_
+theorem send_eq : reqOf (evalBitsW env t 69 sendBits) =
+    ⟨evalBitsW env t 32 (bus 32 7900), evalBitsW env t 32 (bus 32 (top + 33)),
+      evalBitsW env t 4 (bus 4 7940), evalBitsW env t 1 [.net 7234] = 1#1⟩ := by
   simp only [reqOf, extract_bits, Nat.reduceAdd, Nat.reduceLeDiff]
   rfl
 
-theorem mmio_ask : mmio (evalBitsW env t 32 reqAddr) =
-    decide (evalBitsW env t 1 [.net (addr + 31)] = 1#1) := by
-  simp only [mmio, bit_eq, extract_bits, Nat.reduceAdd, Nat.reduceLeDiff]
+/-- What `ib.recv` shows. -/
+theorem fetched_eq : Loader.fetchedOf (evalBitsW env t 64 (bus 32 pc ++ bus 32 insn)) =
+    (evalBitsW env t 32 (bus 32 pc), evalBitsW env t 32 (bus 32 insn)) := by
+  simp only [Loader.fetchedOf, extract_bits, Nat.reduceAdd, Nat.reduceLeDiff]
   rfl
+
+/-- The oldest thing to do. -/
+theorem top_eq : todoOf (evalBitsW env t 75 topBits) =
+    if evalBitsW env t 1 [.net top] = 1#1 then
+      .mem (reqOf (evalBitsW env t 69 (bus 69 (top + 1))))
+        ⟨evalBitsW env t 3 (bus 3 (todo + 37)), evalBitsW env t 2 (bus 2 (todo + 40))⟩
+    else .done :=
+  todo_eq t
 
 theorem mmio_top : mmio (evalBitsW env t 32 (bus 32 (top + 1))) =
     decide (evalBitsW env t 1 [.net (top + 32)] = 1#1) := by
@@ -156,71 +115,52 @@ theorem glue_valid : ∀ c ∈ glue.cells, cellValid env c := (PartOf.valid rtl_
 theorem control_valid : ∀ c ∈ control.gates, cellValid env c :=
   fun c hc => glue_valid hv c (by simp [glue, hc])
 
-theorem datapath_valid : ∀ c ∈ Datapath.cells, cellValid env c :=
+theorem decode_valid : ∀ c ∈ Decode.cells, cellValid env c :=
   fun c hc => glue_valid hv c (by simp [glue, hc])
 
-/-- The register to write later, for a fetched instruction. -/
-theorem dst_eq : evalBitsW env t 5 (bus 5 7460) =
-    rd (evalBitsW env t 32 (bus 32 (got + 32))) := by
-  have h : ∀ c ∈ decodeGates, cellValid env c := fun c hc => glue_valid hv c (by simp [glue, hc])
-  gates [decodeGates, constBits_eq] at h
-  simp only [h.2 t, h.1 t, rd, field (i := got + 32) 0 6, field (i := got + 32) 7 5, ofBool_eq_one]
-  grind
+theorem execute_valid : ∀ c ∈ Execute.cells, cellValid env c :=
+  fun c hc => glue_valid hv c (by simp [glue, hc])
 
-theorem run_gates : let net := fun w l => evalBitsW env t w l
-    (net 1 [.net 7404] = ~~~net 1 [.net 7206]) ∧
-    (net 1 [.net 7408] = 1#1 ↔ net 1 [.net isMem] = 1#1 ∧ net 1 [.net isStore] ≠ 1#1 ∧
-      net 1 [.net (addr + 31)] ≠ 1#1) ∧
-    (net 1 [.net 7411] = 1#1 ↔ (net 1 [.net isExec] = 1#1 ∨ net 1 [.net isMem] = 1#1) ∧
-      net 1 [.net 7408] ≠ 1#1) ∧
-    net 1 [.net 7412] = net 1 [.net isMem] &&& net 1 [.net 7404] ∧
-    net 5 (bus 5 7440) = (if net 1 [.net 7404] = 1#1 then net 5 (bus 5 Datapath.rd) else 0#5) ∧
-    net 32 (bus 32 7500) = if net 1 [.net isMem] = 1#1 then net 32 (bus 32 reqData) else
-      net 32 (bus 32 value) := by
-  have h : ∀ c ∈ runGates, cellValid env c := fun c hc => glue_valid hv c (by simp [glue, hc])
-  gates [runGates, not1, and1, or1, constBits_eq] at h
-  have not : ∀ x : BitVec 1, ~~~x = 1#1 ↔ x ≠ 1#1 := by decide
-  have or : ∀ x y : BitVec 1, x ||| y = 1#1 ↔ x = 1#1 ∨ y = 1#1 := by decide
-  exact ⟨h.1 t, by simp only [h, bit_and_eq_one, not]; grind, by simp only [h, bit_and_eq_one, not, or],
-    by simp only [h], by simp only [h], by simp only [h]⟩
+theorem loads_valid : ∀ c ∈ Datapath.loads, cellValid env c :=
+  fun c hc => glue_valid hv c (by simp [glue, hc])
 
-theorem commit_gates : let net := fun w l => evalBitsW env t w l
+theorem stage_gates : let net := fun w l => evalBitsW env t w l
+    (net 1 [.net 7405] = 1#1 ↔ (micro env t).mem = 1#1 ∧ (micro env t).st = 0#1) ∧
+    (net 1 [.net 7404] = 1#1 ↔ ¬ net 1 [.net 7405] = 1#1) ∧
+    (net 1 [.net 7407] = ~~~(micro env t).mem) ∧
     (net 1 [.net 7401] = ~~~net 1 [.net top]) ∧
     (net 1 [.net 7402] = ~~~net 1 [.net (top + 69)]) ∧
     (net 1 [.net 7403] = ~~~net 1 [.net (top + 32)]) ∧
     net 32 (bus 32 answer) = (if net 1 [.net (top + 32)] = 1#1 then net 32 (bus 32 7800) else
       net 32 (bus 32 7700)) ∧
-    net 5 (bus 5 7450) = (if net 1 [.net 7234] = 1#1 then 0#5 else net 5 (bus 5 (todo + 32))) ∧
-    net 32 (bus 32 7600) = (if net 1 [.net top] = 1#1 then net 32 (bus 32 Datapath.loaded) else
-      net 32 (bus 32 (top + 33))) ∧
-    net 69 (bus 69 7900) = if net 1 [.net 7234] = 1#1 then net 69 (bus 69 (top + 1)) else
-      net 69 askBits := by
-  have h : ∀ c ∈ commitGates, cellValid env c := fun c hc => glue_valid hv c (by simp [glue, hc])
-  gates [commitGates, not1, constBits_eq] at h
-  exact ⟨h.1 t, h.2.1 t, h.2.2.1 t, h.2.2.2.1 t, h.2.2.2.2.1 t, h.2.2.2.2.2.1 t, h.2.2.2.2.2.2 t⟩
+    net 32 (bus 32 7900) = (if net 1 [.net 7234] = 1#1 then net 32 (bus 32 (top + 1)) else
+      net 32 Execute.address) ∧
+    net 4 (bus 4 7940) = if net 1 [.net 7234] = 1#1 then net 4 (bus 4 (top + 65)) else
+      net 4 (bus 4 Execute.lane) := by
+  have h : ∀ c ∈ stageGates, cellValid env c := fun c hc => glue_valid hv c (by simp [glue, hc])
+  gates [stageGates, not1, and1] at h
+  have not : ∀ x : BitVec 1, ~~~x = 1#1 ↔ ¬ x = 1#1 := by decide
+  have mem : (micro env t).mem = evalBitsW env t 1 [.net Execute.isReq] := by rw [micro, micro_eq]; rfl
+  have st : (micro env t).st = evalBitsW env t 1 [.net Execute.isSt] := by rw [micro, micro_eq]; rfl
+  dsimp only
+  rw [mem, st]
+  obtain ⟨h₁, h₂, h₃, h₄, h⟩ := h
+  refine ⟨by rw [h₂, h₁, bit_and_eq_one, bit_not_eq_one], by rw [h₃, not], h₄ t, h.1 t, h.2.1 t, h.2.2.1 t,
+    h.2.2.2.1 t, h.2.2.2.2.1 t, h.2.2.2.2.2 t⟩
 
-/-- What `d.deq` shows. -/
-abbrev taken (env : NetEnv) (t : Nat) : Token := (fetched env t, (operandsAt env t).2)
-
-omit hv in
-theorem taken_eq : tokOf (evalBitsW env t 128 (bus 32 pc ++ (bus 32 insn ++ (bus 32 v1 ++
-    bus 32 v2)))) = taken env t := tok_eq
-
-/-- What the datapath answers for an instruction that runs. -/
-theorem steps (right : evalBitsW env t 1 [.net 7404] = 1#1)
-    (legal : evalBitsW env t 1 [.net isExec] = 1#1 ∨ evalBitsW env t 1 [.net isMem] = 1#1) :
-    Steps (taken env t)
-      (evalBitsW env t 32 (bus 32 pc), evalBitsW env t 32 (bus 32 Datapath.next))
-      (todoOf (evalBitsW env t 80 newBits)) := by
-  have d := datapath_valid hv
-  obtain ⟨-, -, -, g₁, g₂, g₃⟩ := run_gates hv t
-  dsimp only at g₁ g₂ g₃
-  rw [new_eq, g₁, g₂, g₃]
-  by_cases m : evalBitsW env t 1 [.net isMem] = 1#1
-  · obtain ⟨-, dec, hd, ha⟩ := asks d m
-    exact ⟨dec, hd, by simp [ha, Act.next, asks_next d m], by simp [ha, m, right, Act.Leaves]⟩
-  · obtain ⟨r, v, ⟨-, dec, hd, ha⟩, hw⟩ := Datapath.execs d (legal.resolve_right m)
-    exact ⟨dec, hd, by simp [ha, Act.next], by simp_all [Act.Leaves, Writes]⟩
+/-- What the gates answer for an instruction that runs: what `d` shows, the next address, the
+value if it is known, and what is left to do. -/
+theorem steps (on : evalBitsW env t 1 [.net 9139] = 1#1) :
+    Steps (tokOf (evalBitsW env t 140 (bus 140 Execute.d)))
+      ((uP.view PcUnit.pins env t).next, Board.opt (evalBitsW env t 1 [.net 7407])
+        (evalBitsW env t 32 (bus 32 Execute.value)))
+      (todoOf (evalBitsW env t 75 Execute.newBits)) := by
+  have h := Execute.steps (execute_valid hv) t on
+  obtain ⟨r₁, r₂, -⟩ := Execute.results_eq (execute_valid hv) t
+  have k := (stage_gates hv t).2.2.1
+  dsimp only at r₁ r₂ k
+  rw [k, r₂, show (uP.view PcUnit.pins env t).next = _ from r₁]
+  exact h
 
 /-- Two rules that both call `c` do not fire together. -/
 theorem not_both {r q : Rule} (on : On env t (.net r.net)) {c : PortRef String}
@@ -234,150 +174,138 @@ theorem needs {r : Rule} (on : On env t (.net r.net)) {b : Bit}
     evalBitsW env t 1 [b] = 1#1 :=
   (control.fires (control_valid hv) h.1).mp on b (by simpa using h.2)
 
+/-- The request of a store is the one at the top of `e`. -/
+theorem store_eq (on : evalBitsW env t 1 [.net 7234] = 1#1)
+    (we : evalBitsW env t 1 [.net (top + 69)] = 1#1) :
+    reqOf (evalBitsW env t 69 sendBits) = reqOf (evalBitsW env t 69 (bus 69 (top + 1))) := by
+  obtain ⟨-, -, -, -, -, -, -, c₅, c₆⟩ := stage_gates hv t
+  have last : bus 1 (top + 1 + 68) = [.net (top + 69)] := rfl
+  dsimp only at c₅ c₆
+  rw [send_eq, req_eq, c₅, c₆, ite_eq_left on, ite_eq_left on, last]
+  simp only [on, we, Nat.add_assoc, Nat.reduceAdd]
+
+theorem picked_store (on : On env t (.net 7234)) : Step parts (pipeline mmio).toModule Holds
+    places (pick (offers env t) control.rules[2].calls) [] := by
+  obtain ⟨-, -, -, -, -, c₃, -⟩ := stage_gates hv t
+  have not : ∀ x : BitVec 1, ~~~x = 1#1 ↔ x ≠ 1#1 := by decide
+  have g₁ := needs hv t (r := control.rules[2]) on (b := .net 7300) (by decide)
+  have g₂ := needs hv t (r := control.rules[2]) on (b := .net 7369) (by decide)
+  have g₃ := needs hv t (r := control.rules[2]) on (b := .net 7403) (by decide)
+  dsimp only at c₃
+  rw [c₃, not] at g₃
+  refine stores_step (t := todoOf (evalBitsW env t 75 topBits))
+    (q := reqOf (evalBitsW env t 69 sendBits)) (w := evalBitsW env t 32 (bus 32 Datapath.loaded)) ?_
+  rw [Stores, top_eq, ite_eq_left g₁, store_eq hv t on g₂]
+  refine ⟨?_, _, rfl⟩
+  rw [req_eq]
+  simp only [Todo.stores, mmio_top]
+  simp [g₃]
+  exact g₂
+
 /-- The calls of the first half of the rules: they take the oldest thing to do. -/
 theorem picked_commit : ∀ r ∈ control.rules.take 5, On env t (.net r.net) →
     Step parts (pipeline mmio).toModule Holds places (pick (offers env t) r.calls) [] := by
-  obtain ⟨c₁, c₂, c₃, c₄, c₅, c₆, c₇⟩ := commit_gates hv t
-  have load := loaded_eq (datapath_valid hv) t ⟨0#32, evalBitsW env t 5 (bus 5 (todo + 32)),
-    evalBitsW env t 3 (bus 3 (todo + 37)), evalBitsW env t 2 (bus 2 (todo + 40))⟩ rfl rfl
+  obtain ⟨-, -, -, c₁, c₂, c₃, c₄, -⟩ := stage_gates hv t
+  have load := Datapath.loaded_eq (loads_valid hv) t ⟨0#32, 0#5, evalBitsW env t 3 (bus 3 (todo + 37)),
+    evalBitsW env t 2 (bus 2 (todo + 40))⟩ rfl rfl
   have not : ∀ x : BitVec 1, ~~~x = 1#1 ↔ x ≠ 1#1 := by decide
-  dsimp only at c₁ c₂ c₃ c₄ c₅ c₆ c₇ load
+  dsimp only at c₁ c₂ c₃ c₄ load
   simp only [control, List.take, List.forall_mem_cons, List.not_mem_nil, false_implies,
     implies_true, and_true]
   refine ⟨fun on => ?_, fun on => ?_, fun on => ?_, fun on => ?_, fun on => ?_⟩
   · -- finish
     have g₁ := needs hv t (r := control.rules[0]) on (b := .net 7300) (by decide)
     have g₂ := needs hv t (r := control.rules[0]) on (b := .net 7332) (by decide)
-    have g₃ : ¬ evalBitsW env t 1 [.net 7234] = 1#1 := not_both hv t (r := control.rules[0])
-      (q := control.rules[2]) (c := .inp (port "x" "wr")) on (by decide)
-    refine finishes_step (t := todoOf (evalBitsW env t 80 topBits))
-      (a := ((), evalBitsW env t 32 (bus 32 7800)))
-      (w := (evalBitsW env t 5 (bus 5 7450), evalBitsW env t 32 (bus 32 7600))) ?_
+    refine finishes_step (t := todoOf (evalBitsW env t 75 topBits))
+      (a := ((), evalBitsW env t 32 (bus 32 7800))) (w := evalBitsW env t 32 (bus 32 Datapath.loaded)) ?_
     refine ⟨_, _, top_eq.trans (ite_eq_left g₁), ?_⟩
-    rw [c₅, ite_eq_right g₃, c₆, ite_eq_left g₁, load, c₄, ite_eq_left g₂]
+    rw [load, c₄, ite_eq_left g₂]
     rfl
   · -- loaded
     have g₁ := needs hv t (r := control.rules[1]) on (b := .net 7300) (by decide)
     have g₂ := needs hv t (r := control.rules[1]) on (b := .net 7402) (by decide)
     have g₃ := needs hv t (r := control.rules[1]) on (b := .net 7403) (by decide)
-    have g₄ : ¬ evalBitsW env t 1 [.net 7234] = 1#1 := not_both hv t (r := control.rules[1])
-      (q := control.rules[2]) (c := .inp (port "x" "wr")) on (by decide)
     rw [c₂, not] at g₂
     rw [c₃, not] at g₃
-    refine answers_step (t := todoOf (evalBitsW env t 80 topBits))
-      (a := evalBitsW env t 32 (bus 32 7700))
-      (w := (evalBitsW env t 5 (bus 5 7450), evalBitsW env t 32 (bus 32 7600))) ?_
+    refine answers_step (t := todoOf (evalBitsW env t 75 topBits))
+      (a := evalBitsW env t 32 (bus 32 7700)) (w := evalBitsW env t 32 (bus 32 Datapath.loaded)) ?_
     rw [Loaded, top_eq, ite_eq_left g₁]
     refine ⟨?_, _, _, rfl, ?_⟩
     · rw [req_eq]
-      simp only [Todo.loads, mmio_top]
+      simp only [Todo.loads, early, mmio_top]
       simp [g₃]
       exact g₂
-    · rw [c₅, ite_eq_right g₄, c₆, ite_eq_left g₁, load, c₄, ite_eq_right g₃]
+    · rw [load, c₄, ite_eq_right g₃]
       rfl
-  · -- store
-    have g₁ := needs hv t (r := control.rules[2]) on (b := .net 7300) (by decide)
-    have g₂ := needs hv t (r := control.rules[2]) on (b := .net 7369) (by decide)
-    have g₃ := needs hv t (r := control.rules[2]) on (b := .net 7403) (by decide)
-    rw [c₃, not] at g₃
-    refine stores_step (t := todoOf (evalBitsW env t 80 topBits))
-      (q := reqOf (evalBitsW env t 69 (bus 69 7900)))
-      (w := (evalBitsW env t 5 (bus 5 7450), evalBitsW env t 32 (bus 32 7600))) ?_
-    rw [Stores, top_eq, ite_eq_left g₁, c₅, ite_eq_left on, c₇, ite_eq_left on]
-    refine ⟨?_, ⟨_, rfl⟩, rfl⟩
-    rw [req_eq]
-    simp only [Todo.stores, mmio_top]
-    simp [g₃]
-    exact g₂
+  · exact picked_store hv t on
   · -- retire
     have g₁ := needs hv t (r := control.rules[3]) on (b := .net 7401) (by decide)
-    have g₂ : ¬ evalBitsW env t 1 [.net 7234] = 1#1 := not_both hv t (r := control.rules[3])
-      (q := control.rules[2]) (c := .inp (port "x" "wr")) on (by decide)
     rw [c₁, not] at g₁
-    refine retires_step (t := todoOf (evalBitsW env t 80 topBits))
-      (w := (evalBitsW env t 5 (bus 5 7450), evalBitsW env t 32 (bus 32 7600))) ?_
-    rw [Retires, top_eq, ite_eq_right g₁, c₅, ite_eq_right g₂, c₆, ite_eq_right g₁]
+    refine retires_step (t := todoOf (evalBitsW env t 75 topBits))
+      (w := evalBitsW env t 32 (bus 32 Datapath.loaded)) ?_
+    rw [Retires, top_eq, ite_eq_right g₁]
   · -- device
     have g₁ := needs hv t (r := control.rules[4]) on (b := .net 7300) (by decide)
     have g₂ := needs hv t (r := control.rules[4]) on (b := .net 7332) (by decide)
-    refine devices_step (t := todoOf (evalBitsW env t 80 topBits))
+    refine devices_step (t := todoOf (evalBitsW env t 75 topBits))
       (q := reqOf (evalBitsW env t 69 (bus 69 (top + 1)))) ?_
     rw [Asks, top_eq, ite_eq_left g₁]
     refine ⟨?_, _, rfl⟩
     rw [req_eq, mmio_top]
     exact decide_eq_true g₂
 
-/-- Which address the new thing to do loads early. -/
-theorem new_loads : (todoOf (evalBitsW env t 80 newBits)).loads mmio =
-    if evalBitsW env t 1 [.net 7408] = 1#1 ∧ evalBitsW env t 1 [.net 7404] = 1#1 then
-      some (evalBitsW env t 32 reqAddr) else none := by
-  obtain ⟨-, r₂, -, r₄, -, -⟩ := run_gates hv t
-  dsimp only at r₂ r₄
-  rw [new_eq, r₄]
-  simp only [bit_and_eq_one, r₂]
-  split <;> simp only [Todo.loads, mmio_ask] <;> grind
-
-theorem picked_drop (on : On env t (.net 7240)) : Step parts (pipeline mmio).toModule Holds
-    places (pick (offers env t) control.rules[5].calls) [] := by
-  obtain ⟨r₁, r₂, r₃, r₄, r₅, r₆⟩ := run_gates hv t
-  dsimp only at r₁ r₂ r₃ r₄ r₅ r₆
-  have g := needs hv t (r := control.rules[5]) on (b := .net 7206) (by decide)
-  have right : ¬ evalBitsW env t 1 [.net 7404] = 1#1 := by simp [r₁, g]
-  have calls : pick (offers env t) control.rules[5].calls =
-    [.out (port "d" "deq") ⟨_, tokOf (evalBitsW env t 128 (bus 32 pc ++ (bus 32 insn ++
-        (bus 32 v1 ++ bus 32 v2))))⟩,
-      .inp (port "p" "skip") ⟨_, evalBitsW env t 32 (bus 32 pc)⟩,
-      .inp (port "e" "enq") ⟨_, todoOf (evalBitsW env t 80 newBits)⟩] := rfl
-  rw [taken_eq] at calls
-  refine calls ▸ drops_step (t := taken env t) ?_
-  rw [new_eq, r₄, ite_eq_right (by simp [bit_and_eq_one, right]), r₅, ite_eq_right right]
-  exact ⟨_, rfl⟩
-
 theorem picked_exec (on : On env t (.net 7242)) : Step parts (pipeline mmio).toModule Holds
     places (pick (offers env t) control.rules[6].calls) [] := by
-  obtain ⟨r₁, r₂, r₃, r₄, r₅, r₆⟩ := run_gates hv t
-  dsimp only at r₁ r₂ r₃ r₄ r₅ r₆
-  have g₁ := needs hv t (r := control.rules[6]) on (b := .net 7404) (by decide)
-  have g₂ := r₃.mp (needs hv t (r := control.rules[6]) on (b := .net 7411) (by decide))
-  have calls : pick (offers env t) control.rules[6].calls = runs (taken env t)
-    (evalBitsW env t 32 (bus 32 pc), evalBitsW env t 32 (bus 32 Datapath.next))
-    (todoOf (evalBitsW env t 80 newBits)) := by rw [← taken_eq]; rfl
-  refine calls ▸ runs_step ⟨steps hv t g₁ g₂.1, ?_⟩
-  simp [new_loads hv, g₂.2]
+  have g₁ := needs hv t (r := control.rules[6]) on (b := .net 9139) (by decide)
+  have g₂ := needs hv t (r := control.rules[6]) on (b := .net 7404) (by decide)
+  obtain ⟨k₁, k₂, -⟩ := stage_gates hv t
+  dsimp only at k₁ k₂
+  rw [k₂, k₁] at g₂
+  refine runs_step ⟨steps hv t g₁, ?_⟩
+  rintro q ⟨hq, q', r, ha, hc⟩
+  replace ha := (Execute.new_eq (execute_valid hv) t).symm.trans ha
+  have hw := congrArg DMemReq.we hc
+  rw [clean_we, clean_we, hq] at hw
+  split at ha <;> cases ha
+  rcases bit_cases (micro env t).st with e | e <;> simp_all [Micro.request]
+
+/-- The request of a load.  Its data may be anything. -/
+theorem load_eq (st : (micro env t).st = 0#1) (off : ¬ evalBitsW env t 1 [.net 7234] = 1#1) :
+    (reqOf (evalBitsW env t 69 sendBits)).we = false ∧
+      clean (reqOf (evalBitsW env t 69 sendBits)) = clean (micro env t).request := by
+  obtain ⟨-, -, -, -, -, -, -, c₅, c₆⟩ := stage_gates hv t
+  obtain ⟨q, -⟩ := Execute.request_eq (execute_valid hv) t
+  have w : (micro env t).request.we = false := by simp [Micro.request, st]
+  dsimp only at c₅ c₆ q
+  rw [← q] at w ⊢
+  dsimp only at w
+  rw [send_eq, c₅, c₆, ite_eq_right off, ite_eq_right off]
+  simp [clean, off, w]
 
 theorem picked_load (on : On env t (.net 7244)) : Step parts (pipeline mmio).toModule Holds
     places (pick (offers env t) control.rules[7].calls) [] := by
-  obtain ⟨r₁, r₂, r₃, r₄, r₅, r₆⟩ := run_gates hv t
-  dsimp only at r₁ r₂ r₃ r₄ r₅ r₆
-  obtain ⟨-, -, -, -, -, -, c₇⟩ := commit_gates hv t
-  dsimp only at c₇
-  have g₁ := needs hv t (r := control.rules[7]) on (b := .net 7404) (by decide)
-  have g₂ := needs hv t (r := control.rules[7]) on (b := .net 7408) (by decide)
+  have g₁ := needs hv t (r := control.rules[7]) on (b := .net 9139) (by decide)
+  have g₂ := needs hv t (r := control.rules[7]) on (b := .net 7405) (by decide)
   have g₃ : ¬ evalBitsW env t 1 [.net 7234] = 1#1 := not_both hv t (r := control.rules[7])
     (q := control.rules[2]) (c := .inp (port "db" "send")) on (by decide)
-  have m := (r₂.mp g₂).1
-  have calls : pick (offers env t) control.rules[7].calls = Pipeline.loads (taken env t)
-    (evalBitsW env t 32 (bus 32 pc), evalBitsW env t 32 (bus 32 Datapath.next))
-    (todoOf (evalBitsW env t 80 newBits)) (reqOf (evalBitsW env t 69 (bus 69 7900))) := by
-    rw [← taken_eq]; rfl
-  refine calls ▸ loads_step ⟨steps hv t g₁ (.inr m), ?_, ?_⟩
-  · rw [new_eq, r₄, m, g₁, ite_eq_left (by decide), c₇, ite_eq_right g₃, ask_eq, r₆, ite_eq_left m]
-    exact ⟨_, rfl⟩
-  · simp [new_loads hv, g₁, g₂]
+  obtain ⟨mem, st⟩ := (stage_gates hv t).1.mp g₂
+  obtain ⟨we, same⟩ := load_eq hv t st g₃
+  exact loads_step (q := reqOf (evalBitsW env t 69 sendBits)) ⟨steps hv t g₁, we, _, _,
+    (Execute.new_eq (execute_valid hv) t).trans (ite_eq_left mem), same⟩
 
 omit hv in
+/-- What `decode` calls, with the instruction as a pair. -/
 theorem decode_calls : pick (offers env t) control.rules[8].calls =
-    decodes (evalBitsW env t 32 (bus 32 got), evalBitsW env t 32 (bus 32 (got + 32)))
-      ((evalBitsW env t 5 (bus 5 (got + 47)), evalBitsW env t 5 (bus 5 (got + 52)),
-        evalBitsW env t 5 (bus 5 7460)), evalBitsW env t 32 (bus 32 read1),
-        evalBitsW env t 32 (bus 32 read2)) := by
-  rw [decodes, ← fetched_eq, ← issued_eq]
-  rfl
+    decodes (evalBitsW env t 32 (bus 32 pc), evalBitsW env t 32 (bus 32 insn))
+      (uX.view Board.pins env t).issue (tokOf (evalBitsW env t 140 Decode.bits)) :=
+  congrArg (fun f => [Ev.out (port "ib" "recv") ⟨Fetched, f⟩, .out (port "x" "rd") ⟨_, _⟩,
+    .inp (port "p" "come") ⟨_, _⟩, .inp (port "d" "enq") ⟨_, _⟩]) fetched_eq
 
 theorem picked_decode : Step parts (pipeline mmio).toModule Holds
     places (pick (offers env t) control.rules[8].calls) [] := by
-  refine decode_calls t ▸ decodes_step ?_
-  simp only [dst_eq hv, rs1, rs2, ← field (i := got + 32) 15 5, ← field (i := got + 32) 20 5]
+  rw [decode_calls t]
+  exact decodes_step ⟨Decode.enough (decode_valid hv) t,
+    congrArg (Prod.mk _) (Decode.decode_eq (decode_valid hv) t)⟩
 
 theorem picked (r) (hr : r ∈ control.rules) (on : On env t (.net r.net)) :
     Step parts (pipeline mmio).toModule Holds places (pick (offers env t) r.calls) [] := by
@@ -385,7 +313,7 @@ theorem picked (r) (hr : r ∈ control.rules) (on : On env t (.net r.net)) :
   refine hr.elim (picked_commit hv t r · on) ?_
   simp only [control, List.drop, List.mem_cons, List.not_mem_nil, or_false]
   rintro (rfl | rfl | rfl | rfl | rfl)
-  · exact picked_drop hv t on
+  · exact drops_step
   · exact picked_exec hv t on
   · exact picked_load hv t on
   · exact picked_decode hv t

@@ -9,11 +9,11 @@ import Graphiti.Projects.AtomicActions.Examples.Rv32.Pipeline
 # The instructions in flight
 
 An instruction of the pipeline runs before the older ones have written, so its result must
-not depend on what they write.  This is said directly.  `Flow x pc es want` starts with the
-registers `x` at address `pc`, and follows the entries `es`.  After each of them the
-register that it writes can have **any** value, and the next entry is still what the
-instruction at this address leaves to do.  `Ready` is the same for the instructions that
-have read their registers, but did not run yet.
+not depend on what they write, unless this is known.  This is said directly.
+`After x ms x'`: the writes `ms` lead from the registers `x` to `x'`, and a value that is not
+known can be **anything**.  `Flow` follows the instructions that ran: after each of them, for
+every value that it can write, the next one is still what the instruction at this address
+leaves to do.  `Ready` is the same for the instructions that did not run yet.
 -/
 
 namespace Graphiti.AtomicActions.Rv32
@@ -26,7 +26,11 @@ namespace Pipeline
 /-! ## One instruction -/
 
 /-- `i` at `pc`, with the registers `x`. -/
-abbrev token (x : Regs) (pc i : Word) : Token := ((pc, i), readReg x (rs1 i), readReg x (rs2 i))
+abbrev token (x : Regs) (pc i : Word) : Token := does pc (readReg x (rs1 i)) (readReg x (rs2 i)) i
+
+def Act.dst : Act → BitVec 5
+  | .write _ r _ => r
+  | .mem _ p => p.rd
 
 theorem rd_eq {i : Word} : rd i =
     if (i.extractLsb' 0 7).extractLsb' 0 6 = 0x23#6 then 0#5 else i.extractLsb' 7 5 := by
@@ -35,118 +39,186 @@ theorem rd_eq {i : Word} : rd i =
     simp
   rw [this, rd]
 
-theorem Steps.dst {t : Token} {y a} (h : Steps t y a) : a.dst = rd t.1.2 := by
-  obtain ⟨⟨pc, i⟩, v₁, v₂⟩ := t
-  obtain ⟨dec, hd, -, h⟩ := h
-  revert hd
+theorem act_dst {i pc v w dec} (h : decodeRV32I i = some dec) : Act.dst (act pc v w dec) = rd i := by
+  revert h
   rw [rd_eq]
-  fun_cases decodeRV32I i <;> cases a <;> rintro ⟨⟩ <;>
-    simp_all +zetaDelta [act, Act.Leaves, Todo.dst, -BitVec.extractLsb'_extractLsb'_of_le]
+  fun_cases decodeRV32I i <;> rintro ⟨⟩ <;>
+    simp_all +zetaDelta [act, Act.dst, -BitVec.extractLsb'_extractLsb'_of_le]
 
-theorem Steps.write {x : Regs} {pc i next r v} (h : Steps (token x pc i) (pc, next) (.write r v)) :
-    multicycleExecNonMem ⟨⟨pc, x⟩, .exec i⟩ ⟨⟨next, writeReg x r v⟩, .fetch⟩ := by
-  obtain ⟨dec, hd, hy, h⟩ := h
-  have := execNonMem_eq (st := ⟨pc, x⟩) hd
-  refine ⟨i, dec, _, rfl, hd, this.trans ?_, rfl⟩
-  grind [Act.Leaves, Act.next, writeReg]
-
-theorem Steps.mem {x : Regs} {pc i next q r} (h : Steps (token x pc i) (pc, next) (.mem q r)) :
-    ∃ s, multicycleDbusReq ⟨⟨pc, x⟩, .exec i⟩ q s ∧
-      ∀ w, multicycleDbusResp s w ⟨⟨next, writeReg x r.rd (r.value w)⟩, .fetch⟩ := by
-  obtain ⟨dec, hd, hy, h⟩ := h
-  cases ha : act pc (readReg x (rs1 i)) (readReg x (rs2 i)) dec with
-  | write => simp [ha, Act.Leaves] at h
-  | mem q' p =>
-    obtain ⟨rfl, rfl⟩ : q = q' ∧ _ := by simpa [ha, Act.Leaves] using h
-    obtain rfl : next = p.next := by simpa [ha, Act.next] using hy
-    exact mem_spec hd ha
-
-theorem Steps.store {t : Token} {y q r} (h : Steps t y (.mem q r)) (hq : q.we = true) :
-    r.rd = 0#5 := by
-  obtain ⟨dec, hd, -, h⟩ := h
-  cases dec <;> simp_all [act, Act.Leaves, memReq]
-
-/-! ## The instructions in flight -/
-
-/-- `x'` is `x`, but for the registers in `m`. -/
-def Upto (m : List (BitVec 5)) (x x' : Regs) : Prop := ∀ r, r ∉ m → readReg x' r = readReg x r
-
-theorem Upto.write {m : List (BitVec 5)} {x x' : Regs} {r r' : BitVec 5} {v}
-    (h : Upto m (writeReg x r v) x') (hr : r = 0#5 ∨ r = r') : Upto (r' :: m) x x' := by
-  intro a ha
-  rw [h a (by simp_all)]
-  grind [readReg_writeReg_ne, writeReg_zero]
-
-/-- With the registers `x`, the entry `t` leads from `pc` to `next`: it is what the
-instruction at `pc` leaves to do, or a dropped instruction. -/
-def Leads (kept : List (Word × Word)) (x : Regs) (pc : Word) (t : Todo) (next : Word) : Prop :=
-  (next = pc ∧ ∃ v, t = .write 0#5 v) ∨ ∃ i, (pc, i) ∈ kept ∧ Steps (token x pc i) (pc, next) t
-
-def Flow (kept : List (Word × Word)) (x : Regs) (pc : Word) : List Todo → Word → Prop
-  | [], want => pc = want
-  | t :: es, want => ∃ next, Leads kept x pc t next ∧
-      ∀ v, Flow kept (writeReg x t.dst v) next es want
-
-/-- The instructions `d` have read their registers, and what the older ones write, `m`, does
-not change that. -/
-def Ready (kept : List (Word × Word)) (x : Regs) : List (BitVec 5) → List Token → Prop
-  | _, [] => True
-  | m, t :: d => t.1 ∈ kept ∧ (∀ x', Upto m x x' → t = token x' t.1.1 t.1.2) ∧
-      Ready kept x (m ++ [rd t.1.2]) d
+/-- The data of a load does not matter to the spec. -/
+theorem req_clean {c s} {q q' : DMemReq} (hq : clean q' = clean q) (h : multicycleDbusReq c q s) :
+    multicycleDbusReq c q' s := by
+  obtain ⟨a, w, l, b⟩ := q
+  obtain ⟨a', w', l', b'⟩ := q'
+  unfold multicycleDbusReq at *
+  cases b <;> cases b' <;> simp_all [clean]
 
 section
 
-variable {kept kept' : List (Word × Word)} {x : Regs} {pc want next : Word} {es : List Todo} {t : Todo}
-  {m m' : List (BitVec 5)} {d : List Token} {f : Token}
+variable {x : Regs} {pc i next v : Word} {o : Option Word} {q : DMemReq} {r : Dest}
 
-theorem Leads.mono (h : Leads kept x pc t next) (hk : ∀ y ∈ kept, y ∈ kept') :
-    Leads kept' x pc t next := by
-  grind [Leads]
+theorem Steps.done (h : Steps (token x pc i) (next, o) .done) : multicycleExecNonMem
+    ⟨⟨pc, x⟩, .exec i⟩ ⟨⟨next, writeReg x (rd i) (o.getD v)⟩, .fetch⟩ := by
+  cases hd : decodeRV32I i with
+  | none => simp [does, hd, Steps] at h
+  | some dec =>
+    have e := execNonMem_eq (st := ⟨pc, x⟩) hd
+    have := act_dst (pc := pc) (v := readReg x (rs1 i)) (w := readReg x (rs2 i)) hd
+    refine ⟨i, dec, _, rfl, hd, e.trans ?_, rfl⟩
+    rw [← this]
+    simp only [does, hd, Option.map_some] at h
+    cases dec <;> simp_all [act, Act.op, Steps, Act.dst] <;> grind [writeReg_zero]
 
-theorem Flow.mono (h : Flow kept x pc es want) (hk : ∀ y ∈ kept, y ∈ kept') :
-    Flow kept' x pc es want := by
-  induction es generalizing x pc with
-  | nil => exact h
-  | cons t es ih =>
-    obtain ⟨next, h₁, h₂⟩ := h
-    exact ⟨next, h₁.mono hk, fun v => ih (h₂ v)⟩
+theorem Steps.mem (h : Steps (token x pc i) (next, o) (.mem q r)) :
+    ∃ s, multicycleDbusReq ⟨⟨pc, x⟩, .exec i⟩ q s ∧ ∀ w,
+      multicycleDbusResp s w ⟨⟨next, writeReg x (rd i) (o.getD (r.value w))⟩, .fetch⟩ := by
+  cases hd : decodeRV32I i with
+  | none => simp [does, hd, Steps] at h
+  | some dec =>
+    have := act_dst (pc := pc) (v := readReg x (rs1 i)) (w := readReg x (rs2 i)) hd
+    simp only [does, hd, Option.map_some] at h
+    cases ha : act pc (readReg x (rs1 i)) (readReg x (rs2 i)) dec with
+    | write => cases dec <;> simp [ha, Act.op, Steps] at h
+    | mem q' p =>
+      obtain ⟨⟨rfl, rfl⟩, hq, rfl⟩ : (next = p.next ∧ o = none) ∧ clean q = clean q' ∧
+          r = ⟨p.funct3, p.off⟩ := by
+        simpa [ha, Steps] using h
+      obtain ⟨s, h₁, h₂⟩ := mem_spec hd ha
+      simp only [ha, Act.dst] at this
+      exact ⟨s, req_clean hq h₁, this ▸ h₂⟩
+
+/-- A store writes `x0`. -/
+theorem Steps.store (h : Steps (token x pc i) (next, o) (.mem q r)) (hq : q.we = true) :
+    rd i = 0#5 := by
+  cases hd : decodeRV32I i with
+  | none => simp [does, hd, Steps] at h
+  | some dec =>
+    have := act_dst (pc := pc) (v := readReg x (rs1 i)) (w := readReg x (rs2 i)) hd
+    cases dec <;> simp_all [does, act, Steps, Act.op, Act.dst, clean, memReq]
+
+end
+
+/-! ## Writes in flight -/
+
+def After (x : Regs) : List Write → Regs → Prop
+  | [], x' => x' = x
+  | (r, o) :: ms, x' => ∃ v, After (writeReg x r (o.getD v)) ms x'
+
+section
+
+variable {x x' : Regs} {ms ms' : List Write} {f : BitVec 5 → Option Word} {r : BitVec 5} {v : Word}
+
+theorem After.append : After x (ms ++ ms') x' ↔ ∃ y, After x ms y ∧ After y ms' x' := by
+  induction ms generalizing x with
+  | nil => simp [After]
+  | cons m ms ih => simp [After, ih]; grind
+
+theorem writeReg_same : writeReg x r (readReg x r) = x := by
+  funext k
+  by_cases h : r = 0#5
+  · simp [h]
+  by_cases hk : k.val = r.toNat
+  · obtain rfl : k = ⟨r.toNat, r.isLt⟩ := Fin.ext hk
+    simp [writeReg, readReg, h]
+  · simp [writeReg, h, hk]
+
+/-- **Forwarding is right**: if the value of a register is known, it is the value once the
+writes are done. -/
+theorem After.look (h : After x ms x') (hf : ∀ r v, f r = some v → readReg x r = v)
+    (hr : look f ms r = some v) : readReg x' r = v := by
+  induction ms generalizing x f with
+  | nil => exact h ▸ hf r v hr
+  | cons m ms ih =>
+    obtain ⟨w, h⟩ := h
+    refine ih h (fun a u ha => ?_) hr
+    by_cases h' : a = m.1 <;> by_cases h0 : m.1 = 0#5 <;>
+      grind [readReg_writeReg_eq, readReg_writeReg_ne, writeReg_zero]
+
+/-- What `rd` answers. -/
+theorem _root_.Graphiti.AtomicActions.Rv32.Board.Reads.value {s : Board} {q}
+    (h : s.Reads q v) (hq : q = some r) (hx : After s.1 s.writes x') : readReg x' r = v :=
+  hx.look (by simp) (h r hq)
+
+end
+
+/-! ## The instructions in flight -/
+
+/-- With the registers `x`, the entry `t` leads from `pc` to `next`: it is what the instruction
+at `pc` leaves to do, and `m` is what it writes. -/
+def Leads (kept : List (Word × Word)) (x : Regs) (pc : Word) (t : Todo) (m : Write) (next : Word) :
+    Prop :=
+  ∃ i, (pc, i) ∈ kept ∧ m.1 = rd i ∧ Steps (token x pc i) (next, m.2) t
+
+def Flow (kept : List (Word × Word)) (x : Regs) (pc : Word) : List Todo → List Write → Word → Prop
+  | [], [], want => pc = want
+  | t :: es, m :: ms, want => ∃ next, Leads kept x pc t m next ∧
+      ∀ v, Flow kept (writeReg x m.1 (m.2.getD v)) next es ms want
+  | _, _, _ => False
+
+/-- The instructions `d`, at the addresses `pcs`, will write the registers `rs`.  They have
+their operands: the writes before them, `ms`, do not change what they do. -/
+def Ready (kept : List (Word × Word)) (x : Regs) :
+    List Write → List Word → List (BitVec 5) → List Token → Prop
+  | _, [], [], [] => True
+  | ms, pc :: pcs, r :: rs, t :: d => (∃ i, (pc, i) ∈ kept ∧ r = rd i ∧
+      ∀ x', After x ms x' → t = token x' pc i) ∧ Ready kept x (ms ++ [(r, none)]) pcs rs d
+  | _, _, _, _ => False
+
+section
+
+variable {kept kept' : List (Word × Word)} {x x' : Regs} {pc want next i : Word} {es : List Todo}
+  {t : Todo} {m : Write} {ms ms' : List Write} {pcs : List Word} {rs : List (BitVec 5)}
+  {d : List Token} {f : Token}
+
+theorem Flow.uncons (h : Flow kept x pc (t :: es) ms want) : ∃ m ms' next, ms = m :: ms' ∧
+    Leads kept x pc t m next ∧ ∀ v, Flow kept (writeReg x m.1 (m.2.getD v)) next es ms' want := by
+  cases ms with
+  | nil => exact h.elim
+  | cons m ms => exact ⟨m, ms, h.choose, rfl, h.choose_spec⟩
+
+theorem Flow.mono (h : Flow kept x pc es ms want) (hk : ∀ y ∈ kept, y ∈ kept') :
+    Flow kept' x pc es ms want := by
+  induction es generalizing x pc ms with
+  | nil => cases ms <;> exact h
+  | cons t es ih => cases ms with
+    | nil => exact h
+    | cons m ms =>
+      obtain ⟨next, ⟨i, hi, h₁⟩, h₂⟩ := h
+      exact ⟨next, ⟨i, hk _ hi, h₁⟩, fun v => ih (h₂ v)⟩
 
 /-- One more entry. -/
-theorem Flow.push (h : Flow kept x pc es want)
-    (ht : ∀ x', Upto (es.map Todo.dst) x x' → Leads kept x' want t next) :
-    Flow kept x pc (es ++ [t]) next := by
-  induction es generalizing x pc with
-  | nil => exact ⟨next, h ▸ ht x fun _ _ => rfl, fun _ => rfl⟩
+theorem Flow.push (h : Flow kept x pc es ms want)
+    (ht : ∀ x', After x ms x' → Leads kept x' want t m next) :
+    Flow kept x pc (es ++ [t]) (ms ++ [m]) next := by
+  induction es generalizing x pc ms with
+  | nil => cases ms <;> simp_all [Flow, After]
   | cons s es ih =>
-    obtain ⟨next', h₁, h₂⟩ := h
-    exact ⟨next', h₁, fun v => ih (h₂ v) fun x' hx => ht x' (hx.write (.inr rfl))⟩
+    cases ms with
+    | nil => exact h.elim
+    | cons n ms =>
+      obtain ⟨next', h₁, h₂⟩ := h
+      exact ⟨next', h₁, fun v => ih (h₂ v) fun x' hx => ht x' ⟨v, hx⟩⟩
 
-theorem Ready.mono (h : Ready kept x m d) (hk : ∀ y ∈ kept, y ∈ kept') : Ready kept' x m d := by
-  induction d generalizing m with
-  | nil => trivial
-  | cons t d ih => exact ⟨hk _ h.1, h.2.1, ih h.2.2⟩
+theorem Ready.mono (h : Ready kept x ms pcs rs d) (hk : ∀ y ∈ kept, y ∈ kept') :
+    Ready kept' x ms pcs rs d := by
+  induction d generalizing ms pcs rs <;> cases pcs <;> cases rs <;> grind [Ready]
 
-/-- Fewer registers to wait for, or other values in the registers. -/
-theorem Ready.weaken {x' : Regs} (h : Ready kept x m d) (hm : ∀ y, Upto m' x' y → Upto m x y) :
-    Ready kept x' m' d := by
-  induction d generalizing m m' with
-  | nil => trivial
-  | cons t d ih =>
-    refine ⟨h.1, fun y hy => h.2.1 y (hm y hy), ih h.2.2 fun y hy r hr => ?_⟩
-    have := hm (writeReg y (rd t.1.2) (readReg x' (rd t.1.2))) fun a ha => by
-      by_cases ha' : a = rd t.1.2 <;> by_cases h0 : rd t.1.2 = 0#5 <;>
-        grind [readReg_writeReg_eq, readReg_writeReg_ne, writeReg_zero, readReg_zero, Upto]
-    grind [readReg_writeReg_ne, Upto]
+/-- Fewer writes to wait for, or more that are known. -/
+theorem Ready.weaken (h : Ready kept x ms pcs rs d) (hm : ∀ y, After x' ms' y → After x ms y) :
+    Ready kept x' ms' pcs rs d := by
+  induction d generalizing ms ms' pcs rs <;> cases pcs <;> cases rs <;> grind [Ready, After.append]
 
-theorem Ready.push (h : Ready kept x m d) (hf : f.1 ∈ kept)
-    (ht : ∀ x', Upto (m ++ d.map (rd ·.1.2)) x x' → f = token x' f.1.1 f.1.2) :
-    Ready kept x m (d ++ [f]) := by
-  induction d generalizing m with
-  | nil => exact ⟨hf, by simpa using ht, trivial⟩
-  | cons t d ih => exact ⟨h.1, h.2.1, ih h.2.2 (by simpa using ht)⟩
+theorem Ready.push (h : Ready kept x ms pcs rs d) (hi : (pc, i) ∈ kept)
+    (ht : ∀ x', After x (ms ++ rs.map (·, none)) x' → f = token x' pc i) :
+    Ready kept x ms (pcs ++ [pc]) (rs ++ [rd i]) (d ++ [f]) := by
+  induction d generalizing ms pcs rs with
+  | nil => cases pcs <;> cases rs <;> simp_all [Ready]; exact ⟨i, hi, rfl, ht⟩
+  | cons t d ih => cases pcs <;> cases rs <;> first | exact ⟨h.1, ih h.2 (by simpa using ht)⟩ | exact h.elim
 
 end
 
 end Pipeline
 
 end Graphiti.AtomicActions.Rv32
+
+#print axioms Graphiti.AtomicActions.Rv32.Pipeline.After.look

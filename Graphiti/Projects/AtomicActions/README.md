@@ -108,7 +108,7 @@ statement has to be trusted.
 | `Lowering/Line.lean` | `CM.line`: the matrix that puts the methods of a part in one order, and the proof that its circuit follows it |
 | `Examples/CpuParts.lean`, `Examples/CpuFromParts.lean` | The pipelined processor again, from circuits for its queues, register file and scoreboard |
 | `Examples/MergeRTL.lean` | Two rules that call the same method: the generated gates let the more urgent one go first |
-| `Examples/Rv32/` | **A real processor**: RV32I, one instruction at a time (four rules, 155 cells), then with a pipeline (ten rules, 392 cells), see below |
+| `Examples/Rv32/` | **A real processor**: RV32I, one instruction at a time (four rules, 155 cells), then with a pipeline (ten rules, 447 cells), see below |
 
 `Lowers` asks for the wires of the pinout, one clock, an execution for all inputs,
 and executions that follow the design and make progress.  Refinement alone would
@@ -163,6 +163,7 @@ down to its netlist.  The devices are at the addresses from `0x80000000` on:
 | `Pipeline/Correct.lean` | `pipeline_refines`: it implements `generalized`; `pipeline_correct`: with its memories, it runs one instruction at a time, as far as the devices can see |
 | `Pipeline/Cases.lean` | Three runs: two loads in flight, a load that overtakes a store, an instruction on the wrong path |
 | `Pipeline/PcUnit.lean`, `Pipeline/Board.lean`, `Pipeline/Loader.lean`, `Pipeline/Todos.lean` | Circuits for four parts: the program counters, the registers with their scoreboard, a port to a memory, the last queue |
+| `Pipeline/Micro.lean`, `Pipeline/Decode.lean`, `Pipeline/Execute.lean` | The decoded instruction as bits: the gates that make them, and the gates that compute from them |
 | `Pipeline/Rules.lean` | The calls of each rule, the schedule, and `order`: the circuits leave one order for the rules of a cycle |
 | `Pipeline/Netlist.lean`, `Pipeline/Checks.lean` | The netlist, computed, and the checks that it is well formed |
 | `Pipeline/RTL.lean` | `rtl_correct : circuit rtl pins ⊑_sync downliftRV (generalized mmio)` |

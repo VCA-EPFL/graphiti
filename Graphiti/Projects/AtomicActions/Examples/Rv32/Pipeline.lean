@@ -9,39 +9,43 @@ import Graphiti.Projects.AtomicActions.Examples.Rv32.Spec
 /-!
 # Example: a pipelined processor for RV32I
 
-Fetch, decode, execute, commit, with queues in between.
+Fetch, decode, execute, commit, with queues in between.  It predicts the next address, and an
+instruction gets its operands from the ones before it, as soon as they are computed.
 
 ```
 rule fetch;  ib.send(p.guess);                                                     endrule
-rule decode; let (pc, i) <- ib.recv;  let v <- x.rd(rs1 i, rs2 i, rd i);
-             d.enq(pc, i, v);                                                      endrule
+rule decode; let (pc, i) <- ib.recv;  let v <- x.rd(registers i, rd i);
+             p.come(pc);  d.enq(does(pc, v, i));                                   endrule
 
-rule drop;   let (pc, i, v) <- d.deq;  p.skip(pc);  e.enq(write(x0, _));           endrule
-rule exec;   let (pc, i, v) <- d.deq;  let a = act(pc, v, i);
-             if a is not an early load:    p.run(pc, a.next);  e.enq(a.todo);      endrule
-rule load;   let (pc, i, v) <- d.deq;  let a = act(pc, v, i);
-             if a is the early load q:     p.run(pc, a.next);  e.enq(a.todo);
-                                           db.send(q);                             endrule
+rule drop;   d.deq;  p.skip;  x.skip;                                              endrule
+rule exec;   if d.deq is not a load:       p.run(next);  x.fill(value);  e.enq(todo);            endrule
+rule load;   if d.deq is the load q:       p.run(next);  x.fill(none);   e.enq(todo);  db.send(q); endrule
 
-rule retire; if e.deq is write(rd, w):     x.wr(rd, w);                            endrule
-rule loaded; if e.deq is an early load:    let w <- db.recv;  x.wr(rd, value w);   endrule
-rule store;  if e.deq is the store q:      db.send(q);  x.wr(x0, _);               endrule
+rule retire; if e.deq is done:             x.wr(_);                                endrule
+rule loaded; if e.deq is a load:           let w <- db.recv;  x.wr(value w);       endrule
+rule store;  if e.deq is the store q:      db.send(q);  x.wr(_);                   endrule
 rule device; if e.first is a request q to a device:  mm.send(q);                   endrule
-rule finish; let w <- mm.recv;  x.wr(rd, value w)  where rd is from e.deq;         endrule
+rule finish; let w <- mm.recv;  x.wr(value w);  e.deq;                             endrule
 ```
 
-- `p`, the program counters: `guess` is the next address to fetch, `want` the address of the
-  next instruction to run.  `run` and `skip` compare with `want`, so there is no epoch: an
-  instruction is on the wrong path when its address is not `want`.
+- `p`, the program counter: `want` is the address of the next instruction to run.  `come`
+  tells it the addresses of the instructions in `d`; `run` and `skip` say if the oldest one is
+  the wanted one.  `guess` is **any address**: a good circuit gives a likely one, and nothing
+  else depends on it.
 - `ib` and `db` are the ports to the memories, with any number of requests in flight; `mm` is
   the port to the devices, with one.
-- `x`, the registers and the scoreboard: `rd` waits for the writes in flight, and announces
-  one more; `wr` does the oldest.
+- `x`, the registers and the writes in flight.  `rd` announces a write; `fill` gives its
+  value, if the instruction has computed it; `wr` does the oldest one.  `rd` answers with the
+  value of the last write to the register, and waits if it is not known.
 - `d` holds decoded instructions, and `e` what is left to do for those that ran.  `e` refuses
   a load while it holds a store to the same address.
 
-An early load is one that is not for a device.  Stores and requests to devices leave at
-commit, in order.  A dropped instruction becomes a write to `x0`.
+`d` holds what an instruction **does**: its result, its next address, its request.  A rule has
+no clock, so the design does not say when this is computed.  The circuit keeps the operands in
+`d`, and computes the result in the next cycle.
+
+A load is sent before the older instructions commit.  If it is for a device, the answer of the
+memory is dropped, and the request to the device leaves at commit, in order, as the stores do.
 
 This file says what each rule does; `Pipeline/Correct.lean` proves the processor,
 `Pipeline/Cases.lean` shows that it does run several instructions at a time, and
@@ -61,73 +65,90 @@ open RTLIL.GeneralizedRV32ISpec
 opcodes that end with `100011`. -/
 def rd (insn : Word) : BitVec 5 := if insn.extractLsb' 0 6 = 0x23#6 then 0#5 else insn.extractLsb' 7 5
 
-/-- An instruction that has read its registers. -/
-abbrev Token := Fetched × (Word × Word)
+/-- The data of a load means nothing. -/
+def clean (q : DMemReq) : DMemReq := if q.we then q else { q with wdata := 0#32 }
 
-/-- Where the answer of the memory goes. -/
+/-- Which bytes of the answer of the memory to take. -/
 structure Dest where
-  rd : BitVec 5
   funct3 : BitVec 3
   off : BitVec 2
 
-def Dest.value (r : Dest) (w : Word) : Word := (Pend.mk 0#32 r.rd r.funct3 r.off).value w
+/-- What an instruction does.  A branch has no value to write.  The register to write is not
+here: the scoreboard has it. -/
+inductive Op where
+  | jump (next : Word)
+  | write (next : Word) (v : Word)
+  | mem (next : Word) (q : DMemReq) (r : Dest)
+
+def Act.op : RV32IInsn → Act → Op
+  | .branch .., .write next _ _ => .jump next
+  | _, .write next _ v => .write next v
+  | _, .mem q p => .mem p.next (clean q) ⟨p.funct3, p.off⟩
+
+@[simp] theorem Act.op_mem {dec q p} : (Act.mem q p).op dec = .mem p.next (clean q) ⟨p.funct3, p.off⟩ := by
+  cases dec <;> rfl
+
+/-- A decoded instruction with its operands, as what it does; `none` if it is illegal. -/
+abbrev Token := Option Op
+
+def does (pc v₁ v₂ i : Word) : Token :=
+  (decodeRV32I i).map fun dec => (act pc v₁ v₂ dec).op dec
+
+def Dest.value (r : Dest) (w : Word) : Word := (Pend.mk 0#32 0#5 r.funct3 r.off).value w
 
 /-- What is left to do for an instruction that ran. -/
 inductive Todo where
-  | write (rd : BitVec 5) (v : Word)
+  | done
   | mem (q : DMemReq) (r : Dest)
 
-def Act.next : Act → Word
-  | .write next _ _ => next
-  | .mem _ p => p.next
-
-/-- What is written to `x0` does not matter. -/
-def Act.Leaves : Act → Todo → Prop
-  | .write _ rd v, .write rd' v' => rd' = rd ∧ (rd ≠ 0#5 → v' = v)
-  | .mem q p, .mem q' r => q' = q ∧ r = ⟨p.rd, p.funct3, p.off⟩
-  | _, _ => False
+/-- The address, for a load whose answer is kept: not one of a device. -/
+def early (dev : Word → Bool) (q : DMemReq) : Option Word :=
+  if q.we || dev q.addr then none else some q.addr
 
 namespace Todo
 
-/-- The register to write. -/
-def dst : Todo → BitVec 5
-  | write rd _ => rd
-  | mem _ r => r.rd
-
 variable (dev : Word → Bool)
 
-/-- The address, for an early load. -/
 def loads : Todo → Option Word
-  | mem q _ => if q.we || dev q.addr then none else some q.addr
-  | write .. => none
+  | mem q _ => early dev q
+  | done => none
 
 /-- The address, for a store to the memory. -/
 def stores : Todo → Option Word
   | mem q _ => if q.we && !dev q.addr then some q.addr else none
-  | write .. => none
+  | done => none
 
 /-- `t` may go to the memory before `s`, which is older. -/
 def Passes (s t : Todo) : Prop := ∀ a, t.loads dev = some a → s.stores dev ≠ some a
 
 end Todo
 
+/-- A write in flight: the register, and the value if it is known. -/
+abbrev Write := BitVec 5 × Option Word
+
+/-- The registers after the writes `ms`, where they are known.  `f` are those before. -/
+def look (f : BitVec 5 → Option Word) : List Write → BitVec 5 → Option Word
+  | [] => f
+  | (r, o) :: ms => look (fun a => if a = r ∧ a ≠ 0#5 then o else f a) ms
+
 /-! ## The parts -/
 
-/-- `guess` and `want`.  `run (pc, next)` corrects the guess if `next` is not `pc + 4`. -/
-def pcUnit (n : String) : Module String (Word × Word) :=
+/-- `want`, and the addresses of the instructions that are coming. -/
+def pcUnit (n : String) : Module String (Word × List Word) :=
   primN
-    [(port n "run", ⟨Word × Word, fun s x s' => x.1 = s.2 ∧
-        s' = (if x.2 = s.2 + 4#32 then s.1 else x.2, x.2)⟩),
-      (port n "skip", ⟨Word, fun s pc s' => pc ≠ s.2 ∧ s' = s⟩)]
-    [(port n "guess", ⟨Word, fun s pc s' => pc = s.1 ∧ s' = (s.1 + 4#32, s.2)⟩)]
-    (· = (0#32, 0#32))
+    [(port n "come", ⟨Word, fun s pc s' => s' = (s.1, s.2 ++ [pc])⟩),
+      (port n "run", ⟨Word, fun s next s' => ∃ l, s.2 = s.1 :: l ∧ s' = (next, l)⟩),
+      (port n "skip", ⟨Unit, fun s _ s' => ∃ pc l, s.2 = pc :: l ∧ pc ≠ s.1 ∧ s' = (s.1, l)⟩)]
+    [(port n "guess", ⟨Word, fun s _ s' => s' = s⟩)]
+    (· = (0#32, []))
 
 /-- A port to a memory.  The state is that of a `LoadBuffer`, but here `kept` is a queue:
-`recv` takes the oldest answer, and shows `view` of its address and its word. -/
-def loader (Q : Type) [Request Q] {A : Type} (view : Word × Word → A) (n : String) :
+`recv` takes the oldest answer, and shows `view` of its address and its word.  `keep` is the
+address of a request whose answer is kept. -/
+def loader {Q : Type} (keep : Q → Option Word) {A : Type} (view : Word × Word → A) (n : String) :
     Module String (LoadBuffer Q) :=
   primN
-    [(port n "send", ⟨Q, fun s q s' => s' = s.ask q (Request.loads q)⟩),
+    [(port n "send", ⟨Q, fun s q s' => s' = s.ask q (keep q)⟩),
       (port n "resp", ⟨Word, fun s w s' => ∃ d l, s.due = d :: l ∧
         s' = { s with due := l, kept := s.kept ++ (d.map (·, w)).toList }⟩)]
     [(port n "req", ⟨Q, fun s q s' => s.Send q s'⟩),
@@ -135,17 +156,32 @@ def loader (Q : Type) [Request Q] {A : Type} (view : Word × Word → A) (n : St
         s' = { s with kept := l }⟩)]
     (· = {})
 
-/-- The question to the registers: two to read, one to write later.  And the two words. -/
-abbrev Issue := (BitVec 5 × BitVec 5 × BitVec 5) × (Word × Word)
+/-- The question to the registers: two to read, if they are needed, and one to write later. -/
+abbrev Ask := Option (BitVec 5) × Option (BitVec 5) × BitVec 5
 
-/-- The registers, and those with a write in flight, the oldest first. -/
-def boardRegs (n : String) : Module String (Regs × List (BitVec 5)) :=
+/-- The question, and the two words. -/
+abbrev Issue := Ask × (Word × Word)
+
+/-- The registers, the writes of the instructions that ran, and the registers that the others
+will write; the oldest first. -/
+abbrev Board := Regs × List Write × List (BitVec 5)
+
+/-- The writes in flight. -/
+def Board.writes (s : Board) : List Write := s.2.1 ++ s.2.2.map (·, none)
+
+def Board.Reads (s : Board) (q : Option (BitVec 5)) (v : Word) : Prop :=
+  ∀ r, q = some r → look (fun a => some (readReg s.1 a)) s.writes r = some v
+
+def boardRegs (n : String) : Module String Board :=
   primN
-    [(port n "wr", ⟨BitVec 5 × Word, fun s x s' => ∃ r l, s.2 = r :: l ∧
-        s' = (writeReg s.1 x.1 x.2, l)⟩)]
-    [(port n "rd", ⟨Issue, fun s o s' => (∀ r ∈ s.2, r = 0#5 ∨ r ≠ o.1.1 ∧ r ≠ o.1.2.1) ∧
-        o.2 = (readReg s.1 o.1.1, readReg s.1 o.1.2.1) ∧ s' = (s.1, s.2 ++ [o.1.2.2])⟩)]
-    fun s => defaultInitRegs s.1 ∧ s.2 = []
+    [(port n "wr", ⟨Word, fun s w s' => ∃ r o l, s.2.1 = (r, o) :: l ∧
+        s' = (writeReg s.1 r (o.getD w), l, s.2.2)⟩),
+      (port n "fill", ⟨Option Word, fun s o s' => ∃ r l, s.2.2 = r :: l ∧
+        s' = (s.1, s.2.1 ++ [(r, o)], l)⟩),
+      (port n "skip", ⟨Unit, fun s _ s' => ∃ r l, s.2.2 = r :: l ∧ s' = (s.1, s.2.1, l)⟩)]
+    [(port n "rd", ⟨Issue, fun s o s' => s.Reads o.1.1 o.2.1 ∧ s.Reads o.1.2.1 o.2.2 ∧
+        s' = (s.1, s.2.1, s.2.2 ++ [o.1.2.2])⟩)]
+    fun s => defaultInitRegs s.1 ∧ s.2 = ([], [])
 
 /-- What is left to do, the oldest first. -/
 def todos (dev : Word → Bool) (n : String) : Module String (List Todo) :=
@@ -158,33 +194,36 @@ section Datasheets
 variable {n : String} {p : InternalPort String} {v : Σ T : Type, T}
 
 @[simp] theorem pcUnit_inp {s s'} : (pcUnit n).evStep (.inp p v) s s' ↔
-    (p = port n "run" ∧ ∃ x : Word × Word, v = ⟨_, x⟩ ∧ x.1 = s.2 ∧
-      s' = (if x.2 = s.2 + 4#32 then s.1 else x.2, x.2)) ∨
-    (p = port n "skip" ∧ ∃ x : Word, v = ⟨_, x⟩ ∧ x ≠ s.2 ∧ s' = s) := by
+    (p = port n "come" ∧ ∃ x : Word, v = ⟨_, x⟩ ∧ s' = (s.1, s.2 ++ [x])) ∨
+    (p = port n "run" ∧ ∃ x : Word, v = ⟨_, x⟩ ∧ ∃ l, s.2 = s.1 :: l ∧ s' = (x, l)) ∨
+    (p = port n "skip" ∧ ∃ x : Unit, v = ⟨_, x⟩ ∧ ∃ pc l, s.2 = pc :: l ∧ pc ≠ s.1 ∧
+      s' = (s.1, l)) := by
   simp only [pcUnit, primN_inp, PortList.Fires]
+  split
+  · simp_all
   split <;> simp_all
 
 @[simp] theorem pcUnit_out {s s'} : (pcUnit n).evStep (.out p v) s s' ↔
-    p = port n "guess" ∧ v = ⟨Word, s.1⟩ ∧ s' = (s.1 + 4#32, s.2) := by
+    p = port n "guess" ∧ (∃ a : Word, v = ⟨_, a⟩) ∧ s' = s := by
   simp [pcUnit, PortList.Fires]
 
-@[simp] theorem pcUnit_owns_inp :
-    (pcUnit n).owns (.inp p) = decide (p = port n "run" ∨ p = port n "skip") := by
+@[simp] theorem pcUnit_owns_inp : (pcUnit n).owns (.inp p) =
+    decide (p = port n "come" ∨ p = port n "run" ∨ p = port n "skip") := by
   simp [pcUnit]
 
 @[simp] theorem pcUnit_owns_out : (pcUnit n).owns (.out p) = decide (p = port n "guess") := by
   simp [pcUnit]
 
-variable {Q A : Type} [Request Q] {view : Word × Word → A}
+variable {Q A : Type} {keep : Q → Option Word} {view : Word × Word → A}
 
-@[simp] theorem loader_inp {s s'} : (loader Q view n).evStep (.inp p v) s s' ↔
-    (p = port n "send" ∧ ∃ q : Q, v = ⟨_, q⟩ ∧ s' = s.ask q (Request.loads q)) ∨
+@[simp] theorem loader_inp {s s'} : (loader keep view n).evStep (.inp p v) s s' ↔
+    (p = port n "send" ∧ ∃ q : Q, v = ⟨_, q⟩ ∧ s' = s.ask q (keep q)) ∨
     (p = port n "resp" ∧ ∃ w : Word, v = ⟨_, w⟩ ∧ ∃ d l, s.due = d :: l ∧
       s' = { s with due := l, kept := s.kept ++ (d.map (·, w)).toList }) := by
   simp only [loader, primN_inp, PortList.Fires]
   split <;> simp_all
 
-@[simp] theorem loader_out {s s'} : (loader Q view n).evStep (.out p v) s s' ↔
+@[simp] theorem loader_out {s s'} : (loader keep view n).evStep (.out p v) s s' ↔
     (p = port n "req" ∧ ∃ q : Q, v = ⟨_, q⟩ ∧ s.Send q s') ∨
     (p = port n "recv" ∧ ∃ a : A, v = ⟨_, a⟩ ∧ ∃ x l, s.kept = x :: l ∧ a = view x ∧
       s' = { s with kept := l }) := by
@@ -192,25 +231,32 @@ variable {Q A : Type} [Request Q] {view : Word × Word → A}
   split <;> simp_all
 
 @[simp] theorem loader_owns_inp :
-    (loader Q view n).owns (.inp p) = decide (p = port n "send" ∨ p = port n "resp") := by
+    (loader keep view n).owns (.inp p) = decide (p = port n "send" ∨ p = port n "resp") := by
   simp [loader]
 
 @[simp] theorem loader_owns_out :
-    (loader Q view n).owns (.out p) = decide (p = port n "req" ∨ p = port n "recv") := by
+    (loader keep view n).owns (.out p) = decide (p = port n "req" ∨ p = port n "recv") := by
   simp [loader]
 
 @[simp] theorem boardRegs_inp {s s'} : (boardRegs n).evStep (.inp p v) s s' ↔
-    p = port n "wr" ∧ ∃ x : BitVec 5 × Word, v = ⟨_, x⟩ ∧ ∃ r l, s.2 = r :: l ∧
-      s' = (writeReg s.1 x.1 x.2, l) := by
-  simp [boardRegs, PortList.Fires]
+    (p = port n "wr" ∧ ∃ w : Word, v = ⟨_, w⟩ ∧ ∃ r o l, s.2.1 = (r, o) :: l ∧
+      s' = (writeReg s.1 r (o.getD w), l, s.2.2)) ∨
+    (p = port n "fill" ∧ ∃ o : Option Word, v = ⟨_, o⟩ ∧ ∃ r l, s.2.2 = r :: l ∧
+      s' = (s.1, s.2.1 ++ [(r, o)], l)) ∨
+    (p = port n "skip" ∧ ∃ x : Unit, v = ⟨_, x⟩ ∧ ∃ r l, s.2.2 = r :: l ∧
+      s' = (s.1, s.2.1, l)) := by
+  simp only [boardRegs, primN_inp, PortList.Fires]
+  split
+  · simp_all
+  split <;> simp_all
 
 @[simp] theorem boardRegs_out {s s'} : (boardRegs n).evStep (.out p v) s s' ↔
-    p = port n "rd" ∧ ∃ o : Issue, v = ⟨_, o⟩ ∧
-      (∀ r ∈ s.2, r = 0#5 ∨ r ≠ o.1.1 ∧ r ≠ o.1.2.1) ∧
-      o.2 = (readReg s.1 o.1.1, readReg s.1 o.1.2.1) ∧ s' = (s.1, s.2 ++ [o.1.2.2]) := by
+    p = port n "rd" ∧ ∃ o : Issue, v = ⟨_, o⟩ ∧ s.Reads o.1.1 o.2.1 ∧ s.Reads o.1.2.1 o.2.2 ∧
+      s' = (s.1, s.2.1, s.2.2 ++ [o.1.2.2]) := by
   simp [boardRegs, PortList.Fires]
 
-@[simp] theorem boardRegs_owns_inp : (boardRegs n).owns (.inp p) = decide (p = port n "wr") := by
+@[simp] theorem boardRegs_owns_inp : (boardRegs n).owns (.inp p) =
+    decide (p = port n "wr" ∨ p = port n "fill" ∨ p = port n "skip") := by
   simp [boardRegs]
 
 @[simp] theorem boardRegs_owns_out : (boardRegs n).owns (.out p) = decide (p = port n "rd") := by
@@ -243,57 +289,68 @@ namespace Pipeline
 
 variable (dev : Word → Bool)
 
-def Decodes (f : Fetched) (o : Issue) (t : Token) : Prop :=
-  o.1 = (rs1 f.2, rs2 f.2, rd f.2) ∧ t = (f, o.2)
+/-- What an instruction does depends on no other registers than those in `q`. -/
+def Enough (i : Word) (q : Ask) : Prop :=
+  (q.1 = some (rs1 i) ∨ ∀ pc v v' w, does pc v w i = does pc v' w i) ∧
+  (q.2.1 = some (rs2 i) ∨ ∀ pc v w w', does pc v w i = does pc v w' i) ∧ q.2.2 = rd i
 
-/-- Skip this address, and do nothing: a write to `x0`. -/
-def Drops (t : Token) (pc : Word) (a : Todo) : Prop := pc = t.1.1 ∧ ∃ v, a = .write 0#5 v
+def Decodes (f : Fetched) (o : Issue) (z : Word × Token) : Prop :=
+  Enough f.2 o.1 ∧ z = (f.1, does f.1 o.2.1 o.2.2 f.2)
 
-/-- The instruction runs: it goes from `y.1` to `y.2`, and leaves `a` to do. -/
-def Steps (t : Token) (y : Word × Word) (a : Todo) : Prop :=
-  ∃ dec, decodeRV32I t.1.2 = some dec ∧ y = (t.1.1, (act t.1.1 t.2.1 t.2.2 dec).next) ∧
-    (act t.1.1 t.2.1 t.2.2 dec).Leaves a
+/-- The instruction runs: the next address and the value, if it is known, are in `y`, and `a`
+is left to do.  A branch writes `x0`, so any value will do. -/
+def Steps : Token → Word × Option Word → Todo → Prop
+  | some (.jump next), y, a => (∃ w, y = (next, some w)) ∧ a = .done
+  | some (.write next v), y, a => y = (next, some v) ∧ a = .done
+  | some (.mem next q r), y, a => y = (next, none) ∧ ∃ q', clean q' = q ∧ a = .mem q' r
+  | none, _, _ => False
 
-def Execs (t : Token) (y : Word × Word) (a : Todo) : Prop := Steps t y a ∧ a.loads dev = none
+/-- `a` is a load, and `q` asks for the same. -/
+def Todo.IsLoad (a : Todo) (q : DMemReq) : Prop := q.we = false ∧ ∃ q' r, a = .mem q' r ∧ clean q = clean q'
 
-def Loads (t : Token) (y : Word × Word) (z : Todo × DMemReq) : Prop :=
-  Steps t y z.1 ∧ (∃ r, z.1 = .mem z.2 r) ∧ (z.1.loads dev).isSome
+def Execs (t : Token) (y : Word × Option Word) (a : Todo) : Prop := Steps t y a ∧ ∀ q, ¬ Todo.IsLoad a q
 
-def Retires (t : Todo) (w : BitVec 5 × Word) : Prop := t = .write w.1 w.2
+def Loads (t : Token) (y : Word × Option Word) (z : Todo × DMemReq) : Prop :=
+  Steps t y z.1 ∧ Todo.IsLoad z.1 z.2
 
-def Loaded (t : Todo) (a : Word) (w : BitVec 5 × Word) : Prop :=
-  (t.loads dev).isSome ∧ ∃ q r, t = .mem q r ∧ w = (r.rd, r.value a)
+def Drops (_ : Token) (_ _ : Unit) : Prop := True
 
-def Stores (t : Todo) (q : DMemReq) (w : BitVec 5 × Word) : Prop :=
-  (t.stores dev).isSome ∧ (∃ r, t = .mem q r) ∧ w.1 = 0#5
+def Retires (t : Todo) (_ : Word) : Prop := t = .done
+
+def Loaded (t : Todo) (a w : Word) : Prop :=
+  (t.loads dev).isSome ∧ ∃ q r, t = .mem q r ∧ w = r.value a
+
+def Stores (t : Todo) (q : DMemReq) (_ : Word) : Prop := (t.stores dev).isSome ∧ ∃ r, t = .mem q r
 
 def Asks (t : Todo) (q : DMemReq × Unit) : Prop := dev q.1.addr = true ∧ ∃ r, t = .mem q.1 r
 
-def Finishes (t : Todo) (a : Unit × Word) (w : BitVec 5 × Word) : Prop :=
-  ∃ q r, t = .mem q r ∧ w = (r.rd, r.value a.2)
+def Finishes (t : Todo) (a : Unit × Word) (w : Word) : Prop := ∃ q r, t = .mem q r ∧ w = r.value a.2
 
-/-- The parts, then the nodes: one for each rule but `fetch`, and two for `load`. -/
-abbrev State := (Word × Word) × LoadBuffer Word × LoadBuffer DMemReq × Client DMemReq Unit Word ×
-  (Regs × List (BitVec 5)) × List Token × List Todo ×
-  (Option Fetched × Option Issue) × (Option Word × Option Todo) ×
-  (Option (Word × Word) × Option Todo) × (Option (Word × Word) × Option (Todo × DMemReq)) ×
+/-- The parts, then the nodes: one for each rule but `fetch`, and those that split a pair. -/
+abbrev State := (Word × List Word) × LoadBuffer Word × LoadBuffer DMemReq × Client DMemReq Unit Word ×
+  Board × List Token × List Todo ×
+  (Option Fetched × Option Issue) × (Option Word × Option Token) × (Option Unit × Option Unit) ×
+  (Option (Word × Option Word) × Option Todo) × (Option Word × Option (Option Word)) ×
+  (Option (Word × Option Word) × Option (Todo × DMemReq)) × (Option Word × Option (Option Word)) ×
   (Option Todo × Option DMemReq) × Option Todo × (Option Todo × Option Word) ×
-  (Option DMemReq × Option (BitVec 5 × Word)) × Option Todo × (Option Todo × Option (Unit × Word))
+  (Option DMemReq × Option Word) × Option Todo × (Option Todo × Option (Unit × Word))
 
 abbrev body : Module String State :=
-  (pcUnit "p").product <| (loader Word id "ib").product <| (loader DMemReq Prod.snd "db").product <|
+  (pcUnit "p").product <| (loader some id "ib").product <| (loader (early dev) Prod.snd "db").product <|
   (client DMemReq Unit Word "mm").product <| (boardRegs "x").product <| (fifo Token "d").product <|
   (todos dev "e").product <|
-  (joinNode Decodes "decode").product <| (forkNode Drops "drop").product <|
-  (forkNode (Execs dev) "exec").product <| (forkNode (Loads dev) "load").product <|
-  (splitNode Todo DMemReq "load2").product <| (relNode Retires "retire").product <|
-  (joinNode (Loaded dev) "loaded").product <| (forkNode (Stores dev) "store").product <|
-  (relNode (Asks dev) "device").product <| joinNode Finishes "finish"
+  (joinNode Decodes "decode").product <| (splitNode Word Token "decode2").product <|
+  (forkNode Drops "drop").product <| (forkNode Execs "exec").product <|
+  (splitNode Word (Option Word) "exec2").product <| (forkNode Loads "load").product <|
+  (splitNode Word (Option Word) "load2").product <| (splitNode Todo DMemReq "load3").product <|
+  (relNode Retires "retire").product <| (joinNode (Loaded dev) "loaded").product <|
+  (forkNode (Stores dev) "store").product <| (relNode (Asks dev) "device").product <|
+  joinNode Finishes "finish"
 
 abbrev bodyCM : CM String :=
   CM.sum (pcUnit "p").owns CM.readsBeforeWrite <|
-  CM.sum (loader Word id "ib").owns CM.readsBeforeWrite <|
-  CM.sum (loader DMemReq Prod.snd "db").owns CM.readsBeforeWrite <|
+  CM.sum (loader some id "ib").owns CM.readsBeforeWrite <|
+  CM.sum (loader (early dev) Prod.snd "db").owns CM.readsBeforeWrite <|
   CM.sum (client DMemReq Unit Word "mm").owns CM.readsBeforeWrite <|
   CM.sum (boardRegs "x").owns CM.readsBeforeWrite <|
   CM.sum (fifo Token "d").owns CM.readsBeforeWrite <|
@@ -306,20 +363,23 @@ def fetch : Action String := [⟨port "p" "guess", port "ib" "send"⟩]
 
 def decode : Action String :=
   [⟨port "ib" "recv", port "decode" "in0"⟩, ⟨port "x" "rd", port "decode" "in1"⟩,
-    ⟨port "decode" "out", port "d" "enq"⟩]
+    ⟨port "decode" "out", port "decode2" "in"⟩, ⟨port "decode2" "fst", port "p" "come"⟩,
+    ⟨port "decode2" "snd", port "d" "enq"⟩]
 
 def drop : Action String :=
   [⟨port "d" "deq", port "drop" "in"⟩, ⟨port "drop" "fst", port "p" "skip"⟩,
-    ⟨port "drop" "snd", port "e" "enq"⟩]
+    ⟨port "drop" "snd", port "x" "skip"⟩]
 
 def exec : Action String :=
-  [⟨port "d" "deq", port "exec" "in"⟩, ⟨port "exec" "fst", port "p" "run"⟩,
+  [⟨port "d" "deq", port "exec" "in"⟩, ⟨port "exec" "fst", port "exec2" "in"⟩,
+    ⟨port "exec2" "fst", port "p" "run"⟩, ⟨port "exec2" "snd", port "x" "fill"⟩,
     ⟨port "exec" "snd", port "e" "enq"⟩]
 
 def load : Action String :=
-  [⟨port "d" "deq", port "load" "in"⟩, ⟨port "load" "fst", port "p" "run"⟩,
-    ⟨port "load" "snd", port "load2" "in"⟩, ⟨port "load2" "fst", port "e" "enq"⟩,
-    ⟨port "load2" "snd", port "db" "send"⟩]
+  [⟨port "d" "deq", port "load" "in"⟩, ⟨port "load" "fst", port "load2" "in"⟩,
+    ⟨port "load2" "fst", port "p" "run"⟩, ⟨port "load2" "snd", port "x" "fill"⟩,
+    ⟨port "load" "snd", port "load3" "in"⟩, ⟨port "load3" "fst", port "e" "enq"⟩,
+    ⟨port "load3" "snd", port "db" "send"⟩]
 
 def retire : Action String :=
   [⟨port "e" "deq", port "retire" "in"⟩, ⟨port "retire" "out", port "x" "wr"⟩]
@@ -353,16 +413,16 @@ def pipeline : Design String State where
   outs_order := by check_order
 
 /-- A state with empty nodes. -/
-abbrev st (p : Word × Word) (ib : LoadBuffer Word) (db : LoadBuffer DMemReq)
-    (mm : Client DMemReq Unit Word) (x : Regs × List (BitVec 5)) (d : List Token) (e : List Todo) :
+abbrev st (p : Word × List Word) (ib : LoadBuffer Word) (db : LoadBuffer DMemReq)
+    (mm : Client DMemReq Unit Word) (x : Board) (d : List Token) (e : List Todo) :
     State :=
   (p, ib, db, mm, x, d, e, (none, none), (none, none), (none, none), (none, none), (none, none),
-    none, (none, none), (none, none), none, (none, none))
+    (none, none), (none, none), (none, none), none, (none, none), (none, none), none, (none, none))
 
 /-! ## What each rule does -/
 
-variable {dev : Word → Bool} {p : Word × Word} {ib : LoadBuffer Word} {db : LoadBuffer DMemReq}
-  {mm : Client DMemReq Unit Word} {x : Regs × List (BitVec 5)} {d : List Token} {e : List Todo}
+variable {dev : Word → Bool} {p : Word × List Word} {ib : LoadBuffer Word} {db : LoadBuffer DMemReq}
+  {mm : Client DMemReq Unit Word} {x : Board} {d : List Token} {e : List Todo}
   {s' : State}
 
 /-- Send each call to its part.  `simp` alone can do it, but it takes ten times longer. -/
@@ -378,7 +438,7 @@ macro "route" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp only
 
 /-- Ask the datasheets what a rule does.  `ds` are the relations of its nodes. -/
 macro "fire_rule" a:ident s:ident "[" ds:ident,* "]" : tactic => `(tactic| (
-  obtain ⟨p', ib', db', mm', x', d', e', n₁, n₂, n₃, n₄, n₅, n₆, n₇, n₈, n₉, n₁₀⟩ := $s
+  obtain ⟨p', ib', db', mm', x', d', e', n₁, n₂, n₃, n₄, n₅, n₆, n₇, n₈, n₉, n₁₀, n₁₁, n₁₂, n₁₃⟩ := $s
   simp only [fire, $a:ident, Action.events, exists_vals_succ, List.zipWith_cons_cons,
     List.zipWith_nil_right, List.map_cons, List.map_nil, List.cons_append, List.nil_append,
     List.length_cons, List.length_nil, List.length_eq_zero_iff, exists_eq_left, Nat.zero_add]
@@ -391,46 +451,48 @@ macro "fire_rule" a:ident s:ident "[" ds:ident,* "]" : tactic => `(tactic| (
     | grind [$[$ds:ident],*]))
 
 theorem fetch_fire : (body dev).fire (bodyCM dev) fetch (st p ib db mm x d e) s' ↔
-    s' = st (p.1 + 4#32, p.2) (ib.ask p.1 (some p.1)) db mm x d e := by
-  fire_rule fetch s' [loads_word]
+    ∃ a, s' = st p (ib.ask a (some a)) db mm x d e := by
+  fire_rule fetch s' []
 
 theorem decode_fire : (body dev).fire (bodyCM dev) decode (st p ib db mm x d e) s' ↔
-    ∃ f l, ib.kept = f :: l ∧ (∀ r ∈ x.2, r = 0#5 ∨ r ≠ rs1 f.2 ∧ r ≠ rs2 f.2) ∧
-      s' = st p { ib with kept := l } db mm (x.1, x.2 ++ [rd f.2])
-        (d ++ [(f, readReg x.1 (rs1 f.2), readReg x.1 (rs2 f.2))]) e := by
+    ∃ f l q v₁ v₂, ib.kept = f :: l ∧ Enough f.2 q ∧ x.Reads q.1 v₁ ∧ x.Reads q.2.1 v₂ ∧
+      s' = st (p.1, p.2 ++ [f.1]) { ib with kept := l } db mm (x.1, x.2.1, x.2.2 ++ [q.2.2])
+        (d ++ [does f.1 v₁ v₂ f.2]) e := by
   fire_rule decode s' [Decodes]
 
 theorem drop_fire : (body dev).fire (bodyCM dev) drop (st p ib db mm x d e) s' ↔
-    ∃ t d' v, d = t :: d' ∧ t.1.1 ≠ p.2 ∧
-      s' = st p ib db mm x d' (e ++ [.write 0#5 v]) := by
-  fire_rule drop s' [Drops, Todo.Passes, Todo.loads]
+    ∃ t d' pc l r m, d = t :: d' ∧ p.2 = pc :: l ∧ pc ≠ p.1 ∧ x.2.2 = r :: m ∧
+      s' = st (p.1, l) ib db mm (x.1, x.2.1, m) d' e := by
+  fire_rule drop s' [Drops]
 
 theorem exec_fire : (body dev).fire (bodyCM dev) exec (st p ib db mm x d e) s' ↔
-    ∃ t d' next a, d = t :: d' ∧ Execs dev t (p.2, next) a ∧ (∀ y ∈ e, y.Passes dev a) ∧
-      s' = st (if next = p.2 + 4#32 then p.1 else next, next) ib db mm x d' (e ++ [a]) := by
-  fire_rule exec s' [Execs, Steps]
+    ∃ t d' l r m next o a, d = t :: d' ∧ p.2 = p.1 :: l ∧ x.2.2 = r :: m ∧ Execs t (next, o) a ∧
+      (∀ y ∈ e, y.Passes dev a) ∧
+      s' = st (next, l) ib db mm (x.1, x.2.1 ++ [(r, o)], m) d' (e ++ [a]) := by
+  fire_rule exec s' []
 
 theorem load_fire : (body dev).fire (bodyCM dev) load (st p ib db mm x d e) s' ↔
-    ∃ t d' next a q, d = t :: d' ∧ Loads dev t (p.2, next) (a, q) ∧ (∀ y ∈ e, y.Passes dev a) ∧
-      s' = st (if next = p.2 + 4#32 then p.1 else next, next) ib (db.ask q (Request.loads q)) mm x d'
-        (e ++ [a]) := by
-  fire_rule load s' [Loads, Steps]
+    ∃ t d' l r m next o a q, d = t :: d' ∧ p.2 = p.1 :: l ∧ x.2.2 = r :: m ∧
+      Loads t (next, o) (a, q) ∧ (∀ y ∈ e, y.Passes dev a) ∧
+      s' = st (next, l) ib (db.ask q (early dev q)) mm (x.1, x.2.1 ++ [(r, o)], m) d' (e ++ [a]) := by
+  fire_rule load s' []
 
 theorem retire_fire : (body dev).fire (bodyCM dev) retire (st p ib db mm x d e) s' ↔
-    ∃ r v e' m l, e = .write r v :: e' ∧ x.2 = m :: l ∧
-      s' = st p ib db mm (writeReg x.1 r v, l) d e' := by
+    ∃ e' r o l w, e = .done :: e' ∧ x.2.1 = (r, o) :: l ∧
+      s' = st p ib db mm (writeReg x.1 r (o.getD w), l, x.2.2) d e' := by
   fire_rule retire s' [Retires]
 
 theorem loaded_fire : (body dev).fire (bodyCM dev) loaded (st p ib db mm x d e) s' ↔
-    ∃ q r e' y k m l, e = .mem q r :: e' ∧ ((Todo.mem q r).loads dev).isSome ∧
-      db.kept = y :: k ∧ x.2 = m :: l ∧
-      s' = st p ib { db with kept := k } mm (writeReg x.1 r.rd (r.value y.2), l) d e' := by
-  fire_rule loaded s' [Loaded]
+    ∃ q r e' y k b o l, e = .mem q r :: e' ∧ (early dev q).isSome ∧ db.kept = y :: k ∧
+      x.2.1 = (b, o) :: l ∧ s' = st p ib { db with kept := k } mm
+        (writeReg x.1 b (o.getD (r.value y.2)), l, x.2.2) d e' := by
+  fire_rule loaded s' [Loaded, Todo.loads]
 
 theorem store_fire : (body dev).fire (bodyCM dev) store (st p ib db mm x d e) s' ↔
-    ∃ q r e' m l, e = .mem q r :: e' ∧ ((Todo.mem q r).stores dev).isSome ∧ x.2 = m :: l ∧
-      s' = st p ib (db.ask q (Request.loads q)) mm (x.1, l) d e' := by
-  fire_rule store s' [Stores, writeReg_zero]
+    ∃ q r e' b o l w, e = .mem q r :: e' ∧ ((Todo.mem q r).stores dev).isSome ∧
+      x.2.1 = (b, o) :: l ∧ s' = st p ib (db.ask q (early dev q)) mm
+        (writeReg x.1 b (o.getD w), l, x.2.2) d e' := by
+  fire_rule store s' [Stores]
 
 theorem device_fire : (body dev).fire (bodyCM dev) device (st p ib db mm x d e) s' ↔
     ∃ q r e', e = .mem q r :: e' ∧ dev q.addr = true ∧ mm = .idle ∧
@@ -438,8 +500,8 @@ theorem device_fire : (body dev).fire (bodyCM dev) device (st p ib db mm x d e) 
   fire_rule device s' [Asks]
 
 theorem finish_fire : (body dev).fire (bodyCM dev) finish (st p ib db mm x d e) s' ↔
-    ∃ q r e' w m l, e = .mem q r :: e' ∧ mm = .answered () w ∧ x.2 = m :: l ∧
-      s' = st p ib db .idle (writeReg x.1 r.rd (r.value w), l) d e' := by
+    ∃ q r e' w b o l, e = .mem q r :: e' ∧ mm = .answered () w ∧ x.2.1 = (b, o) :: l ∧
+      s' = st p ib db .idle (writeReg x.1 b (o.getD (r.value w)), l, x.2.2) d e' := by
   fire_rule finish s' [Finishes]
 
 /-! ## The ports -/
@@ -452,7 +514,7 @@ theorem pipeline_inp {q v} : (pipeline dev).toModule.evStep (.inp q v) (st p ib 
           { db with due := l, kept := db.kept ++ (a.map (·, w)).toList } mm x d e⟩),
         (↑"mmio_resp", ⟨Word, fun _ w s' => mm = .waiting () ∧
           s' = st p ib db (.answered () w) x d e⟩)] := by
-  obtain ⟨p', ib', db', mm', x', d', e', n₁, n₂, n₃, n₄, n₅, n₆, n₇, n₈, n₉, n₁₀⟩ := s'
+  obtain ⟨p', ib', db', mm', x', d', e', n₁, n₂, n₃, n₄, n₅, n₆, n₇, n₈, n₉, n₁₀, n₁₁, n₁₂, n₁₃⟩ := s'
   simp only [PortList.Fires]
   split
   · subst q
@@ -486,7 +548,7 @@ theorem pipeline_out {q v} : (pipeline dev).toModule.evStep (.out q v) (st p ib 
         (↑"dbus_req", ⟨DMemReq, fun _ q s' => ∃ b, db.Send q b ∧ s' = st p ib b mm x d e⟩),
         (↑"mmio_req", ⟨DMemReq, fun _ q s' => mm = .asked q () ∧
           s' = st p ib db (.waiting ()) x d e⟩)] := by
-  obtain ⟨p', ib', db', mm', x', d', e', n₁, n₂, n₃, n₄, n₅, n₆, n₇, n₈, n₉, n₁₀⟩ := s'
+  obtain ⟨p', ib', db', mm', x', d', e', n₁, n₂, n₃, n₄, n₅, n₆, n₇, n₈, n₉, n₁₀, n₁₁, n₁₂, n₁₃⟩ := s'
   simp only [PortList.Fires]
   split
   · subst q
@@ -514,10 +576,19 @@ theorem pipeline_out {q v} : (pipeline dev).toModule.evStep (.out q v) (st p ib 
   · have h : (pipeline dev).outs.lookup q = none := by simp_all [pipeline, lookup_cons_ite]
     simp [Design.toModule, evStep_withPorts_out_none h]
 
+/-- The parts and the nodes do nothing alone. -/
+theorem body_internals : (body dev).internals = [] := by
+  have both : ∀ {S T} {a : Module String S} {b : Module String T}, a.internals = [] →
+      b.internals = [] → (a.product b).internals = [] := by
+    intro S T a b h h'
+    simp [Module.product, h, h']
+  repeat' first | apply both | rfl
+
 theorem pipeline_internals : (pipeline dev).toModule.internals =
     (pipeline dev).rules.map ((body dev).fire (bodyCM dev)) := by
-  simp only [Design.toModule, withPorts_internals, pipeline, List.map_cons, List.map_nil, fireM_single]
-  rfl
+  rw [Design.toModule, withPorts_internals]
+  refine (congrArg _ body_internals).trans ((List.append_nil _).trans ?_)
+  exact List.map_congr_left fun _ _ => fireM_single
 
 end Pipeline
 

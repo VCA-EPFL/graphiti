@@ -144,15 +144,18 @@ theorem even_eq {i t : Nat} : evalBitsW env t 32 (constBits 1 0 ++ bus 31 (i + 1
   rw [BitVec.getLsbD_append]
   interval_cases k <;> simp
 
-theorem reqAddr_eq {t : Nat} :
-    evalBitsW env t 32 reqAddr = wordAlign (evalBitsW env t 32 (bus 32 addr)) := by
+theorem align_eq {i t : Nat} : evalBitsW env t 32 (constBits 2 0 ++ bus 30 (i + 2)) =
+    wordAlign (evalBitsW env t 32 (bus 32 i)) := by
   refine zeros.trans ?_
   rw [field 2 30, wordAlign]
-  generalize evalBitsW env t 32 (bus 32 addr) = x
+  generalize evalBitsW env t 32 (bus 32 i) = x
   apply BitVec.eq_of_getLsbD_eq
   intro k hk
   rw [BitVec.getLsbD_append]
   interval_cases k <;> simp
+
+theorem reqAddr_eq {t : Nat} :
+    evalBitsW env t 32 reqAddr = wordAlign (evalBitsW env t 32 (bus 32 addr)) := align_eq
 
 theorem shift_eq {t off size z : Nat} (h : cellValid env (shiftBits off size z)) :
     evalBitsW env t 5 (bus 5 z) =
@@ -289,12 +292,10 @@ theorem extend_eq {t m k lo w : Nat} {b : Bit} {x : Bool} (h : evalBitsW env t 1
   grind
 
 /-- What a load takes from the answer of the memory. -/
-theorem loaded_eq (h : ∀ c ∈ cells, cellValid env c) (t : Nat) :
+theorem loaded_eq (h : ∀ c ∈ loads, cellValid env c) (t : Nat) :
     let net := fun w l => evalBitsW env t w l
     ∀ p : Pend, p.funct3 = net 3 (bus 3 (todo + 37)) → p.off = net 2 (bus 2 (todo + 40)) →
       net 32 (bus 32 loaded) = p.value (net 32 (bus 32 answer)) := by
-  simp only [cells, List.forall_mem_append] at h
-  have h := h.2
   rw [loads, List.forall_mem_cons] at h
   have s := shift_eq (t := t) h.1
   replace h := h.2

@@ -114,19 +114,68 @@ theorem fill_eq {b : Bool} : (BitVec.ofBool b ++ h ++ k == 7#3) = (b && h == 1#1
 
 end
 
+/-! ## The functions that the gates compute
+
+`f` is `funct3`, and `s` says that a shift copies the sign.  `m` and `u` are for the adder:
+subtract, and compare as unsigned numbers. -/
+
+/-- `x + y` or `x - y`, in the bits 1 to 32. -/
+def sum (m u : BitVec 1) (x y : BitVec 32) : BitVec 34 :=
+  let y := if m = 1#1 then ~~~y else y
+  wrap (if u = 1#1 then 0#1 else .ofBool x[31]) x 1#1 + wrap (if u = 1#1 then 1#1 else .ofBool y[31]) y m
+
+def value (f : BitVec 3) (s m u : BitVec 1) (x y : BitVec 32) : BitVec 32 :=
+  let top := s &&& (.ofBool (f.getLsbD 2) &&& .ofBool x[31])
+  let z := ((top ++ if f.getLsbD 2 then x else x.reverse).sshiftRight
+    (y.extractLsb' 0 5).toNat).extractLsb' 0 32
+  if f.getLsbD 2 then
+    if f.getLsbD 1 then if f.getLsbD 0 then x &&& y else x ||| y
+    else if f.getLsbD 0 then z else x ^^^ y
+  else if f.getLsbD 1 then (BitVec.ofBool (sum m u x y)[33]).setWidth 32
+  else if f.getLsbD 0 then z.reverse else (sum m u x y).extractLsb' 1 32
+
+def taken (f : BitVec 3) (m u : BitVec 1) (x y : BitVec 32) : Bool :=
+  (if f.getLsbD 2 then (sum m u x y)[33] else x == y) ^^ f.getLsbD 0
+
+/-- The `u` of each `funct3`. -/
+def unsigned (f : BitVec 3) : BitVec 1 := .ofBool (if f.getLsbD 2 then f.getLsbD 1 else f.getLsbD 0)
+
+theorem f3_cases (f : BitVec 3) : f = 0#3 ∨ f = 1#3 ∨ f = 2#3 ∨ f = 3#3 ∨ f = 4#3 ∨ f = 5#3 ∨
+    f = 6#3 ∨ f = 7#3 := by
+  revert f; decide
+
+section
+
+variable {f : BitVec 3} {s m : BitVec 1} {x y : BitVec 32}
+
+theorem sum_eq : (sum 0#1 0#1 x y).extractLsb' 1 32 = x + y := by simp [sum, sum_add]
+
+theorem value_eq (h : f = 0#3 → m = s) (h' : f = 2#3 ∨ f = 3#3 → m = 1#1) :
+    value f s m (unsigned f) x y = execAluOp (aluOp f s) x y := by
+  rcases f3_cases f with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    rcases bit_cases s with rfl | rfl <;>
+    simp_all [value, sum, unsigned, aluOp, execAluOp, word_eq, sum_add, sum_sub, less_signed,
+      less_unsigned, shift_zero, shift_sign, shift_left]
+
+theorem taken_eq (h : f ≠ 2#3) (h' : f ≠ 3#3) (hm : f.getLsbD 2 = true → m = 1#1) :
+    taken f m (unsigned f) x y = execBranch (branchOp f) x y := by
+  rcases f3_cases f with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp_all [taken, sum, unsigned, branchOp, execBranch, bne, less_signed, less_unsigned]
+
+end
+
 /-! ## The gates -/
 
-/-- The operands are `bus 32 a` and `bus 32 b`, `y` is `bus 32 n`, `taken` is net `n + 32`. -/
-def cells (f3 : Nat) (alt : Bit) (a b n : Nat) : List Cell := [
+/-- The operands are `bus 32 a` and `bus 32 b`, `value` is `bus 32 n`, `taken` is net `n + 32`,
+and the sum is `bus 32 (n + 201)`. -/
+def core (f3 : Nat) (alt minus uns : Bit) (a b n : Nat) : List Cell := [
   -- `a + b`, or `a + ~b + 1`: the lowest bit makes the carry, the top bit is `less`
-  ⟨"alu.minus", .unary .reduceOr false 4 1 (bus 3 f3 ++ [alt]) [.net (n + 33)]⟩,
-  ⟨"alu.b", .binary .xor false false 32 32 32 (bus 32 b) (List.replicate 32 (.net (n + 33)))
+  ⟨"alu.b", .binary .xor false false 32 32 32 (bus 32 b) (List.replicate 32 minus)
     (bus 32 (n + 100))⟩,
-  ⟨"alu.unsigned", .mux 1 [.net f3] [.net (f3 + 1)] [.net (f3 + 2)] [.net (n + 34)]⟩,
-  ⟨"alu.a_top", .mux 1 [.net (a + 31)] [.zero] [.net (n + 34)] [.net (n + 35)]⟩,
-  ⟨"alu.b_top", .mux 1 [.net (n + 131)] [.one] [.net (n + 34)] [.net (n + 36)]⟩,
+  ⟨"alu.a_top", .mux 1 [.net (a + 31)] [.zero] [uns] [.net (n + 35)]⟩,
+  ⟨"alu.b_top", .mux 1 [.net (n + 131)] [.one] [uns] [.net (n + 36)]⟩,
   ⟨"alu.sum", .binary .add false false 34 34 34 ([.one] ++ (bus 32 a ++ [.net (n + 35)]))
-    ([.net (n + 33)] ++ (bus 32 (n + 100) ++ [.net (n + 36)])) (bus 34 (n + 200))⟩,
+    ([minus] ++ (bus 32 (n + 100) ++ [.net (n + 36)])) (bus 34 (n + 200))⟩,
   -- a shift to the right, of the reversed bits for `sll`
   ⟨"alu.turn", .mux 32 (bus 32 a).reverse (bus 32 a) [.net (f3 + 2)] (bus 32 (n + 300))⟩,
   ⟨"alu.fill", .unary .reduceAnd false 3 1 [alt, .net (f3 + 2), .net (a + 31)] [.net (n + 37)]⟩,
@@ -147,11 +196,13 @@ def cells (f3 : Nat) (alt : Bit) (a b n : Nat) : List Cell := [
   ⟨"alu.test", .mux 1 [.net (n + 38)] [.net (n + 233)] [.net (f3 + 2)] [.net (n + 39)]⟩,
   ⟨"alu.taken", .binary .xor false false 1 1 1 [.net (n + 39)] [.net f3] [.net (n + 32)]⟩]
 
-theorem flip (b : Bool) : BitVec.ofBool b ^^^ 1#1 = .ofBool !b := by cases b <;> rfl
+/-- The gates, with `minus` and `unsigned` from `funct3`. -/
+def cells (f3 : Nat) (alt : Bit) (a b n : Nat) : List Cell :=
+  ⟨"alu.minus", .unary .reduceOr false 4 1 (bus 3 f3 ++ [alt]) [.net (n + 33)]⟩ ::
+  ⟨"alu.unsigned", .mux 1 [.net f3] [.net (f3 + 1)] [.net (f3 + 2)] [.net (n + 34)]⟩ ::
+  core f3 alt (.net (n + 33)) (.net (n + 34)) a b n
 
-theorem f3_cases (f : BitVec 3) : f = 0#3 ∨ f = 1#3 ∨ f = 2#3 ∨ f = 3#3 ∨ f = 4#3 ∨ f = 5#3 ∨
-    f = 6#3 ∨ f = 7#3 := by
-  revert f; decide
+theorem flip (b : Bool) : BitVec.ofBool b ^^^ 1#1 = .ofBool !b := by cases b <;> rfl
 
 variable {env : NetEnv} {f3 n a b : Nat} {alt : Bit}
 
@@ -173,14 +224,15 @@ theorem wrap_eq {t : Nat} {l h : Bit} : evalBitsW env t 34 (l :: (bus 32 a ++ [h
   apply BitVec.eq_of_getLsbD_eq
   grind
 
-theorem cells_eq (h : ∀ c ∈ cells f3 alt a b n, cellValid env c) (t : Nat) :
+theorem core_eq {minus uns : Bit} (h : ∀ c ∈ core f3 alt minus uns a b n, cellValid env c) (t : Nat) :
     let net := fun w l => evalBitsW env t w l
+    let f := net 3 (bus 3 f3)
     let x := net 32 (bus 32 a)
     let y := net 32 (bus 32 b)
-    net 32 (bus 32 n) = execAluOp (aluOp (net 3 (bus 3 f3)) (net 1 [alt])) x y ∧
-    (net 3 (bus 3 f3) ≠ 2#3 → net 3 (bus 3 f3) ≠ 3#3 → net 1 [.net (n + 32)] =
-      .ofBool (execBranch (branchOp (net 3 (bus 3 f3))) x y)) := by
-  gates [cells] at h
+    net 32 (bus 32 n) = value f (net 1 [alt]) (net 1 [minus]) (net 1 [uns]) x y ∧
+    net 1 [.net (n + 32)] = .ofBool (taken f (net 1 [minus]) (net 1 [uns]) x y) ∧
+    net 32 (bus 32 (n + 201)) = (sum (net 1 [minus]) (net 1 [uns]) x y).extractLsb' 1 32 := by
+  gates [core] at h
   have b0 := bus_bit (env := env) (t := t) (w := 3) (lo := f3) 0 (by omega)
   have b1 := bus_bit (env := env) (t := t) (w := 3) (lo := f3) 1 (by omega)
   have b2 := bus_bit (env := env) (t := t) (w := 3) (lo := f3) 2 (by omega)
@@ -190,7 +242,6 @@ theorem cells_eq (h : ∀ c ∈ cells f3 alt a b n, cellValid env c) (t : Nat) :
   have less := bus_bit (env := env) (t := t) (w := 34) (lo := n + 200) 33 (by omega)
   have moved := bus_part (env := env) (t := t) (w := 33) (lo := n + 400) (n := 32) 0 (by omega)
   have sh := bus_part (env := env) (t := t) (w := 32) (lo := b) (n := 5) 0 (by omega)
-  have minus := append_eq (env := env) (t := t) (m := 1) (l' := [alt]) (bus_length (w := 3) (lo := f3))
   have fill := append_eq (env := env) (t := t) (m := 1) (l' := [.net (n + 37)])
     (bus_length (w := 32) (lo := n + 300))
   have ands := append_eq (env := env) (t := t) (m := 2) (l := [alt])
@@ -198,17 +249,52 @@ theorem cells_eq (h : ∀ c ∈ cells f3 alt a b n, cellValid env c) (t : Nat) :
   have ands' := append_eq (env := env) (t := t) (m := 1) (l := [.net (f3 + 2)])
     (l' := [.net (a + 31)]) (n := 1) rfl
   simp only [Nat.add_zero, Nat.add_assoc, Nat.reduceAdd, List.cons_append, List.nil_append] at *
-  simp only [h, b0, b1, b2, a31, b31, sum, less, moved, sh, minus, fill, ands, ands', wrap_eq,
+  simp only [h, b0, b1, b2, a31, b31, sum, less, moved, sh, fill, ands, ands', wrap_eq,
     reverse_eq, bit_zext, eval_replicate]
-  clear h b0 b1 b2 a31 b31 sum less moved sh minus fill ands ands'
+  clear h b0 b1 b2 a31 b31 sum less moved sh fill ands ands'
   generalize evalBitsW env t 3 (bus 3 f3) = f
   generalize evalBitsW env t 1 [alt] = s
+  generalize evalBitsW env t 1 [minus] = m
+  generalize evalBitsW env t 1 [uns] = u
   generalize evalBitsW env t 32 (bus 32 a) = x
   generalize evalBitsW env t 32 (bus 32 b) = y
   rcases f3_cases f with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    rcases bit_cases m with rfl | rfl <;> rcases bit_cases u with rfl | rfl <;>
     rcases bit_cases s with rfl | rfl <;>
-    simp [aluOp, branchOp, execAluOp, execBranch, flip, bne, not_eq, word_eq, fill_eq, one_eq,
-      zero_eq, sum_add, sum_sub, less_signed, less_unsigned, shift_zero, shift_sign, shift_left]
+    simp [value, taken, Alu.sum, flip, not_eq, fill_eq, one_eq, zero_eq]
+
+theorem cells_eq (h : ∀ c ∈ cells f3 alt a b n, cellValid env c) (t : Nat) :
+    let net := fun w l => evalBitsW env t w l
+    let x := net 32 (bus 32 a)
+    let y := net 32 (bus 32 b)
+    net 32 (bus 32 n) = execAluOp (aluOp (net 3 (bus 3 f3)) (net 1 [alt])) x y ∧
+    (net 3 (bus 3 f3) ≠ 2#3 → net 3 (bus 3 f3) ≠ 3#3 → net 1 [.net (n + 32)] =
+      .ofBool (execBranch (branchOp (net 3 (bus 3 f3))) x y)) := by
+  simp only [cells, List.forall_mem_cons] at h
+  obtain ⟨hm, hu, h⟩ := h
+  obtain ⟨h₁, h₂, -⟩ := core_eq h t
+  gates [append_eq (env := env) (m := 1) (l' := [alt]) (bus_length (w := 3) (lo := f3))] at hm hu
+  have b0 := bus_bit (env := env) (t := t) (w := 3) (lo := f3) 0 (by omega)
+  have b1 := bus_bit (env := env) (t := t) (w := 3) (lo := f3) 1 (by omega)
+  have b2 := bus_bit (env := env) (t := t) (w := 3) (lo := f3) 2 (by omega)
+  simp only [Nat.add_zero] at b0
+  replace hu : evalBitsW env t 1 [.net (n + 34)] = unsigned (evalBitsW env t 3 (bus 3 f3)) := by
+    simp only [hu, b0, b1, b2, unsigned, ofBool_eq_one]
+    split <;> rfl
+  dsimp only at h₁ h₂ ⊢
+  rw [h₁, h₂, hu]
+  specialize hm t
+  clear h₁ h₂ hu h b0 b1 b2
+  generalize evalBitsW env t 3 (bus 3 f3) = f at *
+  generalize evalBitsW env t 1 [alt] = s at *
+  constructor
+  · refine value_eq ?_ ?_ <;> rw [hm] <;> clear hm <;> revert f s <;> decide
+  · intro h h'
+    rw [taken_eq h h']
+    rw [hm]
+    clear hm h h'
+    revert f s
+    decide
 
 end Alu
 

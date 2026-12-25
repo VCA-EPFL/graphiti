@@ -250,6 +250,26 @@ theorem all_off {n : Nat} {l : List Bit} (hn : n = l.length) :
   simp only [BitVec.eq_of_getLsbD_eq_iff, evalBitsW_getLsbD, List.forall_mem_iff_getElem]
   grind [on_iff]
 
+theorem bit_ext {x y : BitVec 1} (h : x = 1#1 ↔ y = 1#1) : x = y := by
+  rcases bit_cases x with rfl | rfl <;> rcases bit_cases y with rfl | rfl <;> simp_all
+
+/-- `$reduce_and` and `$reduce_or`, one bit after the other. -/
+theorem all_cons {n : Nat} {b : Bit} {l : List Bit} (hn : n = l.length) : evalReduceAnd 1 (evalBitsW env t (n + 1) (b :: l)) =
+    evalBitsW env t 1 [b] &&& evalReduceAnd 1 (evalBitsW env t n l) := by
+  apply bit_ext
+  simp [bit_and_eq_one, ofBool_eq_one, all_on, hn]
+
+theorem any_cons {n : Nat} {b : Bit} {l : List Bit} (hn : n = l.length) : evalReduceOr 1 (evalBitsW env t (n + 1) (b :: l)) =
+    evalBitsW env t 1 [b] ||| evalReduceOr 1 (evalBitsW env t n l) := by
+  apply bit_ext
+  have : ∀ x y : BitVec 1, x ||| y = 1#1 ↔ x = 1#1 ∨ y = 1#1 := by decide
+  simp only [this]
+  simp [ofBool_eq_one, all_off, hn]
+  grind
+
+theorem all_nil {x : BitVec 0} : evalReduceAnd 1 x = 1#1 := by simp [BitVec.eq_nil x]
+theorem any_nil {x : BitVec 0} : evalReduceOr 1 x = 0#1 := by simp [BitVec.eq_nil x]
+
 end
 
 namespace Schedule

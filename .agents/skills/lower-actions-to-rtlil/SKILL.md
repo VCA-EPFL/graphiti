@@ -276,6 +276,9 @@ For more than about fifty cells, or 32-bit data, follow `Examples/Rv32/`.
 - Share adders: `a + b`, `a - b`, signed and unsigned "less" are one `$add` with one more bit
   at each end (`Examples/Rv32/Alu.lean`). Keep the statement of the block's lemma, and nothing
   after it changes.
+- To move work to the next cycle, keep its operands in the queue and let the abstraction function
+  of the queue compute the result (`Examples/Rv32/Pipeline/Micro.lean`). The design keeps the
+  result and does not change.
 - Simulate before the proof of `picked`: a wrong wire shows at once.
 
 Since progress is not proved, simulate the netlist on a small input, and report the result as
