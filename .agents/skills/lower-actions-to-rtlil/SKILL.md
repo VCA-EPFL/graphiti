@@ -295,6 +295,25 @@ For more than about fifty cells, or 32-bit data, follow `Examples/Rv32/`.
 Since progress is not proved, simulate the netlist on a small input, and report the result as
 a test, not as a proof.
 
+### Netlists as equations
+
+For a circuit with many registers that move together (a processor with several instructions in flight), write equations
+between words instead of cells (`Lowering/Lines.lean`), and prove from the equations.  Example: `Examples/Rv32/Dual/`.
+
+- `nets 100: a 32, b 1` names nets.  A line is `z ::= e`, `.reg z d en init` or `.ram …`.  `netlist` makes the cells.
+- `lines_hold` turns `rtl.valid env` into `l.Holds env` for every line, and `Holds.at` gives one cycle: `l.At σ σ'`, where
+  `σ` has the nets now and `σ'` those of the next cycle.  No proof after this looks at a cell or at the time.
+- Read a list of lines with `simp only [part, List.forall_mem_cons, ↓Line.at_wire_bit, Line.at_wire, ↓Line.at_reg_bit, Line.at_reg,
+  ↓Line.at_load_bit, Line.at_load, …] at h`, then `obtain`.  The arrows make the lemmas for one bit win.  Put the result
+  in a structure with one field per net, once for each stage.
+- Relate the nets to the *specification* by structures of facts ("this pair is in the execute stage"), one step lemma for each.
+  Start with the invariants of the control bits: everything needs them.
+- `grind` can build a proof that the kernel rejects when a literal such as `0#2` is around.  Prove the facts about control
+  bits before the words come into the context, or `generalize` the words.
+- The cells have equal names, so give each one its number when you write a file.
+- `onePass` on 3900 cells takes the kernel minutes: keep the check in a file of its own.  Check that a run did not hit a time limit
+  before you believe it.
+
 ## Checks before you report
 
 1. `#print axioms rtl_lowers` prints only `propext`, `Classical.choice`, `Quot.sound`.

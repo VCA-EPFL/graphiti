@@ -19,6 +19,7 @@ import Graphiti.Projects.AtomicActions.Lowering.Parts
 import Graphiti.Projects.AtomicActions.Lowering.Schedule
 import Graphiti.Projects.AtomicActions.Lowering.Gates
 import Graphiti.Projects.AtomicActions.Lowering.Line
+import Graphiti.Projects.AtomicActions.Lowering.Lines
 import Graphiti.Projects.AtomicActions.Lowering.Slots
 import Graphiti.Projects.AtomicActions.Lowering.Stage
 import Graphiti.Projects.AtomicActions.Lowering.Wide
@@ -39,3 +40,4 @@ import Graphiti.Projects.AtomicActions.Examples.Rv32.SpecCases
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Pipeline.Correct
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Pipeline.Cases
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Pipeline.RTL
+import Graphiti.Projects.AtomicActions.Examples.Rv32.Dual.RTL

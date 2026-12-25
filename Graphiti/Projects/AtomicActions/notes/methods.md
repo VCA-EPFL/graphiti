@@ -735,3 +735,24 @@ Choices made while writing it:
   are now in the forwarding, the predictor and the port to the data memory, all about as long.
 - **Names of cells must be different.**  The proofs see a list of cells and do not need it, but
   a file keeps one cell for each name.  The rule `loaded` and a multiplexer had the same name.
+
+**Two instructions per cycle** (`Dual/`, `rtl_correct`).  The netlist is written as equations (`Lowering/Lines.lean`), and
+proved against `generalized` itself, with no atomic design in between: the stages of this circuit are not rules of a design,
+so a design in the middle would have been the same proof twice.  Findings:
+
+- **A rule that fires twice needs nothing new.**  A cycle is a sequence of steps of the specification, and `run an instruction`
+  occurs in it twice.  Only the port of the instruction memory needs a new node, `wide`: one handshake for two words.
+- **When does the specification run an instruction?**  When it leaves the execute stage, not when it writes its register.
+  Then the registers of the specification are `after …`, a function of the banks and of the last two stages, and forwarding is
+  the statement that an operand is `after …`.  Loads and devices run when the answer comes, and take the younger
+  instruction of the pair with them.
+- **The circuit fetches from a guess**, so its invariant is a chain: each instruction starts where the one before it was
+  guessed to go.  A wrong guess cuts the chain, and `decides` says that the circuit knows the right place.
+- **A jump to an address that is not a multiple of 4 stops the circuit for ever.**  The specification stops too: its fetch
+  never finds such a word.  This is allowed, because the theorem says nothing about progress.
+- **The proof found an error that all tests had missed**: `ibus_resp_ready` was 1 when nothing was asked.  The memories of the
+  tests never answer without a request.
+- **Speed**: 23714 cycles and 119.6 MHz (median of 12 placements; muxes placed in slices as above), so 198 µs against 238 µs.
+  6649 LUT4 and 1465 registers.  The second instruction costs 15 % of the clock and saves 29 % of the cycles.
+- **What is not proved**: progress; the script for the slices; and `System.lean` has no version for a memory that answers with two words,
+  so there is no theorem about this processor together with its memories.

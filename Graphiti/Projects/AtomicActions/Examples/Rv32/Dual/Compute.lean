@@ -148,25 +148,25 @@ theorem effect {w : Word} (h : is isLegal w) : ∃ dec, decodeRV32I w = some dec
 
 /-! ## The unit that computes -/
 
-variable {v : Nat → Nat → Bool} {n : Nat}
+variable {σ σ' : Nat → Bool} {n : Nat}
 
 /-- What comes in at the top. -/
-theorem filled {f : Exp 1} {w : Word} {σ} : (if f.on σ then BitVec.allOnes 16 else 0#16) ++ w = (f.eval σ ++ w).signExtend 48 := by
+theorem filled {f : Exp 1} {w : Word} : (if f.on σ then BitVec.allOnes 16 else 0#16) ++ w = (f.eval σ ++ w).signExtend 48 := by
   rw [Exp.eval_bit]
   cases f.on σ <;> simp only [Bool.false_eq_true, ite_true, ite_false] <;> by_bits
 
-theorem ending_eq {w : Exp 32} {k : Exp 4} {turn fill : Exp 1} (h : ∀ l ∈ ending n w k turn fill, l.Holds v) (t : Nat) :
-    (ended n).eval (v t) = lastShift (turn.eval (v t)) (fill.eval (v t)) (k.eval (v t)) (w.eval (v t)) := by
-  simp only [ending, List.forall_mem_cons, Line.holds_word, Exp.mux8, Exp.mux4, Exp.eval_mux, Exp.on_part, Exp.eval_part, Exp.eval_cat,
+theorem ending_eq {w : Exp 32} {k : Exp 4} {turn fill : Exp 1} (h : ∀ l ∈ ending n w k turn fill, l.At σ σ') :
+    (ended n).eval σ = lastShift (turn.eval σ) (fill.eval σ) (k.eval σ) (w.eval σ) := by
+  simp only [ending, List.forall_mem_cons, Line.at_wire, Exp.mux8, Exp.mux4, Exp.eval_mux, Exp.on_part, Exp.eval_part, Exp.eval_cat,
     Exp.eval_rep, Exp.eval_rev, filled] at h
   simp only [h, lastShift]
   rw [Exp.eval_bit (c := turn)]
-  generalize (fill.eval (v t) ++ w.eval (v t)).signExtend 48 = x
-  generalize k.eval (v t) = k
+  generalize (fill.eval σ ++ w.eval σ).signExtend 48 = x
+  generalize k.eval σ = k
   have : ∀ k : BitVec 4, k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 ∨ k = 10 ∨ k = 11 ∨ k = 12 ∨
     k = 13 ∨ k = 14 ∨ k = 15 := by decide
   rcases this k with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    cases turn.on (v t) <;> simp <;> (apply BitVec.eq_of_getLsbD_eq; intro i hi; simp [BitVec.getLsbD_reverse]; try grind)
+    cases turn.on σ <;> simp <;> (apply BitVec.eq_of_getLsbD_eq; intro i hi; simp [BitVec.getLsbD_reverse]; try grind)
 
 theorem zero_append {p : BitVec 34} : (0#1 ++ p).toNat = p.toNat := by
   rw [BitVec.toNat_append]
@@ -178,7 +178,7 @@ theorem total_eq {p q : BitVec 34} : (0#1 ++ p + (0#1 ++ q)).extractLsb' 0 34 = 
   simp only [BitVec.extractLsb'_toNat, BitVec.toNat_add, zero_append]
   omega
 
-theorem filled16 {f : Exp 1} {w : BitVec 16} {σ} : (if f.on σ then BitVec.allOnes 16 else 0#16) ++ w = (f.eval σ ++ w).signExtend 32 := by
+theorem filled16 {f : Exp 1} {w : BitVec 16} : (if f.on σ then BitVec.allOnes 16 else 0#16) ++ w = (f.eval σ ++ w).signExtend 32 := by
   rw [Exp.eval_bit]
   cases f.on σ <;> simp only [Bool.false_eq_true, ite_true, ite_false] <;> by_bits
 
@@ -201,29 +201,29 @@ structure Unit' (σ : Nat → Bool) (n : Nat) (c : (c : Ctl) → Exp c.w) (x y l
       else if (c .link).on σ then link else if (c .lui).on σ then y else if (c .both).on σ then x &&& y
       else if (c .either).on σ then x ||| y else x ^^^ y
 
-theorem unit {c : (c : Ctl) → Exp c.w} {a b link : Exp 32} (h : ∀ l ∈ Alu2.lines n c a b link, l.Holds v) (t : Nat) {y : Word}
-    (hb : b.eval (v t) = if (c .minus).on (v t) then ~~~y else y) :
-    Unit' (v t) n c (a.eval (v t)) y (link.eval (v t)) := by
-  simp only [Alu2.lines, List.forall_mem_cons, Line.holds_word, List.not_mem_nil, false_implies, implies_true, and_true] at h
+theorem unit {c : (c : Ctl) → Exp c.w} {a b link : Exp 32} (h : ∀ l ∈ Alu2.lines n c a b link, l.At σ σ') {y : Word}
+    (hb : b.eval σ = if (c .minus).on σ then ~~~y else y) :
+    Unit' σ n c (a.eval σ) y (link.eval σ) := by
+  simp only [Alu2.lines, List.forall_mem_cons, Line.at_wire, List.not_mem_nil, false_implies, implies_true, and_true] at h
   obtain ⟨h₁, h₂, h₃, h₄, h₅⟩ := h
-  have all : ((total n).eval (v t)).extractLsb' 0 34 =
-      Alu.sum ((c .minus).eval (v t)) ((c .uns).eval (v t)) (a.eval (v t)) y := by
+  have all : ((total n).eval σ).extractLsb' 0 34 =
+      Alu.sum ((c .minus).eval σ) ((c .uns).eval σ) (a.eval σ) y := by
     rw [h₁]
-    simp only [Exp.eval_add, Exp.eval_cat, Exp.eval_num, total_eq, hb, Exp.eval_mux, Alu.sum, Alu.wrap, Exp.eval_bit (c := c .minus),
+    simp only [Exp.eval_add, Exp.eval_cat, Exp.eval_num, hb, Exp.eval_mux, Alu.sum, Alu.wrap, Exp.eval_bit (c := c .minus),
       Exp.eval_bit (c := c .uns), Exp.eval_part, bit_at]
-    by_cases m : (c .minus).on (v t) = true <;> by_cases u : (c .uns).on (v t) = true <;> simp [m, u] <;> exact total_eq
-  have top : ((most n).eval (v t)).extractLsb' 32 1 =
-      Alu.atMost ((c .minus).eval (v t)) ((c .uns).eval (v t)) (a.eval (v t)) y := by
+    by_cases m : (c .minus).on σ = true <;> by_cases u : (c .uns).on σ = true <;> simp [m, u] <;> exact total_eq
+  have top : ((most n).eval σ).extractLsb' 32 1 =
+      Alu.atMost ((c .minus).eval σ) ((c .uns).eval σ) (a.eval σ) y := by
     rw [h₂]
     simp only [Exp.eval_add, Exp.eval_cat, Exp.eval_num, hb, Exp.eval_mux, Alu.atMost, Exp.eval_bit (c := c .minus),
       Exp.eval_bit (c := c .uns), Exp.eval_part, bit_at]
-    by_cases m : (c .minus).on (v t) = true <;> by_cases u : (c .uns).on (v t) = true <;> simp [m, u]
-  have sum : (Alu2.sum n).eval (v t) = (((total n).eval (v t)).extractLsb' 0 34).extractLsb' 1 32 := by
+    by_cases m : (c .minus).on σ = true <;> by_cases u : (c .uns).on σ = true <;> simp [m, u]
+  have sum : (Alu2.sum n).eval σ = (((total n).eval σ).extractLsb' 0 34).extractLsb' 1 32 := by
     simp only [Alu2.sum, Exp.eval_part]
     by_bits
-  have less : (Alu2.isLess n).on (v t) = (((total n).eval (v t)).extractLsb' 0 34)[33] := by
+  have less : (Alu2.isLess n).on σ = (((total n).eval σ).extractLsb' 0 34)[33] := by
     simp [Alu2.isLess]
-  have more : (Alu2.isMore n).on (v t) = !(((most n).eval (v t)).extractLsb' 32 1).getLsbD 0 := by
+  have more : (Alu2.isMore n).on σ = !(((most n).eval σ).extractLsb' 32 1).getLsbD 0 := by
     simp [Alu2.isMore]
   rw [all] at sum less
   rw [top] at more
@@ -233,16 +233,16 @@ theorem unit {c : (c : Ctl) → Exp c.w} {a b link : Exp 32} (h : ∀ l ∈ Alu2
   · rw [sum, Exp.eval_bit, e, Alu.sum]
     simp [Alu.sum_sub]
   · rw [less, Exp.eval_bit, e, Exp.eval_bit]
-    cases (c .uns).on (v t) <;> simp [Alu.sum, Alu.less_signed, Alu.less_unsigned, Alu.flip]
+    cases (c .uns).on σ <;> simp [Alu.sum, Alu.less_signed, Alu.less_unsigned]
   · rw [more, Exp.eval_bit, e, Exp.eval_bit]
-    cases (c .uns).on (v t) <;> simp [Alu.atMost_signed, Alu.atMost_unsigned]
+    cases (c .uns).on σ <;> simp [Alu.atMost_signed, Alu.atMost_unsigned]
   · simp only [h₅, h₄, h₃, Exp.mux4, Exp.eval_mux, Exp.eval_cat, Exp.eval_rep, filled16]
     simp only [Alu2.fill, Exp.eval_num, hb, Exp.on_or, Exp.on_and, Exp.on_part, Exp.eval_and, Exp.eval_or, Exp.eval_xor,
       Exp.eval_part, Exp.eval_rev, firstShift, bit_at, Exp.eval_bit (c := c .left), ofBool_eq_one]
-    generalize hy : (if (c .minus).on (v t) = true then ~~~y else y) = z
+    generalize hy : (if (c .minus).on σ = true then ~~~y else y) = z
     split <;> try rfl
     split <;> try rfl
-    by_cases r : (c .right).on (v t) = true <;> by_cases l : (c .left).on (v t) = true <;> simp [r, l]
+    by_cases r : (c .right).on σ = true <;> by_cases l : (c .left).on σ = true <;> simp [r, l]
 
 /-- The control bits are those of the instruction `w`. -/
 def Controls (σ : Nat → Bool) (c : (c : Ctl) → Exp c.w) (w : Word) : Prop :=
@@ -267,7 +267,7 @@ theorem one_bit {b : Bool} : 0#31 ++ BitVec.ofBool b = if b then 1#32 else 0#32 
 
 section
 
-variable {σ : Nat → Bool} {c : (c : Ctl) → Exp c.w} {x b link w pc : Word}
+variable {c : (c : Ctl) → Exp c.w} {x b link w pc : Word}
 
 /-- **The unit computes what an arithmetic instruction, `lui`, `auipc` or a jump writes.**  The second half of a
 shift is done by `lastShift`. -/
@@ -318,7 +318,7 @@ end
 
 section
 
-variable {σ : Nat → Bool} {c : (c : Ctl) → Exp c.w} {x b link w pc : Word}
+variable {c : (c : Ctl) → Exp c.w} {x b link w pc : Word}
 
 /-- If nothing is left to do, the word is complete. -/
 theorem value_now (u : Unit' σ n c x (Insn.arg w b) link) (hc : Controls σ c w) (legal : is isLegal w)
@@ -389,14 +389,14 @@ end
 /-! ## Bytes -/
 
 /-- The word to store. -/
-theorem placed_eq {d : Exp 32} {f : Exp 3} {o : Exp 2} {σ} :
+theorem placed_eq {d : Exp 32} {f : Exp 3} {o : Exp 2} :
     (placed d f o).eval σ = d.eval σ <<< (shift (f.eval σ) (o.eval σ)).toNat := by
   simp only [placed, shift, Exp.mux4, Exp.eval_mux, Exp.on_part, Exp.eval_cat, Exp.eval_part, Exp.eval_num]
   rcases offs (o.eval σ) with h | h | h | h <;> cases (f.eval σ).getLsbD 1 <;> simp [h] <;>
     (apply BitVec.eq_of_getLsbD_eq; intro i hi; simp; try grind)
 
 /-- Which bytes to store. -/
-theorem places_eq {f : Exp 3} {o : Exp 2} {σ} : (places f o).eval σ = lanes (f.eval σ) (o.eval σ) := by
+theorem places_eq {f : Exp 3} {o : Exp 2} : (places f o).eval σ = lanes (f.eval σ) (o.eval σ) := by
   simp only [places, lanes, Exp.eval_cat, Exp.eval_or, Exp.eval_and, Exp.eval_part, bit_at, Exp.eval_bit (c := Exp.eq _ _), Exp.on_eq,
     Exp.eval_lit]
   rcases offs (o.eval σ) with h | h | h | h <;> cases (f.eval σ).getLsbD 1 <;> cases (f.eval σ).getLsbD 0 <;> simp [h]
@@ -410,19 +410,19 @@ theorem bit_ite {k i : Nat} {p : Prop} [Decidable p] {a b : BitVec k} :
     (if p then a else b).getLsbD i = if p then a.getLsbD i else b.getLsbD i := by split <;> rfl
 
 /-- What a load takes from the answer of the memory. -/
-theorem takes_eq {d : Exp 32} {f : Exp 3} {o : Exp 2} (h : ∀ l ∈ takes n d f o, l.Holds v) (t : Nat) {a r} :
-    (taken n).eval (v t) = (Pend.mk a r (f.eval (v t)) (o.eval (v t))).value (d.eval (v t)) := by
+theorem takes_eq {d : Exp 32} {f : Exp 3} {o : Exp 2} (h : ∀ l ∈ takes n d f o, l.At σ σ') {a r} :
+    (taken n).eval σ = (Pend.mk a r (f.eval σ) (o.eval σ)).value (d.eval σ) := by
   simp only [takes, List.forall_mem_cons] at h
   obtain ⟨h₁, h₂, -⟩ := h
-  rw [Line.holds_bit] at h₁
-  rw [Line.holds_word] at h₂
+  rw [Line.at_wire_bit] at h₁
+  rw [Line.at_wire] at h₂
   simp only [h₂, h₁, Pend.value, shift, Exp.mux4, Exp.eval_mux, Exp.on_mux, Exp.on_part, Exp.on_or, Exp.on_and, Exp.on_not, Exp.on_xor,
     Exp.on_eq, Exp.eval_cat, Exp.eval_rep, Exp.eval_part, Exp.eval_num, Exp.eval_lit]
-  generalize d.eval (v t) = d
+  generalize d.eval σ = d
   clear h₁ h₂
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
-  rcases offs (o.eval (v t)) with h | h | h | h <;> cases (f.eval (v t)).getLsbD 1 <;> cases (f.eval (v t)).getLsbD 0 <;>
+  rcases offs (o.eval σ) with h | h | h | h <;> cases (f.eval σ).getLsbD 1 <;> cases (f.eval σ).getLsbD 0 <;>
     simp only [h, bits_append, bit_ite, BitVec.getLsbD_signExtend, BitVec.msb_eq_getLsbD_last, BitVec.getLsbD_extractLsb',
       BitVec.getLsbD_cons, BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_allOnes, BitVec.getLsbD_zero] <;>
     simp <;> grind

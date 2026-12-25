@@ -406,26 +406,46 @@ theorem build_holds {l : Line} {n} (h : ∀ c ∈ (l.build n).2, cellValid env c
       rw [← hq, ← hp]
       exact this
 
-/-! ### Lines that are conditions -/
+/-! ### One clock cycle
+
+A proof about one cycle needs only the nets `σ` in this cycle, and `σ'` in the next one. -/
+
+/-- What a line says about a cycle.  Memories are not on nets: see `Runs`. -/
+def At (σ σ' : Nat → Bool) : Line → Prop
+  | wire z e => z.eval σ = e.eval σ
+  | reg z d en _ => z.eval σ' = if en.elim true (·.on σ) then d.eval σ else z.eval σ
+  | ram .. => True
+
+theorem Holds.at {v : Nat → Nat → Bool} {l : Line} (h : l.Holds v) (t : Nat) : l.At (v t) (v (t + 1)) := by
+  cases l with
+  | wire => exact h t
+  | reg => exact h.2 t
+  | ram => trivial
+
+/-- A register starts with this value. -/
+theorem Holds.start {v : Nat → Nat → Bool} {n w x : Nat} {d : Exp w} {en} (h : (reg (.net n w) d en (some x)).Holds v) :
+    (Exp.net n w).eval (v 0) = BitVec.ofNat w x := h.1 x rfl n rfl
 
 section
 
-variable {v : Nat → Nat → Bool} {w : Nat}
+variable {σ σ' : Nat → Bool} {w : Nat}
 
-@[simp] theorem holds_word {z e : Exp w} : (z ::= e).Holds v ↔ ∀ t, z.eval (v t) = e.eval (v t) := Iff.rfl
+@[simp] theorem at_wire {z e : Exp w} : (z ::= e).At σ σ' ↔ z.eval σ = e.eval σ := Iff.rfl
 
-@[simp high] theorem holds_bit {z e : Exp 1} : (z ::= e).Holds v ↔ ∀ t, z.on (v t) = e.on (v t) := by
-  simp only [Holds, Exp.bit_inj]
+@[simp high] theorem at_wire_bit {z e : Exp 1} : (z ::= e).At σ σ' ↔ z.on σ = e.on σ := Exp.bit_inj
 
-theorem reg_word {z d : Exp w} {en init} (h : (reg z d en init).Holds v) (t : Nat) :
-    z.eval (v (t + 1)) = if en.elim true (·.on (v t)) then d.eval (v t) else z.eval (v t) := h.2 t
+@[simp] theorem at_reg {z d : Exp w} {init} : (reg z d none init).At σ σ' ↔ z.eval σ' = d.eval σ := by simp [At]
 
-theorem reg_bit {z d : Exp 1} {en init} (h : (reg z d en init).Holds v) (t : Nat) :
-    z.on (v (t + 1)) = if en.elim true (·.on (v t)) then d.on (v t) else z.on (v t) := by
-  have := h.2 t
-  split at this <;> rename_i hc
-  · rw [ite_eq_left hc]; exact Exp.bit_inj.mp this
-  · rw [ite_eq_right hc]; exact Exp.bit_inj.mp this
+@[simp high] theorem at_reg_bit {z d : Exp 1} {init} : (reg z d none init).At σ σ' ↔ z.on σ' = d.on σ :=
+  at_reg.trans Exp.bit_inj
+
+@[simp] theorem at_load {z d : Exp w} {en init} :
+    (reg z d (some en) init).At σ σ' ↔ z.eval σ' = if en.on σ then d.eval σ else z.eval σ := Iff.rfl
+
+@[simp high] theorem at_load_bit {z d : Exp 1} {en init} :
+    (reg z d (some en) init).At σ σ' ↔ z.on σ' = if en.on σ then d.on σ else z.on σ := by
+  rw [at_load]
+  split <;> exact Exp.bit_inj
 
 end
 

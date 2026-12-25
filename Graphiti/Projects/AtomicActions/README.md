@@ -107,11 +107,12 @@ statement has to be trusted.
 | `Lowering/Slots.lean` | A queue of any size, all of whose places can be seen |
 | `Lowering/Stage.lean` | A register between two stages; `Stage.kept`: what holds for every value that enters holds for the one inside |
 | `Lowering/Line.lean` | `CM.line`: the matrix that puts the methods of a part in one order, and the proof that its circuit follows it |
+| `Lowering/Lines.lean` | A netlist as a list of equations between words, one per wire, register or memory; `lines_hold`: a run of the netlist satisfies all of them.  `Line.At`: what they say about one cycle |
 | `Lowering/Wide.lean` | `wide`: a port with one handshake for two calls of the same method, the first one first |
 | `Examples/TwoPerCycle.lean` | The running total again, same design: rule `step` fires twice in one cycle |
 | `Examples/CpuParts.lean`, `Examples/CpuFromParts.lean` | The pipelined processor again, from circuits for its queues, register file and scoreboard |
 | `Examples/MergeRTL.lean` | Two rules that call the same method: the generated gates let the more urgent one go first |
-| `Examples/Rv32/` | **A real processor**: RV32I, one instruction at a time (four rules, 155 cells), then with a pipeline (ten rules, 447 cells), see below |
+| `Examples/Rv32/` | **A real processor**: RV32I, one instruction at a time (four rules, 155 cells), then with a pipeline (ten rules, 447 cells), then with two instructions per cycle, see below |
 
 `Lowers` asks for the wires of the pinout, one clock, an execution for all inputs,
 and executions that follow the design and make progress.  Refinement alone would
@@ -173,6 +174,28 @@ down to its netlist.  The devices are at the addresses from `0x80000000` on:
 | `Pipeline/RTL.lean` | `rtl_correct : circuit rtl pins ⊑_sync downliftRV (generalized mmio)` |
 
 This theorem says nothing about progress either.
+
+The fastest version runs up to **two instructions per cycle**.  It has no design in between: a cycle of the
+netlist is a sequence of steps of `generalized`, where the same step can happen twice.  The
+instruction memory answers with two words, so the spec is `wide (generalized dev) …`:
+
+| File | Contents |
+|---|---|
+| `Dual/Blocks.lean`, `Dual/Netlist.lean` | The netlist, as equations |
+| `Dual/Compute.lean` | The blocks: decoder, units, shifts, bytes |
+| `Dual/Run.lean` | What the spec can do in a cycle: fetch, run an instruction, load, store, use a device |
+| `Dual/Front.lean`, `Dual/Chain.lean` | `Front`: the queue and the words that arrive are a chain of guessed instructions; it stays true |
+| `Dual/Values.lean` | An operand is the newest value of its register, or it waits for it |
+| `Dual/Execute.lean` | `Pair`: the two instructions in the execute stage; `decides`: if the guess was wrong, the circuit knows, and knows where to go |
+| `Dual/Issue.lean` | The pair comes from the queue, or it stays |
+| `Dual/Finish.lean` | The last stage, and its handshakes |
+| `Dual/Program.lean`, `Dual/Commit.lean` | Where the spec is: it runs an instruction when it leaves the execute stage, or when its memory answers |
+| `Dual/Cycle.lean` | `place_step`: the circuit always has the next instruction of the program, or fetches it |
+| `Dual/Correct.lean` | `cycle`: one cycle of the circuit is a run of the spec; the pinout and the order of the handshakes |
+| `Dual/Shape.lean` | No loop, no net driven twice, one clock (computed by the kernel, a few minutes) |
+| `Dual/RTL.lean` | `rtl_correct : circuit rtl pins ⊑_sync downliftRV spec` |
+
+`measure/` has the programs that test and time these netlists.
 
 ### Actions
 

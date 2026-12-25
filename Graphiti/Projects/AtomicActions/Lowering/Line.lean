@@ -42,21 +42,34 @@ theorem Offer.shown_refs (l : List Offer) :
     · simpa using ih
     · simpa using ih.cons _
 
+section
+
+variable {V R S : Type} {mach : Machine V R} {m : StringModule S} {i : Pinout V} {Rel : R → S → Prop} {l : List (PortRef String)}
+  (os : V → List Offer) (refs : ∀ v, (os v).map (·.ev.ref) = l) (nodup : l.Nodup) (perm : ∀ v, (os v).Perm (i.offers v))
+  (own : i.refs.Perm l) (start : ∀ r, mach.start r → ∃ s, m.init_state s ∧ Rel r s)
+include refs nodup
+
+theorem line_admissible (v : V) : (CM.line l).Admissible ((os v).flatMap Offer.shown) := by
+  have := (CM.line_pairwise nodup).sublist (refs v ▸ Offer.shown_refs (os v))
+  simpa [CM.Admissible, List.pairwise_map] using this
+
+include perm own start
+
 /-- `os v` are the methods in the order `l`.  One run is enough. -/
-theorem Machine.Obeys.of_line {V R S : Type} {mach : Machine V R} {m : StringModule S}
-    {i : Pinout V} {Rel : R → S → Prop} {l : List (PortRef String)} (os : V → List Offer)
-    (refs : ∀ v, (os v).map (·.ev.ref) = l) (nodup : l.Nodup)
-    (perm : ∀ v, (os v).Perm (i.offers v)) (own : i.refs.Perm l)
-    (start : ∀ r, mach.start r → ∃ s, m.init_state s ∧ Rel r s)
-    (cycle : ∀ r v s, mach.wires r v → Rel r s →
-      ∃ s', m.evFires ((os v).flatMap Offer.shown) s s' ∧ Rel (mach.next r v) s') :
-    mach.Obeys m (.line l) i Rel := by
-  refine .of_one (fun v => (os v).flatMap Offer.shown) start
-    (fun v => Pinout.offers_shown ▸ (perm v).flatMap_right _) (fun v => ?_) (fun x hx y hy h h' => ?_)
+theorem Machine.Obeys.of_line_run (cycle : ∀ r v s, mach.wires r v → Rel r s →
+      ∃ s', Does m s (((os v).flatMap Offer.shown).map Ev.toIO) s' ∧ Rel (mach.next r v) s') : mach.Obeys m (.line l) i Rel :=
+  .of_run (fun v => (os v).flatMap Offer.shown) start (fun v => Pinout.offers_shown ▸ (perm v).flatMap_right _)
+    (line_admissible os refs nodup) (fun x hx y _ h h' => (List.idxOf_inj (own.mem_iff.mp hx)).mp (Nat.le_antisymm h h'))
     (own.nodup_iff.mpr nodup) cycle
-  · have := (CM.line_pairwise nodup).sublist (refs v ▸ Offer.shown_refs (os v))
-    simpa [CM.Admissible, List.pairwise_map] using this
-  · exact (List.idxOf_inj (own.mem_iff.mp hx)).mp (Nat.le_antisymm h h')
+
+/-- The same without rules. -/
+theorem Machine.Obeys.of_line (cycle : ∀ r v s, mach.wires r v → Rel r s →
+      ∃ s', m.evFires ((os v).flatMap Offer.shown) s s' ∧ Rel (mach.next r v) s') : mach.Obeys m (.line l) i Rel :=
+  .of_one (fun v => (os v).flatMap Offer.shown) start (fun v => Pinout.offers_shown ▸ (perm v).flatMap_right _)
+    (line_admissible os refs nodup) (fun x hx y _ h h' => (List.idxOf_inj (own.mem_iff.mp hx)).mp (Nat.le_antisymm h h'))
+    (own.nodup_iff.mpr nodup) cycle
+
+end
 
 end AtomicActions.Lowering
 
