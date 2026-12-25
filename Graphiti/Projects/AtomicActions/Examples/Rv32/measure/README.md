@@ -22,7 +22,7 @@ Always run the random programs too: compiled code uses few of the instructions, 
 | `dual.v` | 23 714 | 122.7 MHz | 193 µs |
 
 The clocks are medians of 12 placements.  For the two proved ones, a script that is not proved puts multiplexers
-into the slices of the ECP5 first.  The tests also ran on the netlists before this step.
+into the slices of the ECP5 first.  The tests of `../Dual/` ran before and after this step, with the same cycles.
 
 The programs, the random programs and the random delays all pass on `dual.v`.  The proof of `../Dual/` still found that
 the circuit took an answer of the instruction memory when it had asked for nothing; `dual.v` does this too (`irr`).
