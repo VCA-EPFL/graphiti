@@ -18,6 +18,9 @@ theorem rtl_wf : rtl.wellFormed = true := wellFormed_of_onePass (by decide +kern
 
 theorem rtl_clocked : ClockedBy rtl pins.clock = true := by decide +kernel
 
+-- Each cell has its own name: a file with the netlist would keep only one cell for each name.
+#guard (rtl.cells.map (·.name)).Nodup
+
 theorem rtl_ports :
     rtl.ports.map (fun p => (p.name, p.direction, p.bits.length)) = pins.ports := by
   decide +kernel

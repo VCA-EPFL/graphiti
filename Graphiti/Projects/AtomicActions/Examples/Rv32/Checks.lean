@@ -32,6 +32,9 @@ theorem fits_x : registers.fits rtl = true := by decide +kernel
 theorem fits_ib : ibus.fits rtl = true := by decide +kernel
 theorem fits_db : dbus.fits rtl = true := by decide +kernel
 
+-- Each cell has its own name: a file with the netlist would keep only one cell for each name.
+#guard (rtl.cells.map (·.name)).Nodup
+
 theorem rtl_ports :
     rtl.ports.map (fun p => (p.name, p.direction, p.bits.length)) = pins.ports := by
   decide +kernel

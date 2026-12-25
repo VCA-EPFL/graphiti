@@ -129,6 +129,9 @@ the design cannot be lowered as written, stop and report why.
 ### 5. Write the netlist
 
 - Nets 0 and 1 are reserved. Every net has one driver.
+- Every cell has its own name, also different from the names of the rules, which name their
+  gates. The proofs do not check it, but a file keeps one cell for each name. Add
+  `#guard (rtl.cells.map (·.name)).Nodup`.
 - Gates go in dependency order: a gate reads only inputs, registers and earlier gates.
 - Give an initial value to every register that `machine.start` mentions, in `inits`.
 - `bus w lo` is `w` nets from `lo` on.
@@ -270,6 +273,9 @@ For more than about fifty cells, or 32-bit data, follow `Examples/Rv32/`.
 - If `picked` runs out of heartbeats, make one lemma for each rule. State its calls as an
   explicit list, proved by `rfl`, and rewrite the values afterwards.
 - A gate loop often comes from data chosen by the net of a rule. Choose it by the guard.
+- Share adders: `a + b`, `a - b`, signed and unsigned "less" are one `$add` with one more bit
+  at each end (`Examples/Rv32/Alu.lean`). Keep the statement of the block's lemma, and nothing
+  after it changes.
 - Simulate before the proof of `picked`: a wrong wire shows at once.
 
 Since progress is not proved, simulate the netlist on a small input, and report the result as

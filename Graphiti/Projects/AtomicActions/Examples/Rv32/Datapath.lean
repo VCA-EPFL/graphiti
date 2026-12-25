@@ -122,10 +122,10 @@ def loads : List Cell := [
   not1 (todo + 39) (n + 90), and1 (n + 907) (n + 90) (n + 91), and1 (n + 915) (n + 90) (n + 92),
   ⟨"part", .mux 32 (bus 8 (n + 900) ++ List.replicate 24 (.net (n + 91)))
     (bus 16 (n + 900) ++ List.replicate 16 (.net (n + 92))) [.net (todo + 37)] (bus 32 (n + 1000))⟩,
-  ⟨"loaded", .mux 32 (bus 32 (n + 1000)) (bus 32 answer) [.net (todo + 38)] (bus 32 loaded)⟩]
+  ⟨"load_value", .mux 32 (bus 32 (n + 1000)) (bus 32 answer) [.net (todo + 38)] (bus 32 loaded)⟩]
 
 def cells : List Cell :=
-  decoder ++ operands ++ Alu.cells (insn + 12) (.net (n + 42)) (bus 32 v1) (bus 32 (n + 100)) alu ++
+  decoder ++ operands ++ Alu.cells (insn + 12) (.net (n + 42)) v1 (n + 100) alu ++
     results ++ requests ++ loads
 
 /-! ## What they compute -/

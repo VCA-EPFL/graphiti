@@ -108,7 +108,7 @@ statement has to be trusted.
 | `Lowering/Line.lean` | `CM.line`: the matrix that puts the methods of a part in one order, and the proof that its circuit follows it |
 | `Examples/CpuParts.lean`, `Examples/CpuFromParts.lean` | The pipelined processor again, from circuits for its queues, register file and scoreboard |
 | `Examples/MergeRTL.lean` | Two rules that call the same method: the generated gates let the more urgent one go first |
-| `Examples/Rv32/` | **A real processor**: RV32I, one instruction at a time (four rules, 157 cells), then with a pipeline (ten rules, 394 cells), see below |
+| `Examples/Rv32/` | **A real processor**: RV32I, one instruction at a time (four rules, 155 cells), then with a pipeline (ten rules, 392 cells), see below |
 
 `Lowers` asks for the wires of the pinout, one clock, an execution for all inputs,
 and executions that follow the design and make progress.  Refinement alone would

@@ -692,3 +692,17 @@ Choices made while writing it:
   (225 for 416, 564 for 998).  `decode` reads `rs2` for every instruction, so the bits of an
   immediate can look like a register with a write in flight, and the instruction waits for
   nothing.  Reading `x0` in its place, as `rd` does for a branch, would fix it in the design.
+- **One adder and one shifter in the ALU.**  A 34-bit `$add` gives the sum, the difference and
+  both comparisons: its lowest bit makes the carry, its top bit is "less".  The shifter goes to
+  the right, and `sll` reverses the bits before and after.  `Alu.cells_eq` kept its statement,
+  so nothing after it changed.  Mapped by Yosys 0.72 to Xilinx 7-series (`synth_xilinx`, only to
+  measure): the ALU alone went from 468 to 335 LUTs and from 22 to 9 CARRY4, the pipeline from
+  about 1650 to about 1450 LUTs (the mapper varies by 2 or 3 %) and from 62 to 49 CARRY4, with
+  1009 registers and 12 RAM32M.
+- **The ALU alone is a bit slower, and the pipeline about the same.**  With published cell
+  delays and 500 ps assumed for each wire, not placed or routed: 5.9 ns for 5.2 ns in the ALU
+  alone, about 13 ns in the pipeline before and after.  The longest path of the pipeline goes
+  from the instruction in `d` through the comparison of a branch and the next program counter
+  to the redirected `guess`, and there through a second adder, `guess4`, in the same cycle.
+- **Names of cells must be different.**  The proofs see a list of cells and do not need it, but
+  a file keeps one cell for each name.  The rule `loaded` and a multiplexer had the same name.
