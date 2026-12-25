@@ -74,7 +74,9 @@ the design cannot be lowered as written, stop and report why.
 - Choose which rules fire in a cycle, and in what order, and write it down in a comment.
   From the last stage to the first lets every stage refill in the cycle that empties it.
   You do not choose the order of the ports: the matrix does.
-- Start with each rule firing at most once per cycle.
+- Start with each rule firing at most once per cycle.  A rule may also fire several times:
+  a cycle is any sequence of rules (`Machine.Obeys.of_run`).  If a port gives or takes two
+  values in one handshake, use `wide` (`Lowering/Wide.lean`).  See `Examples/TwoPerCycle.lean`.
 - An array becomes a `ram` (`Lowering/Ram.lean`): one write per cycle, reads that answer in
   the same cycle and show the value from before the write. If a rule reads after a write in
   the order you chose, show that the addresses differ, or forward the written value.

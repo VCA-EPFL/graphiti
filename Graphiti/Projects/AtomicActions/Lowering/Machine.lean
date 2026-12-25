@@ -292,14 +292,15 @@ theorem Machine.lowers {mach : Machine V R} {m : StringModule S} {cm : CM String
   exact ⟨_, himp.tracks hstart hrun,
     fun t s hs => himp.outputs _ _ s (later t) hs, fun t s hs => himp.inputs _ _ s (later t) hs⟩
 
-/-- If the matrix leaves one order for the handshakes, one run is enough. -/
-theorem Machine.Obeys.of_one {mach : Machine V R} {m : StringModule S} {cm : CM String}
+/-- If the matrix leaves one order for the handshakes, one run is enough.  Rules may fire
+anywhere in it, also several times. -/
+theorem Machine.Obeys.of_run {mach : Machine V R} {m : StringModule S} {cm : CM String}
     {i : Pinout V} {Rel : R → S → Prop} (order : V → List (Ev String))
     (start : ∀ r, mach.start r → ∃ s, m.init_state s ∧ Rel r s)
     (perm : ∀ v, (order v).Perm (i.handshakes v)) (adm : ∀ v, cm.Admissible (order v))
     (anti : ∀ x ∈ i.refs, ∀ y ∈ i.refs, cm x y → cm y x → x = y) (nodup : i.refs.Nodup)
     (cycle : ∀ r v s, mach.wires r v → Rel r s →
-      ∃ s', m.evFires (order v) s s' ∧ Rel (mach.next r v) s') : mach.Obeys m cm i Rel where
+      ∃ s', Does m s ((order v).map Ev.toIO) s' ∧ Rel (mach.next r v) s') : mach.Obeys m cm i Rel where
   start := start
   ordered v := ⟨_, perm v, adm v⟩
   cycle r v s tr hw hr hp ha := by
@@ -309,9 +310,18 @@ theorem Machine.Obeys.of_one {mach : Machine V R} {m : StringModule S} {cm : CM 
       have hy := (perm v).mem_iff.mp hy
       exact List.inj_on_of_nodup_map (nodup.sublist (Pinout.handshakes_refs v)) hx hy
         (anti _ (Pinout.mem_refs hx) _ (Pinout.mem_refs hy) h h')
-    subst this
-    obtain ⟨s', hf, hr⟩ := cycle r v s hw hr
-    exact ⟨s', .batch hf, hr⟩
+    exact this ▸ cycle r v s hw hr
+
+/-- The same without rules. -/
+theorem Machine.Obeys.of_one {mach : Machine V R} {m : StringModule S} {cm : CM String}
+    {i : Pinout V} {Rel : R → S → Prop} (order : V → List (Ev String))
+    (start : ∀ r, mach.start r → ∃ s, m.init_state s ∧ Rel r s)
+    (perm : ∀ v, (order v).Perm (i.handshakes v)) (adm : ∀ v, cm.Admissible (order v))
+    (anti : ∀ x ∈ i.refs, ∀ y ∈ i.refs, cm x y → cm y x → x = y) (nodup : i.refs.Nodup)
+    (cycle : ∀ r v s, mach.wires r v → Rel r s →
+      ∃ s', m.evFires (order v) s s' ∧ Rel (mach.next r v) s') : mach.Obeys m cm i Rel :=
+  .of_run order start perm adm anti nodup fun r v s hw hr =>
+    (cycle r v s hw hr).imp fun _ h => ⟨.batch h.1, h.2⟩
 
 end
 

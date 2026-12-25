@@ -21,9 +21,11 @@ import Graphiti.Projects.AtomicActions.Lowering.Gates
 import Graphiti.Projects.AtomicActions.Lowering.Line
 import Graphiti.Projects.AtomicActions.Lowering.Slots
 import Graphiti.Projects.AtomicActions.Lowering.Stage
+import Graphiti.Projects.AtomicActions.Lowering.Wide
 import Graphiti.Projects.AtomicActions.Examples.RunningTotalByte
 import Graphiti.Projects.AtomicActions.Examples.RunningTotalRTL
 import Graphiti.Projects.AtomicActions.Examples.LoweringCheats
+import Graphiti.Projects.AtomicActions.Examples.TwoPerCycle
 import Graphiti.Projects.AtomicActions.Examples.TwoTotalsRTL
 import Graphiti.Projects.AtomicActions.Examples.PairSum
 import Graphiti.Projects.AtomicActions.Examples.PairSumRTL

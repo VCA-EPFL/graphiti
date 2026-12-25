@@ -107,6 +107,8 @@ statement has to be trusted.
 | `Lowering/Slots.lean` | A queue of any size, all of whose places can be seen |
 | `Lowering/Stage.lean` | A register between two stages; `Stage.kept`: what holds for every value that enters holds for the one inside |
 | `Lowering/Line.lean` | `CM.line`: the matrix that puts the methods of a part in one order, and the proof that its circuit follows it |
+| `Lowering/Wide.lean` | `wide`: a port with one handshake for two calls of the same method, the first one first |
+| `Examples/TwoPerCycle.lean` | The running total again, same design: rule `step` fires twice in one cycle |
 | `Examples/CpuParts.lean`, `Examples/CpuFromParts.lean` | The pipelined processor again, from circuits for its queues, register file and scoreboard |
 | `Examples/MergeRTL.lean` | Two rules that call the same method: the generated gates let the more urgent one go first |
 | `Examples/Rv32/` | **A real processor**: RV32I, one instruction at a time (four rules, 155 cells), then with a pipeline (ten rules, 447 cells), see below |

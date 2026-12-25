@@ -119,9 +119,8 @@ instance : MatchInterface total.toModule spec := by
     simp [Design.toModule, withPorts, total, spec, primN, PortList.toMap,
       portMap, find?_single, -Batteries.AssocList.find?_eq] <;> rfl
 
-theorem total_correct : total.toModule ⊑ spec := by
-  refine refines_of_refines_cm (cm := CM.top) rfl
-    ⟨inferInstance, Rel, refines_cm_of_lockstep ?ports ?rule, ?start⟩
+theorem total_correct_cm : total.toModule ⊑[CM.top] spec := by
+  refine ⟨inferInstance, Rel, refines_cm_of_lockstep ?ports ?rule, ?start⟩
   case ports =>
     rintro (⟨p, v⟩ | ⟨p, v⟩) _ _ d' ⟨i, r, o, rfl, rfl⟩ h
     · obtain ⟨rfl, x, rfl, rfl⟩ := in_does.mp h
@@ -139,6 +138,8 @@ theorem total_correct : total.toModule ⊑ spec := by
   case start =>
     rintro ⟨i, r, o, n₁, n₂, -⟩ ⟨rfl, rfl, rfl, rfl, rfl, -⟩
     exact ⟨_, rfl, [], 0, [], rfl, rfl⟩
+
+theorem total_correct : total.toModule ⊑ spec := refines_of_refines_cm rfl total_correct_cm
 
 end RunningTotalRTL
 
