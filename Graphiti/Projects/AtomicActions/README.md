@@ -101,10 +101,11 @@ statement has to be trusted.
 | `Examples/TwoTotalsRTL.lean` | Two running totals in a chain, from one netlist and its spec; a ring of them, rejected for its loop of gates |
 | `Lowering/Rules.lean` | `Inside.rules`: circuits for the parts of a design, and calls that are those of its rules, give a circuit for the design; `CM.exposed`, the matrix of the result |
 | `Lowering/Instance.lean` | `Instance` (a netlist inside another one, as in Verilog), `assemble` (the netlist, computed), `Instance.inside` (what was proved about the part still holds) |
-| `Lowering/Schedule.lean` | `Schedule.gates`: the gates that fire the rules, computed from the list of rules and their calls; `Schedule.cycle`: they are right, for every design |
+| `Lowering/Schedule.lean` | `Schedule.gates`: the gates that fire the rules, computed from the list of rules and their calls; `Schedule.cycle`: they are right, for every design; `Covers.fired`: control gates written by hand are right too, if a few tables are |
 | `Lowering/Gates.lean` | `gates`: from gates on 32-bit buses to equations between `BitVec`s, without listing the nets |
 | `Lowering/Parts.lean` | A queue of one place, empty or not at the start, and a transaction (`Client`), proved once for all widths and types |
 | `Lowering/Slots.lean` | A queue of any size, all of whose places can be seen |
+| `Lowering/Stage.lean` | A register between two stages; `Stage.kept`: what holds for every value that enters holds for the one inside |
 | `Lowering/Line.lean` | `CM.line`: the matrix that puts the methods of a part in one order, and the proof that its circuit follows it |
 | `Examples/CpuParts.lean`, `Examples/CpuFromParts.lean` | The pipelined processor again, from circuits for its queues, register file and scoreboard |
 | `Examples/MergeRTL.lean` | Two rules that call the same method: the generated gates let the more urgent one go first |
@@ -153,7 +154,7 @@ These files are the specification for one, after section 8.1 of the Fjfj paper:
 | `SpecCases.lean` | Four small programs: which early loads can happen |
 | `System.lean` | `system P`: a processor with its two memories; `valid`: with the memories, the early loads cannot be seen; `system_correct`: so it is enough to implement `generalized` |
 
-And this is the pipeline (fetch, decode, execute, commit), ten rules over seven parts,
+And this is the pipeline (fetch, decode, execute, commit), eleven rules over seven parts,
 down to its netlist.  The devices are at the addresses from `0x80000000` on:
 
 | File | Contents |
@@ -163,9 +164,10 @@ down to its netlist.  The devices are at the addresses from `0x80000000` on:
 | `Pipeline/Correct.lean` | `pipeline_refines`: it implements `generalized`; `pipeline_correct`: with its memories, it runs one instruction at a time, as far as the devices can see |
 | `Pipeline/Cases.lean` | Three runs: two loads in flight, a load that overtakes a store, an instruction on the wrong path |
 | `Pipeline/PcUnit.lean`, `Pipeline/Board.lean`, `Pipeline/Loader.lean`, `Pipeline/Todos.lean` | Circuits for four parts: the program counters, the registers with their scoreboard, a port to a memory, the last queue |
-| `Pipeline/Micro.lean`, `Pipeline/Decode.lean`, `Pipeline/Execute.lean` | The decoded instruction as bits: the gates that make them, and the gates that compute from them |
+| `Pipeline/Micro.lean`, `Pipeline/Decode.lean`, `Pipeline/Execute.lean`, `Pipeline/Commit.lean` | The decoded instruction as bits: the gates that make them, and the gates that compute from them, now and at commit |
 | `Pipeline/Rules.lean` | The calls of each rule, the schedule, and `order`: the circuits leave one order for the rules of a cycle |
 | `Pipeline/Netlist.lean`, `Pipeline/Checks.lean` | The netlist, computed, and the checks that it is well formed |
+| `Pipeline/Control.lean` | `fired`: the gates that fire the rules are right |
 | `Pipeline/RTL.lean` | `rtl_correct : circuit rtl pins ⊑_sync downliftRV (generalized mmio)` |
 
 This theorem says nothing about progress either.

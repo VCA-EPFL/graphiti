@@ -244,6 +244,9 @@ a queue of any size, to use inside a part that looks at all its places; `Example
    Check `OneOrder` of `control.places` **before you write other gates**.
    If it fails, find the parts that disagree and choose other circuits for them: a bypass, or
    a queue of two places. This is where the hardware is chosen.
+   If the priorities of `control.gates` are on the slowest path, and data already keeps the rules
+   apart, write the control gates by hand and prove them with `Schedule.Covers.fired`, as in
+   `Examples/Rv32/Pipeline/Control.lean`.
 4. `glue`: `control.gates`, then the gates that compute data, by hand. For a method that
    several rules call, this includes choosing the data by the nets of the rules.
    `Schedule.exclusive` proves that two rules that share a call never fire together.
@@ -280,6 +283,12 @@ For more than about fifty cells, or 32-bit data, follow `Examples/Rv32/`.
   of the queue compute the result (`Examples/Rv32/Pipeline/Micro.lean`). The design keeps the
   result and does not change.
 - Simulate before the proof of `picked`: a wrong wire shows at once.
+- If the design allows any value (a guess of the next address), no proof checks that the circuit
+  gives a good one. Count the cycles of a few programs.
+- Hypotheses about all cycles (`∀ t, …`) make `simp_all` and `grind` run forever. Take the equation
+  you need for one `t`, `rw` it, and leave the rest to a small lemma about `BitVec`.
+- For speed, look at the slowest paths of a placed netlist, change the circuit, then prove it.
+  See "What the ECP5 rewards" in `notes/methods.md`.
 
 Since progress is not proved, simulate the netlist on a small input, and report the result as
 a test, not as a proof.

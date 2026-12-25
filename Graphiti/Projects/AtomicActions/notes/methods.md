@@ -650,13 +650,18 @@ Choices made while writing it:
 - D is more than the first pipeline needs.  To allow it, the core would have to go on with
   a load that has no answer.
 
-**The pipeline** (`Pipeline.lean`): ten rules, four stages.  Findings:
+**The pipeline** (`Pipeline.lean`): eleven rules, four stages.  Findings:
 
 - **No epoch.**  The program counter unit knows the address of the next instruction to run,
   `want`.  An instruction is on the wrong path when its address is another one.  So there is
   no invariant about epochs, and the guess can be any address: a better predictor would not
   change the proof.  The cost is a comparator of 32 bits.  An instruction that was fetched
   before a jump can even run after it, if the jump goes there.
+- **Any fetched instruction may be lost** (rule `lose`).  So a circuit may note an epoch with each
+  fetch and drop the old ones before `decode`.  The proof does not say when it does this, and
+  needs nothing about epochs.
+- **`fill` may keep a word that is not yet the value**, and says so.  `e` keeps what is left to do.
+  So a long shift does its last part at commit, and only an instruction that needs it waits.
 - **The scoreboard is in the register file.**  `rd` reads and announces a write, `fill` gives its
   value when the instruction has run, `wr` does the oldest one, and `skip` takes back the
   announcement of an instruction on the wrong path.  `rd` answers with the value of the last
@@ -679,7 +684,7 @@ Choices made while writing it:
   runs an instruction, then `decode`, then `fetch`.  Each stage refills in the cycle that
   empties it.  `rd` comes after `wr` and `fill`, so an instruction is decoded in the cycle in
   which the one before it computes its operand.
-- **`e` has three places, and refuses a load while it holds any store.**  The design asks for
+- **`e` refuses a load while it holds any store.**  The design asks for
   less, but the queue would then compare addresses that are computed late in the cycle.
 - **One order for each part is enough.**  `CM.line` gives the matrix of a list of methods.
   With it, the whole order is checked by `check_order` before any gate is written.
@@ -687,7 +692,7 @@ Choices made while writing it:
 - **Do not make a gate depend on who fires, if a weaker fact will do**: such a net depends on
   the `ready` of every part that the rule calls.  This can be slow, or a loop of gates.
 - **A circuit may keep operands where the design keeps a result.**  The queue `d` of the netlist
-  has 140 bits: three operands, the next address, and control bits.  `Micro.token` says what the
+  has 284 bits: operands, addresses computed early, and control bits.  `Micro.token` says what the
   instruction does, as a function of these bits, and it is the abstraction function of the
   queue: `Queue.rtl_tracks` holds for any.  So the arithmetic moves from `decode` to the next
   cycle without a change in the design.  `Decode.decode_eq` and `Execute.steps` are the two
@@ -701,22 +706,32 @@ Choices made while writing it:
   measure): the ALU alone went from 468 to 335 LUTs and from 22 to 9 CARRY4, the pipeline from
   about 1650 to about 1450 LUTs (the mapper varies by 2 or 3 %) and from 62 to 49 CARRY4, with
   1009 registers and 12 RAM32M.
+- **Control without priorities.**  `Schedule.gates` computes "this rule fires, and no more urgent
+  one does".  When two rules exclude each other because of what they look at, this is a waste of
+  gates on the slowest path.  `Covers` lists the pairs that never fire together and the rules behind
+  each request; `decide` checks that nothing is missing, and `Pipeline/Control.lean` proves the pairs.
+- **Guesses need tests.**  The design allows any guess, so a wrong predictor is still correct.  One
+  wrong net in a predictor cost 38 % more cycles, and no proof could fail.  Count cycles.
 - **Speed, measured and not proved.**  Eight small C programs, with memories that answer in the
-  next cycle, on the exported netlist.  "Before" is the pipeline without forwarding, whose
-  `decode` did the arithmetic.  7-series: mapped by Yosys, published cell delays, 500 ps assumed
-  for each wire, not placed.  ECP5: placed and routed by nextpnr, the range of three seeds.
+  next cycle, on the exported netlist; the clock is for ECP5, speed grade 8, placed and routed by
+  nextpnr.  Medians, because two placements of one netlist differ by up to 13 %.
 
-  | | before | now |
-  |---|---|---|
-  | cycles, geometric mean | 50792 | 35021 |
-  | 7-series, longest path | 12.6 ns | 7.0 ns |
-  | ECP5, clock | 67.5 to 68.2 MHz | 113 to 118 MHz |
-  | 7-series, LUT / FF / RAM32M | 1450 / 988 / 12 | 1636 / 1135 / 19 |
-  | ECP5, LUT4 | 2227 | 3275 |
+  | | no forwarding | forwarding | now |
+  |---|---|---|---|
+  | cycles, geometric mean | 50792 | 35021 | 33496 |
+  | clock | 68 MHz | 115.2 MHz | 133.6 MHz |
+  | clock, muxes placed in slices | | | 140.5 MHz |
+  | time | 750 µs | 304 µs | 251 µs, or 238 µs with slices |
+  | LUT4 | 2227 | 3275 | 3288, or 3053 with slices |
+  | placements | 3 | 6 | 12 |
 
-  So a program takes about 2.5 times less time, for 13 % more LUTs on 7-series and 47 % more on ECP5.
-  The changes against lost cycles: forwarding, a table of 32 jumps for the guess, loads that leave
-  in the cycle in which they run, and immediates that no longer look like registers.  They do not
-  help everywhere: the matrix product, which multiplies in software, takes 76579 cycles for 77265.
+  "Muxes placed in slices": a script outside of Lean replaces trees of two-way multiplexers by the
+  slices of ECP5 (two LUT4 and one PFUMX), because the mapper often cuts them in two.  It is not
+  proved; the result ran the same programs in the same cycles.  It was not tried on the older netlists.
+- **What the ECP5 rewards.**  Three quarters of the slowest path is wire, so count hops, not gates.
+  One slice computes a choice of four, or `c ? f : g` with `f` and `g` of four inputs: a choice
+  and the inversion for a subtraction take one hop.  Let the signal that comes last choose
+  between two results at the end.  The slowest paths
+  are now in the forwarding, the predictor and the port to the data memory, all about as long.
 - **Names of cells must be different.**  The proofs see a list of cells and do not need it, but
   a file keeps one cell for each name.  The rule `loaded` and a multiplexer had the same name.
