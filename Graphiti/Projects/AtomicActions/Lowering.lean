@@ -41,3 +41,4 @@ import Graphiti.Projects.AtomicActions.Examples.Rv32.Pipeline.Correct
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Pipeline.Cases
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Pipeline.RTL
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Dual.RTL
+import Graphiti.Projects.AtomicActions.Examples.Rv32.Dual.FastRTL

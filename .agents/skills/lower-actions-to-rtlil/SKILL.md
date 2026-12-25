@@ -314,6 +314,19 @@ between words instead of cells (`Lowering/Lines.lean`), and prove from the equat
 - `onePass` on 3900 cells takes the kernel minutes: keep the check in a file of its own.  Check that a run did not hit a time limit
   before you believe it.
 
+### A faster clock for a netlist that is proved
+
+Do not prove the new netlist from the start.  Example: `Dual/Fast.lean` and `Dual/Same.lean`.
+
+- Keep the registers and the cycles.  Write a second list of lines with the old lines that stay (`Line.without changed old`) and
+  the new ones, and prove `(∀ l ∈ new, l.At σ σ') → ∀ l ∈ old, l.At σ σ'`.  `Line.of_without` leaves only the changed lines as goals.
+- A change of the registers or of the cycles needs a new proof.  First look for what the clock can gain without one.
+- Measure before you prove: about 24 placements, because medians of 6 or 12 differ by up to 2 % for the same netlist.  Compare with the *old*
+  netlist in the *same* flow; a better mapper flow alone can look like better logic.
+- Drop every change that gains nothing by itself.  It costs a proof.
+- What helped: the latest signal goes into the last gate; compute both cases before; share a memory port between equal reads;
+  stage a comparison.  See `notes/methods.md`, section 13.
+
 ## Checks before you report
 
 1. `#print axioms rtl_lowers` prints only `propext`, `Classical.choice`, `Quot.sound`.

@@ -17,15 +17,19 @@ module ram #(parameter AW=12, SEED=1) (input clk, input v, output rdy, input [31
   end
 endmodule
 
-// Two words of instructions at once.  The programs end with a write to the device.
+// Two words of instructions at once, or one with ONE.  The programs end with a write to the device.
 module soc(input clk, input lw, input [31:0] ld, output reg [31:0] dev_a, dev_d, output reg dev_v);
   wire iv,ir,irv,irr; wire [31:0] ia; wire [63:0] ird;
   wire dv,dr,drv,drr,dwe; wire [31:0] da,dd,drd; wire [3:0] ds;
   wire mv,mr,mrr,mwe; wire [31:0] ma,md; wire [3:0] ms; reg mrv=0; reg [31:0] mrd=0;
   reg lwr=0; reg [31:0] ldr=0; always @(posedge clk) begin lwr<=lw; ldr<=ld; end
   wire [31:0] ix={1'b0,ia[31:1]};
+`ifdef ONE
+  ram #(.AW(`AW),.SEED(32'h1234567)) imem0(clk,iv|lwr,ir,ia,ldr,4'hf,lwr,irv,irr,ird[31:0]);
+`else
   ram #(.AW(`AW-1),.SEED(32'h1234567)) imem0(clk,iv|lwr,ir,ix,ldr,4'hf,lwr,irv,irr,ird[31:0]);
   ram #(.AW(`AW-1),.SEED(32'h1234567)) imem1(clk,iv|lwr,,ix,ldr,4'hf,lwr,,irr,ird[63:32]);
+`endif
   ram #(.AW(`AW),.SEED(32'h89abcde)) dmem(clk,dv,dr,da,dd,ds,dwe,drv,drr,drd);
 `ifdef DELAYS
   reg [31:0] l=77, echo=0; assign mr=!mrv&l[2]&l[5];

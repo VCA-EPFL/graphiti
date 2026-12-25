@@ -108,6 +108,7 @@ statement has to be trusted.
 | `Lowering/Stage.lean` | A register between two stages; `Stage.kept`: what holds for every value that enters holds for the one inside |
 | `Lowering/Line.lean` | `CM.line`: the matrix that puts the methods of a part in one order, and the proof that its circuit follows it |
 | `Lowering/Lines.lean` | A netlist as a list of equations between words, one per wire, register or memory; `lines_hold`: a run of the netlist satisfies all of them.  `Line.At`: what they say about one cycle |
+| `Lowering/Replace.lean` | Change some lines of a netlist and keep its proof: `Line.of_without` leaves only the changed lines to prove |
 | `Lowering/Wide.lean` | `wide`: a port with one handshake for two calls of the same method, the first one first |
 | `Examples/TwoPerCycle.lean` | The running total again, same design: rule `step` fires twice in one cycle |
 | `Examples/CpuParts.lean`, `Examples/CpuFromParts.lean` | The pipelined processor again, from circuits for its queues, register file and scoreboard |
@@ -194,8 +195,11 @@ instruction memory answers with two words, so the spec is `wide (generalized dev
 | `Dual/Correct.lean` | `cycle`: one cycle of the circuit is a run of the spec; the pinout and the order of the handshakes |
 | `Dual/Shape.lean` | No loop, no net driven twice, one clock (computed by the kernel, a few minutes) |
 | `Dual/RTL.lean` | `rtl_correct : circuit rtl pins ⊑_sync downliftRV spec` |
+| `Dual/Fast.lean` | The same registers and cycles, with other equations between them, for a faster clock on an ECP5 |
+| `Dual/Same.lean` | `Fast.implies_old`: the new equations imply the old ones, so the proof above is used again |
+| `Dual/FastShape.lean`, `Dual/FastRTL.lean` | `fast_correct : circuit fast pins ⊑_sync downliftRV spec` |
 
-`measure/` has the programs that test and time these netlists.
+`measure/` has the scripts that map these netlists to an ECP5, test them and time them.
 
 ### Actions
 

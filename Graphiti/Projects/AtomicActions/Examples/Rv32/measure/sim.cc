@@ -13,7 +13,11 @@ int main(int c, char** v) {
     for (size_t i = 0; i < 16384; i++) {
       uint32_t w = 0;
       if (i * 4 + 3 < b.size()) memcpy(&w, &b[i * 4], 4);
+#ifdef ONE
+      t.memory_p_imem0_2e_m.data[i].set(w);
+#else
       (i & 1 ? t.memory_p_imem1_2e_m : t.memory_p_imem0_2e_m).data[i >> 1].set(w);
+#endif
       t.memory_p_dmem_2e_m.data[i].set(w);
     }
     t.step();

@@ -754,5 +754,16 @@ so a design in the middle would have been the same proof twice.  Findings:
   tests never answer without a request.
 - **Speed**: 23714 cycles and 119.6 MHz (median of 12 placements; muxes placed in slices as above), so 198 µs against 238 µs.
   6649 LUT4 and 1465 registers.  The second instruction costs 15 % of the clock and saves 29 % of the cycles.
-- **What is not proved**: progress; the script for the slices; and `System.lean` has no version for a memory that answers with two words,
+- **A faster clock with the same proof** (`Dual/Fast.lean`, `fast_correct`).  The registers and the cycles stay; some wires have other
+  equations, and `Fast.implies_old` shows that these imply the old ones.  So nothing about processors is proved again.
+  With one flow for both, medians of 24 placements: 123.9 MHz for the old equations and 132.5 MHz for the new ones, 6380 and 6291 LUT4.
+  The time is 179 µs.  From 198 µs, a third of the gain comes from the flow (`measure/map.sh`, not proved) and two thirds from the equations.
+- **What helped**: the late signals (`leave`, `moves`, `bad`, the word of the memory) go into the last gate, and both cases are ready before;
+  the two operands that read the same register share a port of the memories; the comparison of a tag in two steps; tables that
+  the mapper sees with their delay.
+- **What did not**: wider comparisons, tables for the legal instructions, `leave` computed directly for each reader, another shifter, and the sum
+  going to the operands without the other results.  Each gave less than two placements differ by, so they were dropped before the proof.
+- **What limits it now**: an operand, the 32-bit adder, one or two gates, then the operand registers or the address of the data
+  memory.  60 to 75 % of this path is wire.  Other equations do not remove it; only other registers would, and these cost cycles and a new proof.
+- **What is not proved**: progress; the mapping to the ECP5 (`measure/map.sh`); and `System.lean` has no version for a memory that answers with two words,
   so there is no theorem about this processor together with its memories.

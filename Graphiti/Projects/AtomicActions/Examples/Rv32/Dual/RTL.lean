@@ -30,16 +30,19 @@ theorem view_eq {t : Nat} : pins.view rtl env t = wires (env t) := by
 
 /-! ## The first cycle -/
 
+/-- The registers have their first values. -/
+def Starts (env : NetEnv) : Prop := ({ rtl with cells := [] } : YosysModule).valid env
+
 /-- A register that starts with 0. -/
-theorem zero (hv : rtl.valid env) {n w : Nat} (h : bitsInitEq rtl.inits (bus w n) (0#w) = true) : (Exp.net n w).eval (env 0) = 0#w := by
+theorem zero (hv : Starts env) {n w : Nat} (h : bitsInitEq rtl.inits (bus w n) (0#w) = true) : (Exp.net n w).eval (env 0) = 0#w := by
   rw [Exp.eval, ← evalBitsW_eq_eval]
   exact evalBitsW_zero_of_inits _ _ hv h
 
-theorem off (hv : rtl.valid env) {n : Nat} (h : bitsInitEq rtl.inits (bus 1 n) (0#1) = true) : (Exp.net n 1).on (env 0) = false := by
+theorem off (hv : Starts env) {n : Nat} (h : bitsInitEq rtl.inits (bus 1 n) (0#1) = true) : (Exp.net n 1).on (env 0) = false := by
   rw [Exp.on, zero hv h]
   rfl
 
-theorem flow_start (hv : rtl.valid env) : Flow (env 0) := by
+theorem flow_start (hv : Starts env) : Flow (env 0) := by
   have h₁ : takesM.on (env 0) = false := off hv (by decide +kernel)
   have h₂ : asks.on (env 0) = false := off hv (by decide +kernel)
   have h₃ : device.on (env 0) = false := off hv (by decide +kernel)
@@ -78,7 +81,7 @@ theorem memories (hv : rtl.valid env) : ∃ A B G, Memories env A B G := by
     simp
 
 /-- **At the start**, the program is at the address 0, and all registers are 0. -/
-theorem follow_start (hv : rtl.valid env) {A B G} (m : Memories env A B G) :
+theorem follow_start (hv : Starts env) {A B G} (m : Memories env A B G) :
     ∃ s, (generalized dev).init_state s ∧ Follow (env 0) (A 0) (B 0) (G 0) s := by
   have g : goal.on (env 0) = false := off hv (by decide +kernel)
   have o : askOld.on (env 0) = false := off hv (by decide +kernel)
@@ -123,7 +126,7 @@ theorem shuffle {α : Type _} {a b c d e f : α} : [a, b, c, d, e, f].Perm [f, e
   simp only [List.perm_iff_count, List.count_cons, List.count_nil]
   omega
 
-theorem rtl_obeys (hv : rtl.valid env) {A B G} (m : Memories env A B G) :
+theorem obeys (hv : Starts env) {A B G} (m : Memories env A B G) :
     (clocked env).Obeys spec (.line order) pins fun t w => ∃ s, w = wst Word s ∧ Follow (env t) (A t) (B t) (G t) s := by
   refine .of_line_run offers (fun _ => rfl) (by decide) (fun v => ?_) (by decide) (fun _ h => ?_) fun t v w hw h => ?_
   · exact shuffle
@@ -137,11 +140,19 @@ theorem rtl_obeys (hv : rtl.valid env) {A B G} (m : Memories env A B G) :
 
 theorem rtl_ports : rtl.ports.map (fun p => (p.name, p.direction, p.bits.length)) = pins.ports := by decide +kernel
 
+/-- Another netlist, with the same ports and registers, is correct too if its wires and memories do what the lines say. -/
+theorem sound_of {m : YosysModule} (ports : m.ports = rtl.ports) (inits : ∀ p ∈ rtl.inits, p ∈ m.inits) (clock : ClockedBy m "clk" = true)
+    (wf : m.wellFormed = true) (h : ∀ env, m.valid env → ∃ A B G, Memories env A B G) : Sound spec (.line order) m pins := by
+  refine ⟨⟨by rw [ports, rtl_ports], clock, receptive_of_wellFormed wf⟩, fun env hv => ?_⟩
+  obtain ⟨A, B, G, l⟩ := h env hv
+  have v : pins.view m env = pins.view rtl env := by
+    funext t
+    simp only [Pinout.view, YosysModule.portSig, YosysModule.portBits, YosysModule.findPort?, ports]
+  rw [v]
+  exact ⟨_, (obeys ⟨fun p hp => hv.1 p (inits p hp), by simp⟩ l).tracks (r := id) (v := pins.view rtl env) rfl fun _ => ⟨rfl, rfl⟩⟩
+
 /-- Every cycle of the netlist is a run of the specification. -/
-theorem rtl_sound : Sound spec (.line order) rtl pins := by
-  refine ⟨⟨rtl_ports, rtl_clocked, receptive_of_wellFormed rtl_wf⟩, fun env hv => ?_⟩
-  obtain ⟨A, B, G, m⟩ := memories hv
-  exact ⟨_, (rtl_obeys hv m).tracks (r := id) (v := pins.view rtl env) rfl fun _ => ⟨rfl, rfl⟩⟩
+theorem rtl_sound : Sound spec (.line order) rtl pins := sound_of rfl (fun _ h => h) rtl_clocked rtl_wf fun _ => memories
 
 /-- **The netlist implements RV32I**: it follows the generalized specification. -/
 theorem rtl_correct : circuit rtl pins ⊑_sync downliftRV spec := rtl_sound.refines_downlift pins_fit
