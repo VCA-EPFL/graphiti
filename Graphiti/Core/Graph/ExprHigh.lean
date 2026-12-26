@@ -284,7 +284,7 @@ variable [Inhabited Typ]
       return a.cons b l
     ) ∅
   let mergedPortMapping : PortMapping Ident :=
-    modules.foldl (λ pmap k v => pmap.append v.fst) ∅
+    modules.toList.foldl (λ pmap x => pmap.append x.2.fst) ∅
   let connections := g.connections.partition
     (λ x => (mergedPortMapping.output.findEntryP? (λ _ k => k = x.output)).isSome
             && (mergedPortMapping.input.findEntryP? (λ _ k => k = x.input)).isSome)

@@ -66,12 +66,6 @@ theorem append_find?2 {α β} [DecidableEq α] {a b : AssocList α β} {i x} :
     by_cases h : k = i
     <;> simp_all [List.find?_cons_of_pos, List.find?_cons_of_neg]
 
-theorem find?_mapVal {α β γ} [DecidableEq α] {a : AssocList α β} {f : α → β → γ} {i}:
-  (a.mapVal f).find? i = (a.find? i).map (f i) := by
-  induction a with
-  | nil => simp
-  | cons k v a ih => dsimp [find?]; split <;> simp_all
-
 theorem disjoint_cons_left {α β γ} [DecidableEq α] {t : AssocList α β} {b : AssocList α γ} {a y} :
   (cons a y t).disjoint_keys b = true → t.disjoint_keys b = true := by
   have hk : (cons a y t).keysList = a :: t.keysList := rfl
@@ -92,7 +86,7 @@ theorem append_find_right {α β} [DecidableEq α] (a b : AssocList α β) {i} :
   intro h; rw [find?_eq, Option.map_eq_none_iff] at h; simp [append_eq, List.find?_append, h]
 
 theorem map_keys_list {α β γ} [DecidableEq α] {ident} {l : AssocList α β} {f : α → β → γ} :
-    (l.mapVal f).find? ident = (l.find? ident).map (f ident) := find?_mapVal
+    (l.mapVal f).find? ident = (l.find? ident).map (f ident) := find?_mapVal ..
 
 theorem mapKey_toList {α β} {l : AssocList α β} {f : α → α} :
   l.mapKey f = (l.toList.map (λ | (a, b) => (f a, b))).toAssocList := by
@@ -311,9 +305,7 @@ theorem find?_eraseAll_neg_full {α β} { T : α} { T' : α} [DecidableEq α] {a
 
 theorem find?_eraseAll {α β} [DecidableEq α] {a : AssocList α β} {i i' v} :
   (a.eraseAll i').find? i = some v → a.find? i = some v := by
-  intro h; by_cases heq : i = i'
-  · subst i'; rw [find?_eraseAll_eq] at h; contradiction
-  . rwa [find?_eraseAll_neq] at h; assumption
+  by_cases i = i' <;> grind [find?_eraseAll_eq, find?_eraseAll_neq]
 
 theorem contains_eraseAll {α β} [DecidableEq α] {a : AssocList α β} {i i'} :
   (a.eraseAll i').contains i → a.contains i := by
@@ -482,12 +474,12 @@ theorem filterId_cons_eq {α} [DecidableEq α] {a} {n : AssocList α α} :
   (n.cons a a).filterId = n.filterId := by simpa [filterId, filter]
 
 private theorem filterId_cons {α β} [DecidableEq α] {f : α → β → Bool} {l l' : AssocList α β} {a b} :
-  (l.cons a b).foldl (λ c a' b' => if f a' b' then c.concat a' b' else c) l'
-  = l.foldl (λ c a' b' => if f a' b' then c.concat a' b' else c) (if f a b then l'.concat a b else l') := rfl
+  (l.cons a b).toList.foldl (λ c x => if f x.1 x.2 then c.concat x.1 x.2 else c) l'
+  = l.toList.foldl (λ c x => if f x.1 x.2 then c.concat x.1 x.2 else c) (if f a b then l'.concat a b else l') := rfl
 
 private theorem filterId_append {α β} [DecidableEq α] {f : α → β → Bool} {l l' l'' : AssocList α β} :
-  l.foldl (λ c a' b' => if f a' b' then c.concat a' b' else c) (l' ++ l'')
-  = l' ++ l.foldl (λ c a' b' => if f a' b' then c.concat a' b' else c) l'' := by
+  l.toList.foldl (λ c x => if f x.1 x.2 then c.concat x.1 x.2 else c) (l' ++ l'')
+  = l' ++ l.toList.foldl (λ c x => if f x.1 x.2 then c.concat x.1 x.2 else c) l'' := by
   induction l generalizing l' l'' with
   | nil => rfl
   | cons k v xs ih =>
@@ -496,7 +488,7 @@ private theorem filterId_append {α β} [DecidableEq α] {f : α → β → Bool
 @[drcompute]
 theorem filterId_cons_neq {α} [DecidableEq α] {a b} {n : AssocList α α} (H : b ≠ a) :
   (n.cons a b).filterId = n.filterId.cons a b := by
-  dsimp [filterId, filter]; rw [filterId_cons]
+  dsimp [filterId, filter]
   simp only [decide_not, Bool.not_eq_eq_eq_not, Bool.not_true, decide_eq_false_iff_not, ite_not]
   rw [show (if a = b then nil else concat a b nil) = concat a b nil by simp [*, H.symm]]
   rw [show concat a b nil = concat a b nil ++ nil by rfl]

@@ -72,7 +72,7 @@ def disjoint_vals {α β γ} [DecidableEq γ] (a : AssocList α γ) (b : AssocLi
   a.valsList.inter b.valsList = []
 
 def filter {α β} (f : α → β → Bool) (l : AssocList α β) :=
-  l.foldl (λ c a b => if f a b then c.concat a b else c) (∅ : AssocList α β)
+  l.toList.foldl (λ c x => if f x.1 x.2 then c.concat x.1 x.2 else c) (∅ : AssocList α β)
 
 def mem {α β} [BEq α] (k : α) (v : β) (l : AssocList α β) : Prop :=
   l.find? k = some v

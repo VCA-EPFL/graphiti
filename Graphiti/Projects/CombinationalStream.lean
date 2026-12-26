@@ -1600,7 +1600,7 @@ lemma sim_good_step_weak (S : CircuitState) (D c c_next d_next : Bool)
     Bool.and_false, Bool.false_and, Bool.and_true, Bool.true_and,
     Bool.not_false, Bool.not_true, Bool.false_eq_true, Bool.not_not, Bool.and_self,
     sim_good, ↓reduceIte,
-    false_imp_iff, true_imp_iff, Lean.Grind.imp_true_eq,
+    false_imp_iff, true_imp_iff, implies_true,
     true_and, and_true
   ]
 

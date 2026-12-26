@@ -209,17 +209,17 @@ def dotGraph : Parser DotGraph := do
 end Parser
 
 def keyStartsWith (l : List Parser.DotAttr) key val :=
-  (l.find? (·.key = key) |>.map (·.value) |>.getD "" |>.trim |>.startsWith val)
+  (l.find? (·.key = key) |>.map (·.value) |>.getD "" |>.trimAscii |>.copy |>.startsWith val)
 
 def splitAndSearch (l : List Parser.DotAttr) (key searchStr : String) : Bool :=
   match l.find? (λ x => x.key = key) with
   | some x =>
     -- Split the value of the key found and search for a prefix match
-    (x.value.trim.splitOn).find? (λ part => part.startsWith searchStr) |>.isSome
+    (x.value.trimAscii.copy.splitOn).find? (λ part => part.startsWith searchStr) |>.isSome
   | none => false
 
 def keyArg (l : List Parser.DotAttr) key :=
-  l.find? (·.key = key) |>.map (·.value) |>.getD "" |>.trim
+  l.find? (·.key = key) |>.map (·.value) |>.getD "" |>.trimAscii |>.copy
 
 def keyArgNumbers (l : List Parser.DotAttr) key :=
   keyArg l key |>.splitOn |>.length
@@ -230,11 +230,11 @@ def parseIOSizes (l : List Parser.DotAttr) (key : String) : List String :=
 def addArgs (s : String) (l : List Parser.DotAttr) (current_extra_args : AssocList String String) (k : String) : Except String (AssocList String String) := do
   let some el := l.find? (·.key = k)
     | throw s!"{s}: could not find \"{k}\" field in Operation"
-  return current_extra_args.cons el.key el.value.trim
+  return current_extra_args.cons el.key el.value.trimAscii.copy
 
 def addOptArgs (s : String) (l : List Parser.DotAttr) (current_extra_args : AssocList String String) (k : String) : Except String (AssocList String String) := do
   match l.find? (·.key = k) with
-  | some el => return current_extra_args.cons el.key el.value.trim
+  | some el => return current_extra_args.cons el.key el.value.trimAscii.copy
   | _ => return current_extra_args
 
 def translateSize' : String → Except String String
@@ -270,7 +270,7 @@ def dotToExprHigh (d : Parser.DotGraph) : Except String (ExprHigh String String 
       current_extra_args ← addOpt current_extra_args "in"
       current_extra_args ← addOpt current_extra_args "out"
 
-      let mut typVal := typ.value.trim
+      let mut typVal := typ.value.trimAscii.copy
 
       if typVal != "MC" && typVal != "Sink" && typVal != "Exit" then
         current_extra_args ← addOpt current_extra_args "tagged"
@@ -307,7 +307,7 @@ def dotToExprHigh (d : Parser.DotGraph) : Except String (ExprHigh String String 
       typVal := dynamaticToGraphiti typVal (toSizeInfo l "in") (toSizeInfo l "out")
 
       let cluster := l.find? (·.key = "cluster") |>.getD ⟨"cluster", "false"⟩
-      let .ok clusterB := Parser.parseBool.run cluster.value.trim
+      let .ok clusterB := Parser.parseBool.run cluster.value.trimAscii.copy
         | throw s!"{s}: cluster could not be parsed"
       let upd ← updateNodeMaps a s typVal clusterB
       return (upd, assoc.cons s current_extra_args)
@@ -316,7 +316,7 @@ def dotToExprHigh (d : Parser.DotGraph) : Except String (ExprHigh String String 
   let (maps', conns) ← d.edges.foldlM (λ a (s1, s2, l) => do
       let inp := l.find? (·.key = "to")
       let out := l.find? (·.key = "from")
-      match updateConnMaps a.fst a.snd s1 s2 (out.map (·.value.trim)) (inp.map (·.value.trim)) with
+      match updateConnMaps a.fst a.snd s1 s2 (out.map (·.value.trimAscii.copy)) (inp.map (·.value.trimAscii.copy)) with
       | .ok v => return v
       | .error s => throw s.toString
     ) (maps, [])
