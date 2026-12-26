@@ -310,7 +310,9 @@ between words instead of cells (`Lowering/Lines.lean`), and prove from the equat
   Start with the invariants of the control bits: everything needs them.
 - `grind` can build a proof that the kernel rejects when a literal such as `0#2` is around.  Prove the facts about control
   bits before the words come into the context, or `generalize` the words.
-- The cells have equal names, so give each one its number when you write a file.
+- To write a file for other tools, write `rtl.file` (`Lowering/Print.lean`).  `read_file (by decide +kernel)` proves that it means
+  the netlist, and `Sound.numbered` that what you proved still holds.  Put hints for the tools in another file.
+- To connect a processor to its memories, use `withMemories` (`Examples/Rv32/Closed.lean`): then only the devices stay visible.
 - `onePass` on 3900 cells takes the kernel minutes: keep the check in a file of its own.  Check that a run did not hit a time limit
   before you believe it.
 

@@ -8,7 +8,8 @@ here=$(dirname "$(realpath "$0")"); core=$(realpath "$1"); Y=${YOSYS:-yowasp-yos
 D=${OUT:-$(mktemp -d)}/$(basename "${core%.*}"); mkdir -p "$D/random"; cd "$D"
 RT=${CXXRTL:-$(find "$(dirname "$(realpath "$(command -v "$Y")")")/.." -path '*cxxrtl/runtime' -type d | head -1)}
 cp "$core" "$here"/{slices,soc}.v .; core=$(basename "$core")  # some builds of Yosys only see this folder
-case $core in *.json) R="read_json $core"; one=$(python3 -c "import json,sys; print('-DONE' if len(json.load(open(sys.argv[1]))['modules']['top']['ports']['ird']['bits'])==32 else '')" $core);; *) R="read_verilog -DSIM $core";; esac
+case $core in *.json) read -r name one <<< "$(python3 -c "import json,sys; ((n, m),) = json.load(open(sys.argv[1]))['modules'].items(); print(n, '-DONE' if len(m['ports']['ibus_resp_data']['bits']) == 32 else '')" $core)"
+  R="read_json $core"; [ "$name" = top ] || R="$R; rename $name top";; *) R="read_verilog -DSIM $core";; esac
 build() { # build NAME DEFINES
   $Y -q -p "read_verilog -DAW=14 -DSIM $one $2 slices.v soc.v; $R; hierarchy -top soc; proc; flatten; clean; write_cxxrtl -g0 $1.cc" > $1.log 2>&1 || { tail -3 $1.log; exit 1; }
   g=(g++ $one -std=c++17 -I"$RT" -DCORE="\"$D/$1.cc\"" "$here/sim.cc" -o $1)  # for some netlists g++ does not finish when it optimizes

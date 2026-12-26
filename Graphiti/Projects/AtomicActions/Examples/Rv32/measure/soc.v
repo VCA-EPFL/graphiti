@@ -41,6 +41,9 @@ module soc(input clk, input lw, input [31:0] ld, output reg [31:0] dev_a, dev_d,
     dev_v <= mv & mr & mwe & ma[4]==0; dev_a <= ma; dev_d <= md;
     if (mrv) begin if (mrr) mrv<=0; end else mrv<=mv&mr;
   end
-  top core(.clk(clk),.iv(iv),.ir(ir),.ia(ia),.irv(irv),.irr(irr),.ird(ird),.dv(dv),.dr(dr),.da(da),.dd(dd),.ds(ds),.dwe(dwe),
-   .drv(drv),.drr(drr),.drd(drd),.mv(mv),.mr(mr),.ma(ma),.md(md),.ms(ms),.mwe(mwe),.mrv(mrv),.mrr(mrr),.mrd(mrd));
+  top core(.clk(clk),.ibus_req_valid(iv),.ibus_req_ready(ir),.ibus_req_addr(ia),.ibus_resp_valid(irv),.ibus_resp_ready(irr),.ibus_resp_data(ird),
+   .dbus_req_valid(dv),.dbus_req_ready(dr),.dbus_req_addr(da),.dbus_req_data(dd),.dbus_req_sel(ds),.dbus_req_we(dwe),
+   .dbus_resp_valid(drv),.dbus_resp_ready(drr),.dbus_resp_data(drd),
+   .mmio_req_valid(mv),.mmio_req_ready(mr),.mmio_req_addr(ma),.mmio_req_data(md),.mmio_req_sel(ms),.mmio_req_we(mwe),
+   .mmio_resp_valid(mrv),.mmio_resp_ready(mrr),.mmio_resp_data(mrd));
 endmodule

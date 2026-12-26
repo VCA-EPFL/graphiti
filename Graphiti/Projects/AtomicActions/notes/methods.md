@@ -771,4 +771,9 @@ so a design in the middle would have been the same proof twice.  Findings:
   the order of the requests, after any delay, and a request is not answered in the cycle that takes it.  A port with two words asks the memory for
   `a`, then for `a + 4`.  The order inside a cycle is that of the matrix (answers before requests), so nothing new had to be assumed.
   `rtl_memories_exist` and `fast_memories_exist` show that such executions exist, for every timing.
+- **The file for Yosys** (`Lowering/Text.lean`, `Lowering/Print.lean`, `Files.lean`).  The JSON parser of Lean is `partial`, so nothing can be proved
+  about it.  `Text.lean` has a small printer and a total reader, and `J.read_print` holds for every value.  The meaning of a cell comes from the
+  function that this repository already used to import files of Yosys (`decodeCellSpec`), so the printer is checked against the reader that
+  the other proofs trust.  Two things change on the way, and `numbered_valid` says that they mean nothing: cells get distinct names, and a memory with one
+  write port gets an explicit priority mask.  A few names of nets help the mapper; they are in another file (`hints.json`), outside the proof.
 - **What is not proved**: progress; and the mapping to the ECP5 (`measure/map.sh`).

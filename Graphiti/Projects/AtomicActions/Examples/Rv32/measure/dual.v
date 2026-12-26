@@ -113,7 +113,7 @@ module align(input [31:0] d, input [2:0] f, input [1:0] o, output [31:0] v);
   assign v[31:16] = f[1]?d[31:16]:{16{s}};
 endmodule
 
-module top(input clk, output iv, input ir, output [31:0] ia, input irv, output irr, input [63:0] ird,
+module dual(input clk, output iv, input ir, output [31:0] ia, input irv, output irr, input [63:0] ird,
   output dv, input dr, output [31:0] da, dd, output [3:0] ds, output dwe, input drv, output drr, input [31:0] drd,
   output mv, input mr, output [31:0] ma, md, output [3:0] ms, output mwe, input mrv, output mrr, input [31:0] mrd);
   parameter Q=4, XB=7;
@@ -321,4 +321,16 @@ module top(input clk, output iv, input ir, output [31:0] ia, input irv, output i
     if (ww1) $display("%0d %x", wr1_, wd1);
 `endif
   end
+endmodule
+
+// the same names for the ports as in the proved netlists
+module top(input clk,
+  output ibus_req_valid, input ibus_req_ready, output [31:0] ibus_req_addr, input ibus_resp_valid, output ibus_resp_ready, input [63:0] ibus_resp_data,
+  output dbus_req_valid, input dbus_req_ready, output [31:0] dbus_req_addr, dbus_req_data, output [3:0] dbus_req_sel, output dbus_req_we,
+  input dbus_resp_valid, output dbus_resp_ready, input [31:0] dbus_resp_data,
+  output mmio_req_valid, input mmio_req_ready, output [31:0] mmio_req_addr, mmio_req_data, output [3:0] mmio_req_sel, output mmio_req_we,
+  input mmio_resp_valid, output mmio_resp_ready, input [31:0] mmio_resp_data);
+  dual core(clk, ibus_req_valid, ibus_req_ready, ibus_req_addr, ibus_resp_valid, ibus_resp_ready, ibus_resp_data,
+    dbus_req_valid, dbus_req_ready, dbus_req_addr, dbus_req_data, dbus_req_sel, dbus_req_we, dbus_resp_valid, dbus_resp_ready, dbus_resp_data,
+    mmio_req_valid, mmio_req_ready, mmio_req_addr, mmio_req_data, mmio_req_sel, mmio_req_we, mmio_resp_valid, mmio_resp_ready, mmio_resp_data);
 endmodule

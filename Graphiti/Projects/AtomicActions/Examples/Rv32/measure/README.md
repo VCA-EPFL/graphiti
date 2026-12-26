@@ -5,7 +5,7 @@ Nothing here is part of a proof.  These files run a processor on programs, and m
 - `dual.v`: a processor that runs up to two instructions per cycle, written by hand.  **It is not proved, and it has errors**
   (see below).  It was the reference for the proved version, `../Dual/`.
 - `map.sh DESIGN`: maps a proved netlist to an ECP5.  `DESIGN` is `pipeline` (one instruction per cycle), `dual` (two) or `fast` (two, with a faster clock).
-  It writes `netlist.json` (the proved netlist itself), `gates.json` (the core after the mapper) and `place.json` (with block RAMs as memories).
+  It writes `netlist.json` (the proved netlist itself; `../Files.lean` proves what this text means), `hints.json` (names and hints for the mapper), `gates.json` (the core after the mapper) and `place.json` (with block RAMs as memories).
 - `test.sh CORE`: the cycles of 8 programs, then 32 random programs, then all of them with memories that refuse and answer
   late at random.  Every result is checked against an instruction simulator (`programs.py`).  `CORE` is a Verilog file with a module `top`,
   `netlist.json` or `gates.json`.

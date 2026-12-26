@@ -90,6 +90,8 @@ statement has to be trusted.
 | `Lowering/OnePass.lean` | The same check in one pass, for more than a hundred cells |
 | `Lowering/Machine.lean` | One clock cycle as a function on registers; splits the proof into design against cycle, and cycle against netlist |
 | `Examples/RunningTotalByte.lean`, `Examples/RunningTotalRTL.lean` | The running total on 8 bits, and its netlist |
+| `Lowering/Text.lean` | JSON as text: `J.read_print`, a text that was printed is read back, for every value |
+| `Lowering/Print.lean` | `YosysModule.file`, the text for Yosys, and `read_file`: **the text means the netlist** |
 | `Lowering/Ram.lean` | A memory with one write port, and what its cell means as a function |
 | `Lowering/Steady.lean` | An optional extra: offers stay until taken, `ready` stays until something comes |
 | `Examples/PairSum.lean`, `Examples/PairSumRTL.lean` | Two inputs, two outputs, two rules in one cycle; proved phase by phase |
@@ -201,6 +203,10 @@ instruction memory answers with two words, so the spec is `wide (generalized dev
 | `Dual/Same.lean` | `Fast.implies_old`: the new equations imply the old ones, so the proof above is used again |
 | `Dual/FastShape.lean`, `Dual/FastRTL.lean` | `fast_correct : circuit fast pins ⊑_sync downliftRV spec` |
 | `Dual/Memories.lean` | `fast_with_memories`: the same as `rtl_with_memories`, for the netlist with a faster clock |
+
+`Files.lean` has the last step before other tools: `Pipeline.file_correct` and `Dual.file_correct` say that the text
+`rtl.file` means a netlist, and that this netlist with its memories runs one instruction at a time.  `measure/export.lean` writes
+this text to a file, and nothing else.
 
 `measure/` has the scripts that map these netlists to an ECP5, test them and time them.
 

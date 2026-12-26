@@ -23,6 +23,8 @@ import Graphiti.Projects.AtomicActions.Lowering.Lines
 import Graphiti.Projects.AtomicActions.Lowering.Slots
 import Graphiti.Projects.AtomicActions.Lowering.Stage
 import Graphiti.Projects.AtomicActions.Lowering.Wide
+import Graphiti.Projects.AtomicActions.Lowering.Text
+import Graphiti.Projects.AtomicActions.Lowering.Print
 import Graphiti.Projects.AtomicActions.Examples.RunningTotalByte
 import Graphiti.Projects.AtomicActions.Examples.RunningTotalRTL
 import Graphiti.Projects.AtomicActions.Examples.LoweringCheats
@@ -45,3 +47,4 @@ import Graphiti.Projects.AtomicActions.Examples.Rv32.Dual.FastRTL
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Closed
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Pipeline.Memories
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Dual.Memories
+import Graphiti.Projects.AtomicActions.Examples.Rv32.Files
