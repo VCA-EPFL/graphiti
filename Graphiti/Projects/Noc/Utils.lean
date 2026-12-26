@@ -6,9 +6,13 @@ Authors: Gurvan Debaussart
 
 -- A bunch of random stuff which doesn't quite fit with the rest
 
-import Graphiti.Core.Graph.Module
-import Graphiti.Core.Graph.ModuleLemmas
-import Graphiti.Core.Dataflow.Component
+module
+
+public import Graphiti.Core.Graph.Module
+public import Graphiti.Core.Graph.ModuleLemmas
+public import Graphiti.Core.Dataflow.Component
+
+@[expose] public section
 
 open Batteries (AssocList)
 

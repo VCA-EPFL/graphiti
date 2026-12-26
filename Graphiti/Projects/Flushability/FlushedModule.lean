@@ -4,15 +4,19 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Hamza Remmal
 -/
 
-import Mathlib.Tactic
+module
 
-import Graphiti.Core.Graph.ModuleLemmas
+public import Mathlib.Tactic
 
-import Graphiti.Projects.Flushability.ConfluentModule
-import Graphiti.Projects.Flushability.RuleSwapping
-import Graphiti.Projects.Flushability.DeterministicModule
-import Graphiti.Projects.Flushability.SimulationRelation
-import Graphiti.Projects.Flushability.Outputability
+public import Graphiti.Core.Graph.ModuleLemmas
+
+public import Graphiti.Projects.Flushability.ConfluentModule
+public import Graphiti.Projects.Flushability.RuleSwapping
+public import Graphiti.Projects.Flushability.DeterministicModule
+public import Graphiti.Projects.Flushability.SimulationRelation
+public import Graphiti.Projects.Flushability.Outputability
+
+@[expose] public section
 
 -- TODO: Move this to a more global file
 @[reducible] def cast_first {β : Type _ → Type _} {a b : (Σ α, β α)} (h : a = b) : a.fst = b.fst := by

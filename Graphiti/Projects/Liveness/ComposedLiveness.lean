@@ -4,11 +4,15 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Maï-Linh Cordonnier, Lorenzo Padrini
 -/
 
-import Graphiti.Core.Graph.ModuleLemmas
-import Graphiti.Core.StateTransition
-import Graphiti.Projects.Liveness.ComposedModule
-import Graphiti.Projects.Liveness.StateTransitionLiveness
-import Graphiti.Core.Trace
+module
+
+public import Graphiti.Core.Graph.ModuleLemmas
+public import Graphiti.Core.StateTransition
+public import Graphiti.Projects.Liveness.ComposedModule
+public import Graphiti.Projects.Liveness.StateTransitionLiveness
+public import Graphiti.Core.Trace
+
+@[expose] public section
 
 -- general liveness theorem sketch, as described in "Defining Liveness" paper
 -- (∀α: α ∈ S* : (∃β : β ∈ Sω : αβ respects P))

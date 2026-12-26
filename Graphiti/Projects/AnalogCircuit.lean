@@ -4,10 +4,14 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: bthom
 -/
 
-import Graphiti.Core.Graph.Module
-import Graphiti.Core.Graph.ExprHighElaborator
-import Graphiti.Core.Graph.ModuleReduction
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+module
+
+public import Graphiti.Core.Graph.Module
+public import Graphiti.Core.Graph.ExprHighElaborator
+public import Graphiti.Core.Graph.ModuleReduction
+public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+
+@[expose] public section
 
 open Batteries (AssocList)
 

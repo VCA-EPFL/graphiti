@@ -4,12 +4,16 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Yann Herklotz
 -/
 
-import Graphiti.Core.Graph.ModuleLemmas
-import Graphiti.Core.Graph.ModuleReduction
-import Graphiti.Core.Simp
-import Graphiti.Core.Graph.ExprHighElaborator
-import Graphiti.Core.AssocList.Basic
-import Graphiti.Core.Netlist.VerilogExport
+module
+
+public import Graphiti.Core.Graph.ModuleLemmas
+public import Graphiti.Core.Graph.ModuleReduction
+public import Graphiti.Core.Simp
+public import Graphiti.Core.Graph.ExprHighElaborator
+public import Graphiti.Core.AssocList.Basic
+public import Graphiti.Core.Netlist.VerilogExport
+
+@[expose] public section
 
 open Batteries (AssocList)
 
@@ -738,7 +742,7 @@ theorem length_dff_raw (clk d : D) : (dff_raw clk d).length = min clk.length d.l
 theorem dff_raw_take (clk d : D) (a b i : ℕ) (h: i < min (min a clk.length) (min b d.length)) :
   (dff_raw (List.take a clk) (List.take b d))[i]'(by simp only [length_dff_raw, List.length_take]; assumption) = (dff_raw clk d)[i]'(by rw [length_dff_raw]; omega)
   := by
-  unfold dff_raw scanl_drop
+  simp only [dff_raw, scanl_drop]
   rw [List.getElem_map, List.getElem_map]
   rw [List.getElem_drop, List.getElem_drop]
   rw [List.getElem_scanl, List.getElem_scanl]
@@ -805,7 +809,7 @@ theorem length_dff_filter (clk d : D) : (dff_filter clk d).length = min clk.leng
 theorem dff_filter_take (clk d : D) (a b i : ℕ) (h : i < min (min a clk.length) (min b d.length))
   : (dff_filter (List.take a clk) (List.take b d))[i]'(by simp only [length_dff_filter, List.length_take]; assumption) = (dff_filter clk d)[i]'(by rw [length_dff_filter]; omega)
   := by
-  unfold dff_filter and3
+  simp only [dff_filter, and3]
   repeat rw [List.getElem_zipWith]
   apply congrArg₂ Bool.and
   <;> try apply congrArg₂ Bool.and
@@ -1220,7 +1224,7 @@ lemma delay_filter_characterization (clk : D) (i : Nat)
       unfold delay_filter; simp [List.length_map, length_scanl_drop]; assumption) = true)
   : (∀ r, r ≤ i → is_rising_edge clk r → r + 4 ≤ i)
   := by
-  unfold delay_filter at hd
+  simp only [delay_filter] at hd
   let (eq := Heq) (v, cnt) := (scanl_drop delay_filter_step (false, 0) clk)[i]'(by rw [List.length_scanl_drop]; assumption)
   rw [List.getElem_map] at hd
   rw [Heq, decide_eq_true_eq] at hd; dsimp at hd
@@ -1236,7 +1240,7 @@ lemma error_filter_induct (clk : D) (i j : Nat)
   | refl => exact he
   | @step i H iH =>
     apply iH (by omega)
-    unfold error_filter at ⊢ he
+    simp only [error_filter] at ⊢ he
     rw [List.getElem_map, List.getElem_succ_scanl_drop] at he
     simp only [error_filter_step, List.get_eq_getElem, beq_iff_eq, ge_iff_le] at he
 
@@ -1291,7 +1295,7 @@ lemma error_filter_characterization (clk : D) (i : Nat)
   := by
   intro t Htmin Htmax1 Hedge
   have Hpt := error_filter_induct _ _ (t-1) hi (by omega) he
-  unfold error_filter at Hpt
+  simp only [error_filter] at Hpt
   rw [List.getElem_map] at Hpt
   rcases Hv : (scanl_drop (error_filter_step 3) (false, some 0) clk)[t-1]'(by rw [List.length_scanl_drop]; omega)
     with ⟨v, _ | cnt⟩
@@ -1302,7 +1306,7 @@ lemma error_filter_characterization (clk : D) (i : Nat)
   intro k Hkmin Hkmax
 
   have Ht := error_filter_induct _ _ t hi (by omega) he
-  unfold error_filter at Ht
+  simp only [error_filter] at Ht
   conv at Ht => lhs; lhs; rw [←@Nat.sub_one_add_one t (by omega)]
   rw [List.getElem_map, List.getElem_succ_scanl_drop, Hv] at Ht
   conv at Ht => enter [1, 1, 1, 3, 2]; rw [Nat.sub_one_add_one (by omega)]
@@ -1345,7 +1349,7 @@ lemma setup_hold_filter_characterization (clk data : D) (i : Nat)
   | zero =>
     suffices False by trivial
     conv at hs =>
-      unfold setup_hold_filter
+      simp only [setup_hold_filter]
       rw [List.getElem_map, List.getElem_scanl_drop, List.take_add_one, List.take_zero, List.nil_append]
       rw [List.getElem?_eq_getElem (by rw [List.length_zip, List.length_filter_window]; omega)]
       rw [Option.toList_some, List.foldl_cons, List.foldl_nil]
@@ -1357,7 +1361,7 @@ lemma setup_hold_filter_characterization (clk data : D) (i : Nat)
     contradiction
   | succ i iH =>
     specialize iH (by omega) (by omega)
-    unfold setup_hold_filter at hs
+    simp only [setup_hold_filter] at hs
     rw [List.getElem_map, List.getElem_succ_scanl_drop, List.getElem_zip] at hs
     simp [setup_hold_filter_step] at hs
     rw [sh_f_characterization_raw_1 _ _ _ (by omega) (by rw [List.length_filter_window]; omega)] at hs
@@ -1366,7 +1370,7 @@ lemma setup_hold_filter_characterization (clk data : D) (i : Nat)
       use (by omega)
       grind only [no_rising_edge_in, is_rising_edge, getElem?_pos]
     . specialize iH (by
-        unfold setup_hold_filter
+        simp only [setup_hold_filter]
         rw [List.getElem_map]
         exact hs
       )
@@ -1382,7 +1386,7 @@ lemma dff_filter_implies_rising_edge (clk data : D) (i : Nat)
     (h_filt : (dff_filter clk data)[i]'(by rw [length_dff_filter]; omega) = true)
   : ∃ r, is_rising_edge clk r ∧ r + 4 ≤ i ∧ no_rising_edge_in clk r i
   := by
-  unfold dff_filter and3 at h_filt
+  simp only [dff_filter, and3] at h_filt
   rw [List.getElem_zipWith, List.getElem_zipWith] at h_filt
   obtain ⟨h_clk, h_esh⟩ := (Bool.and_eq_true _ _).mp h_filt
   obtain ⟨h_err, h_sh⟩ := (Bool.and_eq_true _ _).mp h_esh
@@ -1398,7 +1402,7 @@ lemma dff_filter_implies_clock_stable (clk data : D) (i : Nat)
   (h_filt : (dff_filter clk data)[i]'(by rw [length_dff_filter]; omega) = true)
   : ∀ (t : ℕ), 0 < t → t ≤ i → clk[t]? ≠ clk[t - 1]? → ∀ (k : ℕ), t - 3 ≤ k → k < t → clk[k]? = clk[t - 1]?
   := by
-  unfold dff_filter and3 at h_filt
+  simp only [dff_filter, and3] at h_filt
   rw [List.getElem_zipWith, List.getElem_zipWith] at h_filt
   obtain ⟨h_clk, h_esh⟩ := (Bool.and_eq_true _ _).mp h_filt
   obtain ⟨h_err, h_sh⟩ := (Bool.and_eq_true _ _).mp h_esh
@@ -1444,7 +1448,7 @@ lemma dff_filter_implies_re_stable(clk data : D) (i : Nat)
       (hr : r < i) →
       (filter_window 3 data)[r]'(by rw [List.length_filter_window]; omega) = true
   := by
-  unfold dff_filter and3 at h_filt
+  simp only [dff_filter, and3] at h_filt
   rw [List.getElem_zipWith, List.getElem_zipWith] at h_filt
   obtain ⟨h_clk, h_esh⟩ := (Bool.and_eq_true _ _).mp h_filt
   obtain ⟨h_err, h_sh⟩ := (Bool.and_eq_true _ _).mp h_esh
@@ -1498,7 +1502,7 @@ lemma dff_raw_at_rising_edge (clk data : D) (i r : Nat)
       rw [h_rise.1, h_rise.2]
       simp only [dff_step, Bool.true_and, Bool.not_false, ↓reduceIte]
   | @step i hi ih =>
-    unfold dff_raw
+    simp only [dff_raw]
     simp only [Nat.succ_eq_add_one, List.getElem_map, getElem_scanl_drop]
     rw [List.take_add_one, List.foldl_append]
     rw [List.getElem?_eq_getElem (by rw [List.length_zip]; omega)]
@@ -1528,7 +1532,7 @@ lemma circuit_sim_succ (clk data : D) (j : Nat)
       circuit_step
         ((circuit_sim clk data)[j]'(by rw [length_circuit_sim]; omega))
         (clk[j], data[j]) := by
-  unfold circuit_sim
+  simp only [circuit_sim]
   rw [ List.getElem_scanl, List.getElem_scanl ]
   rw [ List.take_add_one ]
   rw [ List.foldl_append, List.getElem?_eq_getElem (by rw [List.length_zip]; omega) ]

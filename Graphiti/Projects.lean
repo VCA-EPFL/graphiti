@@ -1,4 +1,6 @@
-import Graphiti.Projects.CFG
-import Graphiti.Projects.CombinationalStream
-import Graphiti.Projects.DeadlockRefinement
-import Graphiti.Projects.Flushability
+module
+
+public import Graphiti.Projects.CFG
+public import Graphiti.Projects.CombinationalStream
+public import Graphiti.Projects.DeadlockRefinement
+public import Graphiti.Projects.Flushability

@@ -1,6 +1,10 @@
-import Graphiti.Core.Graph.ModuleLemmas
-import Graphiti.Projects.Flushability.SimulationRelation
-import Graphiti.Projects.Flushability.Outputability
+module
+
+public import Graphiti.Core.Graph.ModuleLemmas
+public import Graphiti.Projects.Flushability.SimulationRelation
+public import Graphiti.Projects.Flushability.Outputability
+
+@[expose] public section
 
 namespace Graphiti
 

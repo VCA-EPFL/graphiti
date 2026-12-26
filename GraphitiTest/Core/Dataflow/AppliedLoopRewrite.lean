@@ -4,8 +4,12 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Yann Herklotz
 -/
 
-import Graphiti.Core.RewriterLemmas
-import Graphiti.Core.Dataflow.Rewrites.LoopImplementationProof
+module
+
+public import Graphiti.Core.RewriterLemmas
+public import Graphiti.Core.Dataflow.Rewrites.LoopImplementationProof
+
+@[expose] public section
 
 open Batteries (AssocList)
 

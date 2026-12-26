@@ -4,9 +4,13 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Hamza Remmal
 -/
 
-import Graphiti.Core.Graph.ModuleLemmas
-import Graphiti.Projects.Flushability.DeterministicModule
-import Mathlib.Tactic
+module
+
+public import Graphiti.Core.Graph.ModuleLemmas
+public import Graphiti.Projects.Flushability.DeterministicModule
+public import Mathlib.Tactic
+
+@[expose] public section
 
 namespace Graphiti
 

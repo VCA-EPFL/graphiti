@@ -4,8 +4,13 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Yann Herklotz
 -/
 
-import Graphiti.Core.Dataflow.InferTypes
-import Graphiti.Core.Graph.ExprHighElaborator
+module
+
+public import Graphiti.Core.Dataflow.InferTypes
+public meta import Graphiti.Core.Dataflow.InferTypes
+public import Graphiti.Core.Graph.ExprHighElaborator
+
+@[expose] public section
 
 namespace Graphiti.ExprLow.Test
 

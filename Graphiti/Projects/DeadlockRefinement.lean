@@ -4,11 +4,15 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Yann Herklotz, Gurvan Debaussart
 -/
 
-import Graphiti.Core.Graph.Module
-import Graphiti.Core.Graph.ModuleLemmas
-import Graphiti.Core.Graph.ModuleReduction
-import Graphiti.Core.Graph.ExprLow
-import Graphiti.Core.Graph.ExprLowLemmas
+module
+
+public import Graphiti.Core.Graph.Module
+public import Graphiti.Core.Graph.ModuleLemmas
+public import Graphiti.Core.Graph.ModuleReduction
+public import Graphiti.Core.Graph.ExprLow
+public import Graphiti.Core.Graph.ExprLowLemmas
+
+@[expose] public section
 
 open Batteries (AssocList)
 

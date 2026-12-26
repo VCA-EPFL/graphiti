@@ -1,5 +1,9 @@
-import Graphiti.Core.Graph.ModuleLemmas
-import Graphiti.Core.Trace
+module
+
+public import Graphiti.Core.Graph.ModuleLemmas
+public import Graphiti.Core.Trace
+
+@[expose] public section
 
 namespace Graphiti.History
 

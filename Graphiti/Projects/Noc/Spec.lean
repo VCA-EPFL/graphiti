@@ -4,9 +4,13 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Gurvan Debaussart
 -/
 
-import Graphiti.Projects.Noc.Lang
-import Graphiti.Projects.Noc.BuildModule
-import Graphiti.Projects.Noc.BuildExpr
+module
+
+public import Graphiti.Projects.Noc.Lang
+public import Graphiti.Projects.Noc.BuildModule
+public import Graphiti.Projects.Noc.BuildExpr
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option linter.all false

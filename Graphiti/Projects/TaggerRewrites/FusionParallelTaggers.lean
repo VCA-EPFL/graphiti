@@ -4,8 +4,12 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Thomas Bourgeat
 -/
 
-import Graphiti.Core.Rewriter
-import Graphiti.Core.Graph.ExprHighElaborator
+module
+
+public import Graphiti.Core.Rewriter
+public import Graphiti.Core.Graph.ExprHighElaborator
+
+@[expose] public section
 
 namespace Graphiti.FusionParallelTagger
 

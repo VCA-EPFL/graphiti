@@ -4,9 +4,13 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Hamza Remmal
 -/
 
-import Mathlib.Tactic
+module
 
-import Graphiti.Core.Graph.ModuleLemmas
+public import Mathlib.Tactic
+
+public import Graphiti.Core.Graph.ModuleLemmas
+
+@[expose] public section
 
 namespace Graphiti
 

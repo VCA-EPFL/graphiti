@@ -4,25 +4,29 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Yann Herklotz, Hamza Remmal
 -/
 
-import Lean
-import Init.Data.BitVec.Lemmas
-import Qq
-import Mathlib.Tactic
+module
 
-import Graphiti.Core.Simp
-import Graphiti.Core.Graph.ModuleReduction
-import Graphiti.Core.Graph.ExprLow
-import Graphiti.Core.Dataflow.Component
-import Graphiti.Core.Graph.ExprHighLemmas
-import Graphiti.Core.Tactic
-import Graphiti.Core.Dataflow.Rewrites.JoinRewrite
+public import Lean
+public import Init.Data.BitVec.Lemmas
+public import Qq
+public import Mathlib.Tactic
 
-import Graphiti.Projects.Flushability.ModuleWellformeness
-import Graphiti.Projects.Flushability.SimulationRelation
-import Graphiti.Projects.Flushability.DeterministicModule
-import Graphiti.Projects.Flushability.ConfluentModule
-import Graphiti.Projects.Flushability.FlushedModule
-import Graphiti.Projects.Flushability.Outputability
+public import Graphiti.Core.Simp
+public import Graphiti.Core.Graph.ModuleReduction
+public import Graphiti.Core.Graph.ExprLow
+public import Graphiti.Core.Dataflow.Component
+public import Graphiti.Core.Graph.ExprHighLemmas
+public import Graphiti.Core.Tactic
+public import Graphiti.Core.Dataflow.Rewrites.JoinRewrite
+
+public import Graphiti.Projects.Flushability.ModuleWellformeness
+public import Graphiti.Projects.Flushability.SimulationRelation
+public import Graphiti.Projects.Flushability.DeterministicModule
+public import Graphiti.Projects.Flushability.ConfluentModule
+public import Graphiti.Projects.Flushability.FlushedModule
+public import Graphiti.Projects.Flushability.Outputability
+
+@[expose] public section
 
 open Batteries (AssocList)
 
@@ -121,7 +125,7 @@ end MatchInterface
 
 section Flushability
 
-private inductive partially_flushed: lhsModuleType T₁ T₂ T₃ -> Prop where
+inductive partially_flushed: lhsModuleType T₁ T₂ T₃ -> Prop where
 | lhs: ∀ lower arb, partially_flushed ⟨⟨[], arb⟩, lower⟩
 | rhs: ∀ lower arb, partially_flushed ⟨⟨arb, []⟩, lower⟩
 

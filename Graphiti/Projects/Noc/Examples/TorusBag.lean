@@ -4,11 +4,21 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Gurvan Debaussart
 -/
 
-import Graphiti.Projects.Noc.Lang
-import Graphiti.Projects.Noc.Buffer
-import Graphiti.Projects.Noc.Topology.Torus
-import Graphiti.Projects.Noc.BuildExpr
-import Graphiti.Projects.Noc.BuildModule
+module
+
+public import Graphiti.Projects.Noc.Lang
+public import Graphiti.Projects.Noc.Buffer
+public import Graphiti.Projects.Noc.Topology.Torus
+public import Graphiti.Projects.Noc.BuildExpr
+public import Graphiti.Projects.Noc.BuildModule
+
+-- Needed to run the `#eval!` commands below.
+public meta import Graphiti.Core.Graph.ExprHigh
+public meta import Graphiti.Projects.Noc.Buffer
+public meta import Graphiti.Projects.Noc.Topology.Torus
+public meta import Graphiti.Projects.Noc.BuildExpr
+
+@[expose] public section
 
 namespace Graphiti.Projects.Noc.Examples
 

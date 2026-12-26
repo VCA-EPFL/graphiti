@@ -6,7 +6,9 @@
 -- We could then try to exhibit such a specification module and try to prove the
 -- property on it, and then prove the refinement.
 
-import Graphiti.Core.Graph.ModuleLemmas
-import Graphiti.Core.StateTransition
-import Graphiti.Core.Trace
-import Graphiti.Projects.Liveness.ComposedModule
+module
+
+public import Graphiti.Core.Graph.ModuleLemmas
+public import Graphiti.Core.StateTransition
+public import Graphiti.Core.Trace
+public import Graphiti.Projects.Liveness.ComposedModule

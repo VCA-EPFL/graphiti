@@ -4,6 +4,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Yann Herklotz
 -/
 
+module
+
 import Graphiti.Core.Graph.ExprHigh
 import Graphiti.Core.Dataflow.DotParser
 import Graphiti.Core.Dataflow.Rewrites.LoopRewrite
@@ -354,7 +356,7 @@ def print_msg (n : Fin 4) (prev : String) : IO String := do
   (← IO.getStdout).flush
   return prev'
 
-def main (args : List String) : IO Unit := timeit "Total: " do
+public def main (args : List String) : IO Unit := timeit "Total: " do
   let graphiti_dir ← IO.getEnv "GRAPHITI_REPO" |>.map (·.getD ".")
   let parsed ←
     try IO.ofExcept <| parseArgs <| args.flatMap preprocess

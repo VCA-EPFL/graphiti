@@ -4,11 +4,15 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Gurvan Debaussart
 -/
 
-import Graphiti.Projects.Noc.Lang
-import Graphiti.Projects.Noc.BuildModule
-import Graphiti.Projects.Noc.Spec
-import Graphiti.Projects.Noc.Buffer
-import Graphiti.Projects.Noc.Lemmas
+module
+
+public import Graphiti.Projects.Noc.Lang
+public import Graphiti.Projects.Noc.BuildModule
+public import Graphiti.Projects.Noc.Spec
+public import Graphiti.Projects.Noc.Buffer
+public import Graphiti.Projects.Noc.Lemmas
+
+@[expose] public section
 
 open Batteries (AssocList)
 

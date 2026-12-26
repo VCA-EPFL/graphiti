@@ -4,7 +4,11 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Yann Herklotz
 -/
 
-import Graphiti.Core.RewriterLemmas
+module
+
+public import Graphiti.Core.RewriterLemmas
+
+@[expose] public section
 
 namespace Graphiti.RewriterLemmas.Test
 

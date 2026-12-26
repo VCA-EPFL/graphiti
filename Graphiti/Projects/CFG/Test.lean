@@ -4,9 +4,13 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Yann Herklotz
 -/
 
-import Graphiti.Projects.CFG.Basic
-import Graphiti.Projects.CFG.CFGNodeToDFGNode
-import Graphiti.Projects.CFG.MoveRW
+module
+
+public import Graphiti.Projects.CFG.Basic
+public import Graphiti.Projects.CFG.CFGNodeToDFGNode
+public import Graphiti.Projects.CFG.MoveRW
+
+@[expose] public section
 
 open Batteries (AssocList)
 

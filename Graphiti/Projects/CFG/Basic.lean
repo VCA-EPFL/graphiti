@@ -4,14 +4,18 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Yann Herklotz
 -/
 
-import Graphiti.Core.Simp
-import Graphiti.Core.AssocList.Basic
-import Graphiti.Core.Graph.Module
-import Graphiti.Core.Graph.ExprHigh
-import Graphiti.Core.Graph.Environment
-import Graphiti.Core.Graph.ExprHighElaborator
-import Graphiti.Core.Rewriter
-import Graphiti.Core.Dataflow.JSLang
+module
+
+public import Graphiti.Core.Simp
+public import Graphiti.Core.AssocList.Basic
+public import Graphiti.Core.Graph.Module
+public import Graphiti.Core.Graph.ExprHigh
+public import Graphiti.Core.Graph.Environment
+public import Graphiti.Core.Graph.ExprHighElaborator
+public import Graphiti.Core.Rewriter
+public import Graphiti.Core.Dataflow.JSLang
+
+@[expose] public section
 
 open Batteries (AssocList)
 

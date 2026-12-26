@@ -4,7 +4,12 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Yann Herklotz
 -/
 
-import Graphiti.Core.Dataflow.TypeExpr
+module
+
+public import Graphiti.Core.Dataflow.TypeExpr
+public meta import Graphiti.Core.Dataflow.TypeExpr
+
+@[expose] public section
 
 namespace Graphiti.TypeExpr.Parser.Test
 

@@ -4,7 +4,11 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Gurvan Debaussart
 -/
 
-import Graphiti.Projects.Noc.Lang
+module
+
+public import Graphiti.Projects.Noc.Lang
+
+@[expose] public section
 
 namespace Graphiti.Projects.Noc.Buffer
 

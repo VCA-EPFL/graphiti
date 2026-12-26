@@ -4,7 +4,11 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Yann Herklotz
 -/
 
-import Graphiti.Core.Trace
+module
+
+public import Graphiti.Core.Trace
+
+@[expose] public section
 
 namespace Graphiti.Module
 
