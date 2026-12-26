@@ -173,6 +173,8 @@ down to its netlist.  The devices are at the addresses from `0x80000000` on:
 | `Pipeline/Netlist.lean`, `Pipeline/Checks.lean` | The netlist, computed, and the checks that it is well formed |
 | `Pipeline/Control.lean` | `fired`: the gates that fire the rules are right |
 | `Pipeline/RTL.lean` | `rtl_correct : circuit rtl pins ⊑_sync downliftRV (generalized mmio)` |
+| `Closed.lean` | Any netlist with its two memories: `withMemories rtl pins traffic prog data` are the executions of the netlist in which the wires of the memories behave as memories, with any delay |
+| `Pipeline/Memories.lean` | `rtl_with_memories : withMemories rtl … ⊑_sync downliftRV (system (simple mmio) prog data)`: **the netlist with its memories runs one instruction at a time**, as far as the devices can see; `rtl_memories_exist`: such executions exist, for every timing |
 
 This theorem says nothing about progress either.
 
@@ -198,6 +200,7 @@ instruction memory answers with two words, so the spec is `wide (generalized dev
 | `Dual/Fast.lean` | The same registers and cycles, with other equations between them, for a faster clock on an ECP5 |
 | `Dual/Same.lean` | `Fast.implies_old`: the new equations imply the old ones, so the proof above is used again |
 | `Dual/FastShape.lean`, `Dual/FastRTL.lean` | `fast_correct : circuit fast pins ⊑_sync downliftRV spec` |
+| `Dual/Memories.lean` | `fast_with_memories`: the same as `rtl_with_memories`, for the netlist with a faster clock |
 
 `measure/` has the scripts that map these netlists to an ECP5, test them and time them.
 

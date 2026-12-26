@@ -172,6 +172,32 @@ theorem wide_does {s s' : S} (h : Does m s [] s') :
 theorem wide_init {s : S} (h : m.init_state s) : (wide m A both i o is os).init_state (wst A s) :=
   ⟨h, rfl, rfl⟩
 
+/-- A run of `wide m` is a run of `m`, if each event is one: `narrow` gives the calls of an event. -/
+theorem wide_run {narrow : Ev String → List (Ev String)} (h : ∀ e (s : S) (s' : WideState S A B),
+      (wide m A both i o is os).evStep e (wst A s) s' → ∃ t, s' = wst A t ∧ Does m s ((narrow e).map Ev.toIO) t)
+    {b : List (Ev String)} {s : S} {s' : WideState S A B} (hd : Does (wide m A both i o is os) (wst A s) (b.map Ev.toIO) s') :
+    ∃ t, s' = wst A t ∧ Does m s ((b.flatMap narrow).map Ev.toIO) t := by
+  refine hd.ind (Q := fun x l s' => ∀ b s, l = b.map Ev.toIO → x = wst A s →
+    ∃ t, s' = wst A t ∧ Does m s ((b.flatMap narrow).map Ev.toIO) t) ?_ ?_ ?_ b s rfl rfl
+  · intro x b s hb hx
+    obtain rfl := List.map_eq_nil_iff.mp hb.symm
+    exact ⟨s, hx, .refl⟩
+  · rintro e _ x l s' he ih (_ | ⟨e', b⟩) s hb rfl
+    · simp at hb
+    obtain ⟨h₁, rfl⟩ := List.cons.inj hb
+    obtain rfl : e = e' := by cases e <;> cases e' <;> simp_all [Ev.toIO]
+    obtain ⟨t, rfl, g⟩ := h _ _ _ he
+    obtain ⟨t', rfl, g'⟩ := ih b t rfl rfl
+    exact ⟨t', rfl, by simpa using g.trans g'⟩
+  · rintro r hr _ x l s' hs ih b s hb rfl
+    have own : ∃ r' ∈ m.internals, r = liftL' r' := by
+      simpa [wide, withPorts_internals, twoNames, product, forkNode, joinNode, primN, eq_comm] using hr
+    obtain ⟨r, own, rfl⟩ := own
+    obtain ⟨x, n⟩ := x
+    obtain ⟨hs, ⟨⟩⟩ := hs
+    obtain ⟨t', rfl, g⟩ := ih b x hb rfl
+    exact ⟨t', rfl, (Does.rule own hs).trans g⟩
+
 /-- **A wide implementation follows the wide spec.** -/
 theorem wide_refines {S' : Type} {spec : StringModule S'} (h : m ⊑[.top] spec) :
     wide m A both i o is os ⊑[CM.derived (wideCM m i o is os)
@@ -198,3 +224,4 @@ end Graphiti.AtomicActions.Lowering
 #print axioms Graphiti.AtomicActions.Lowering.wide_inp
 #print axioms Graphiti.AtomicActions.Lowering.wide_out
 #print axioms Graphiti.AtomicActions.Lowering.wide_refines
+#print axioms Graphiti.AtomicActions.Lowering.wide_run

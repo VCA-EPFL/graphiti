@@ -329,8 +329,10 @@ theorem initNets_eq {m : YosysModule} (h : m.inits.Pairwise (fun p q => p.1 != q
     · rw [List.find?_cons_of_neg (by simpa using h.1 p hp)]
       exact ih h.2 p hp
 
-theorem receptive_of_wellFormed {m : YosysModule} (h : m.wellFormed = true) : Receptive m := by
-  intro inp
+/-- The run `exec` is an execution, with the inputs `inp`. -/
+theorem exec_valid {m : YosysModule} (h : m.wellFormed = true) (inp : String → (w : Nat) → BVSignal w) :
+    m.valid (fun t => (exec m inp t).1) ∧ ∀ p ∈ m.inputPorts, ∀ t,
+      evalBitsW (fun t => (exec m inp t).1) t p.bits.length p.bits = inp p.name p.bits.length t := by
   simp only [YosysModule.wellFormed, Bool.and_eq_true, List.all_eq_true, pairwiseB_iff] at h
   obtain ⟨⟨⟨⟨⟨⟨hsup, hok⟩, hord⟩, hreg⟩, hregs⟩, hinit⟩, hinits⟩ := h
   have shape : ∀ {M t}, ∀ d ∈ nowAt m inp M t,
@@ -353,7 +355,7 @@ theorem receptive_of_wellFormed {m : YosysModule} (h : m.wellFormed = true) : Re
   have cell : ∀ c ∈ m.cells, ∀ t, ∀ d ∈ now (M t) c.spec,
       Nets.eval (σ t) d.w d.out = d.val (σ t) := fun c hc t d hd =>
     holds t d (List.mem_append_right _ (List.mem_flatMap.mpr ⟨c, hc, hd⟩))
-  refine ⟨σ, ⟨?_, ?_⟩, ?_⟩
+  refine ⟨⟨?_, ?_⟩, ?_⟩
   · intro p hp
     rw [← initNets_eq hinits p hp]
     exact bit_drive (b := .net p.1) fun d hd => hinit p hp _ (shape d hd)
@@ -395,6 +397,36 @@ theorem receptive_of_wellFormed {m : YosysModule} (h : m.wellFormed = true) : Re
     rw [evalBitsW_eq_eval]
     exact holds t _ (List.mem_append_left _ (List.mem_map.mpr ⟨p, hp, rfl⟩))
 
+theorem receptive_of_wellFormed {m : YosysModule} (h : m.wellFormed = true) : Receptive m := fun inp =>
+  ⟨_, exec_valid h inp⟩
+
+/-! ## A netlist and what surrounds it -/
+
+/-- The netlist runs in every environment: `e` is what surrounds it, `out e` are the inputs that it gives in a cycle,
+and `next` looks at all nets of that cycle. -/
+def Reactive (m : YosysModule) : Prop :=
+  ∀ {E : Type} (e₀ : E) (out : E → String → (w : Nat) → BitVec w) (next : E → Nets → E),
+    ∃ (env : NetEnv) (e : Nat → E), m.valid env ∧ e 0 = e₀ ∧ (∀ t, e (t + 1) = next (e t) (env t)) ∧
+      ∀ p ∈ m.inputPorts, ∀ t, evalBitsW env t p.bits.length p.bits = out (e t) p.name p.bits.length
+
+theorem reactive_of_wellFormed {m : YosysModule} (h : m.wellFormed = true) : Reactive m := by
+  intro E e₀ out next
+  let f (e : E) (n : String) (w _ : Nat) := out e n w
+  let run : Nat → E × Nets × Mems := fun t => t.rec (e₀, drive (initNets m) (nowAt m (f e₀) initMems 0), initMems)
+    fun t s => (next s.1 s.2.1, drive (drive (fun _ => false) (load m s.2.1))
+      (nowAt m (f (next s.1 s.2.1)) (writes s.2.1 s.2.2) (t + 1)), writes s.2.1 s.2.2)
+  let inp n w t := out (run t).1 n w
+  have same : ∀ t, exec m inp t = (run t).2 := by
+    intro t
+    induction t with
+    | zero => rfl
+    | succ t ih =>
+      rw [exec, ih]
+      rfl
+  obtain ⟨hv, hi⟩ := exec_valid h inp
+  exact ⟨_, fun t => (run t).1, hv, rfl, fun t => by rw [same], hi⟩
+
 end Graphiti.AtomicActions.Lowering
 
 #print axioms Graphiti.AtomicActions.Lowering.receptive_of_wellFormed
+#print axioms Graphiti.AtomicActions.Lowering.reactive_of_wellFormed

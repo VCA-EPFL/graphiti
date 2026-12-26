@@ -765,5 +765,10 @@ so a design in the middle would have been the same proof twice.  Findings:
   going to the operands without the other results.  Each gave less than two placements differ by, so they were dropped before the proof.
 - **What limits it now**: an operand, the 32-bit adder, one or two gates, then the operand registers or the address of the data
   memory.  60 to 75 % of this path is wire.  Other equations do not remove it; only other registers would, and these cost cycles and a new proof.
-- **What is not proved**: progress; the mapping to the ECP5 (`measure/map.sh`); and `System.lean` has no version for a memory that answers with two words,
-  so there is no theorem about this processor together with its memories.
+- **With its memories** (`Closed.lean`, `Pipeline/Memories.lean`, `Dual/Memories.lean`).  `withMemories` are the executions of a netlist in which the
+  wires of the two memory ports behave as the module `memory` of `System.lean`; only the wires of the devices stay visible.  The processor with
+  its memories then runs one instruction at a time (`rtl_with_memories`, `fast_with_memories`).  What is assumed about the memories: they answer in
+  the order of the requests, after any delay, and a request is not answered in the cycle that takes it.  A port with two words asks the memory for
+  `a`, then for `a + 4`.  The order inside a cycle is that of the matrix (answers before requests), so nothing new had to be assumed.
+  `rtl_memories_exist` and `fast_memories_exist` show that such executions exist, for every timing.
+- **What is not proved**: progress; and the mapping to the ECP5 (`measure/map.sh`).

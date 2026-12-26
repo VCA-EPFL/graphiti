@@ -155,21 +155,26 @@ theorem Lowers.sound {m : StringModule S} {cm rtl} {i : Pinout V} (h : Lowers m 
     Sound m cm rtl i :=
   ⟨h.toUsable, fun env hv => (h.cycles env hv).imp fun _ => Follows.toTracks⟩
 
-/-- One run of `m`, a state for each cycle. -/
-theorem Tracks.run {m : StringModule S} {cm H Inv} (h : Tracks m cm H Inv) :
-    ∃ s : Nat → S, m.init_state (s 0) ∧
-      ∀ t, ∃ tr : List (Ev String), tr.Perm (H t) ∧ Does m (s t) (tr.map Ev.toIO) (s (t + 1)) := by
+/-- One run of `m`, a state for each cycle, with the events in an order `b t` that the matrix allows. -/
+theorem Tracks.run_in {m : StringModule S} {cm H Inv} (h : Tracks m cm H Inv) {b : Nat → List (Ev String)}
+    (hp : ∀ t, (b t).Perm (H t)) (ha : ∀ t, cm.Admissible (b t)) :
+    ∃ s : Nat → S, m.init_state (s 0) ∧ ∀ t, Does m (s t) ((b t).map Ev.toIO) (s (t + 1)) := by
   obtain ⟨s₀, hs₀, hi₀⟩ := h.start
   have : Nonempty S := ⟨s₀⟩
-  choose tr hperm hadm using h.ordered
-  choose! next hdoes hnext using fun t s hs => h.cycle t s (tr t) hs (hperm t) (hadm t)
+  choose! next hdoes hnext using fun t s hs => h.cycle t s (b t) hs (hp t) (ha t)
   let s : Nat → S := fun t => t.rec s₀ next
   have hinv : ∀ t, Inv t (s t) := by
     intro t
     induction t with
     | zero => exact hi₀
     | succ t ih => exact hnext t _ ih
-  exact ⟨s, hs₀, fun t => ⟨tr t, hperm t, hdoes t _ (hinv t)⟩⟩
+  exact ⟨s, hs₀, fun t => hdoes t _ (hinv t)⟩
+
+theorem Tracks.run {m : StringModule S} {cm H Inv} (h : Tracks m cm H Inv) :
+    ∃ s : Nat → S, m.init_state (s 0) ∧
+      ∀ t, ∃ tr : List (Ev String), tr.Perm (H t) ∧ Does m (s t) (tr.map Ev.toIO) (s (t + 1)) := by
+  choose tr hperm hadm using h.ordered
+  exact (h.run_in hperm hadm).imp fun _ h => ⟨h.1, fun t => ⟨_, hperm t, h.2 t⟩⟩
 
 /-- **A netlist for `m` is one for every spec of `m`**, so whoever uses the
 netlist needs to know the spec only. -/
@@ -417,9 +422,11 @@ theorem handshakes_match (fit : i.Fits m) {v : V} {tr : List (Ev String)}
 
 /-! ### The theorem -/
 
-/-- A lowered module is refined by its netlist, as whole signals. -/
-theorem Sound.refines_downlift {cm} (h : Sound m cm rtl i) (fit : i.Fits m) :
-    circuit rtl i ⊑_sync downliftRV m := by
+/-- The executions that satisfy `ok`, seen through the pinout, follow `m`. -/
+theorem refines_downlift_of_runs {ok : NetEnv → Prop} (fit : i.Fits m)
+    (h : ∀ env, ok env → ∃ s : Nat → S, m.init_state (s 0) ∧ ∀ t, ∃ tr : List (Ev String),
+      tr.Perm (i.handshakes (i.view rtl env t)) ∧ Does m (s t) (tr.map Ev.toIO) (s (t + 1))) :
+    { circuit rtl i with init_state := ok } ⊑_sync downliftRV m := by
   have hi : (portsOf i.ins).mapVal (fun _ => Sigma.fst) = m.inputs.mapVal (fun _ => Sigma.fst) :=
     portsOf_types.trans fit.ins.symm
   have ho : (portsOf i.outs).mapVal (fun _ => Sigma.fst) = m.outputs.mapVal (fun _ => Sigma.fst) :=
@@ -440,8 +447,7 @@ theorem Sound.refines_downlift {cm} (h : Sound m cm rtl i) (fit : i.Fits m) :
       simp only [circuit, downliftRV, mapPortEntries_congr hi, mapPortEntries_congr ho] <;>
       refine .append (.append (.mapPortEntries ?_) (.mapPortEntries ?_)) (.mapPortEntries ?_) <;>
       intro p <;> simp [tin, tout]
-  · obtain ⟨Inv, hs⟩ := h.cycles env (by simpa [syncValid, circuit] using hv)
-    obtain ⟨s, start, cycle⟩ := hs.run
+  · obtain ⟨s, start, cycle⟩ := h env (by simpa [syncValid, circuit] using hv)
     let st : RVStreamState m :=
       { stateSeq := s
         inValid := fun p t => validOf i.ins p (i.view rtl env t)
@@ -476,6 +482,11 @@ theorem Sound.refines_downlift {cm} (h : Sound m cm rtl i) (fit : i.Fits m) :
           | exact Seen.shows rfl rfl
           | exact Seen.shows (tin p) rfl
           | exact Seen.shows (tout p) rfl
+
+/-- A lowered module is refined by its netlist, as whole signals. -/
+theorem Sound.refines_downlift {cm} (h : Sound m cm rtl i) (fit : i.Fits m) :
+    circuit rtl i ⊑_sync downliftRV m :=
+  refines_downlift_of_runs fit fun env hv => (h.cycles env hv).elim fun _ hs => hs.run
 
 /-- The same for every module that `m` refines, such as its spec. -/
 theorem Sound.refines {S' : Type} {spec : StringModule S'} {cm} (h : Sound m cm rtl i)

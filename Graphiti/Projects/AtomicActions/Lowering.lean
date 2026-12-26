@@ -42,3 +42,6 @@ import Graphiti.Projects.AtomicActions.Examples.Rv32.Pipeline.Cases
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Pipeline.RTL
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Dual.RTL
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Dual.FastRTL
+import Graphiti.Projects.AtomicActions.Examples.Rv32.Closed
+import Graphiti.Projects.AtomicActions.Examples.Rv32.Pipeline.Memories
+import Graphiti.Projects.AtomicActions.Examples.Rv32.Dual.Memories
