@@ -8,7 +8,7 @@ description: Fast designs for a Lattice ECP5 (LFE5U-85F), made for the chip from
 You decide what a cycle does and where its parts go; small programs do the exact work (legal places, wires, delays), and Lean says whether the result is still right. Nothing here has to
 be trusted for correctness. Lean does not say how fast the chip is: that comes from the delays of Project Trellis.
 
-**First read `.agents/skills/fpga-layout-first/SKILL.md`**, the order of work for any FPGA, and `references/ecp5-fabric.md`: what a slice can do, what it reaches, and what fits in one cycle.
+**First read `.agents/skills/fpga-layout-first/SKILL.md`**, the order of work for any FPGA (budgets down, measured units up, and back), and `references/ecp5-fabric.md`: what a slice can do, what it reaches, and what fits in one cycle.
 The clock is decided there. Place and route then win 10 to 20 %.
 
 ## Find the bottleneck
@@ -21,6 +21,7 @@ The clock is decided there. Place and route then win 10 to 20 %.
    over the instructions that were run is enough, such as
    `measure/cycles.py`. Compare it with a known design first.
 4. After `finish`: `run.sh missed DIR NAME 5000 NAMES.json` says how much of the slow paths is gates, distance and detour, and which words they connect.
+   `run.sh trace DIR NAME NAMES.json START END` prints the slowest route from one word to another gate by gate, with tiles and readers. Say in words what it does before you change it.
 5. Compare by time (cycles / clock), not by clock.
 
 An example, for the processor with two instructions per cycle at 150.6 MHz: for 200 MHz, 63 of 1476 pairs of registers are too slow. They are five loops:

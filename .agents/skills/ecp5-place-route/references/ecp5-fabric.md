@@ -106,6 +106,20 @@ There is no step at which a wire becomes slow by itself: each input adds about 2
   for each group of bits **that sit together**, not one for each byte.
 - Early signals (a decoded instruction): send them through one or two registers on their way, as a tree.
 
+## Block memories (measured, routed)
+
+| | Word leaves after the clock | Alone, to or from a register |
+|---|---|---|
+| without the output register | 4.10 to 4.26 ns | 192 to 202 MHz: one wire, no gate, the register at most 3 tiles away |
+| with it | 0.72 to 0.74 ns (a register of a slice: 0.40) | 439 to 623 MHz, before the ceiling above |
+
+- They stand only in some rows (10, 22, 34, 46, ...), and these rows have no slices: **11 rows of logic between two rows of memories** is the height of a block of a floorplan.
+- `OCE` is the enable of the output register. The guide (FPGA-TN-02204) calls it the "clock enable for the output clock", but does not say that it works while `CE` is 0. **Not tested on a chip.**
+  A design that takes a word without a new request depends on it: simulate both readings.
+- A port without a clock keeps `OCE` at 0; otherwise nextpnr writes a timing check for the wrong edge.
+- A bypass that Yosys puts behind a memory, for a word that is read and written at once, is a gate on the slowest wire of the chip. `(* no_rw_check *)` removes it if this never happens.
+- Two memories at one place are not refused by `floorplan.py`. The router then ends with the same few conflicts for ever.
+
 # Design for a clock
 
 Read this before the netlist exists. After it exists, place and route can win 10 to 20 %, and never a level of logic.
@@ -121,7 +135,8 @@ Read this before the netlist exists. After it exists, place and route can win 10
 4. **At most one long way in each stage.** Two levels one after the other that both go far (the shifts by 8 and by 16) fail in a full design, even if they pass alone. Put the register between them.
 5. **Cut the stages where the geometry cuts**: at a row of memories, between the program side and the data side. A stage that only carries data is a good stage.
 6. **Fit the design to the ratio of the chip**: how many tiles are between two rows of memories, and does each lane fit there?
-7. Always use the output register of a block memory above 185 MHz. The cycle that it costs is there in any case.
+7. Above 185 MHz use the output register of a block memory. If a register stands behind the memory already, move it inside: no cycle is lost. But see "Block memories": its word then
+   leaves later and from a fixed place, so what follows needs a short path. Measure it together with what follows.
 8. Check with `paths.py` at 650 ps for each wire before you place anything. A path that is too slow there stays too slow; 500 ps was too optimistic.
 
 Sources: M. Langhammer, G. Baeckler, K. Bozman, *A 950 MHz SIMT Soft Processor*, arXiv 2504.07538 (2025); M. Langhammer, G. Constantinides, *A Statically and Dynamically Scalable Soft
