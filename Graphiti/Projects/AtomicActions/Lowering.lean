@@ -51,4 +51,4 @@ import Graphiti.Projects.AtomicActions.Examples.Rv32.Files
 import Graphiti.Projects.AtomicActions.Ecp5.Print
 import Graphiti.Projects.AtomicActions.Examples.RunningTotalMapped
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Mapped
-import Graphiti.Projects.AtomicActions.Examples.Rv32.Dual.Mapped
+import Graphiti.Projects.AtomicActions.Examples.Rv32.MappedCorrect
