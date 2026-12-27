@@ -3,9 +3,10 @@ Copyright (c) 2026 VCA Lab, EPFL. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 -/
 
-import Graphiti.Projects.Ecp5.Config
+import Graphiti.Projects.Ecp5.Memory
 import Graphiti.Projects.Ecp5.Rename
 import Graphiti.Projects.Ecp5.Database.Cib
+import Graphiti.Projects.Ecp5.Database.Memories
 import Graphiti.Projects.Ecp5.Database.Pads
 import Graphiti.Projects.Ecp5.Database.Clocks25
 import Graphiti.Projects.Ecp5.Database.Clocks85
@@ -49,20 +50,20 @@ def cells : List Cell := c.arcs.map (fun a => arc a.1 a.2) ++ c.ties.map (fun a 
 /-- What a run of the circuit is, in cycles. -/
 def Runs (env : NetEnv) : Prop := (∀ i ∈ c.inits, env 0 i.1 = i.2) ∧ ∀ d ∈ c.cells, cellValid env d
 
-/-- What drives a wire in the end: a constant, or a wire that no routing drives. -/
+/-- What drives a wire in the end: a constant, or a wire that no routing drives.  A route with more than 1000 steps is not followed. -/
 def lookup (arcs : Tree Wire) (ties : Tree Bool) (w : Wire) : Bit :=
-  match follow arcs.get (fun _ => (0, 0)) c.arcs.length w with
+  match follow arcs.get (fun _ => (0, 0)) 1000 w with
   | some r => match ties.get r.1 with
     | some b => if b then .one else .zero
     | none => .net r.1
   | none => .net w
 
-def source (w : Wire) : Bit := c.lookup (.ofList c.arcs) (.ofList c.ties) w
+def source (w : Wire) : Bit := lookup (.ofList c.arcs) (.ofList c.ties) w
 
 def resolved : List Cell :=
   let arcs := Tree.ofList c.arcs
   let ties := Tree.ofList c.ties
-  c.logic.map (rename fun | .net w => c.lookup arcs ties w | b => b)
+  c.logic.map (rename fun | .net w => lookup arcs ties w | b => b)
 
 /-- All registers and memories have the clock `clk`, and take their inputs when it rises. -/
 def ClockedBy (clk : Wire) : Prop := ∀ d ∈ c.resolved, ∀ k ∈ d.spec.clockDomains, k = ([.net clk], true)
@@ -73,6 +74,7 @@ def outputs (d : Cell) : List Wire :=
     | .lut _ _ _ y => y
     | .sdffe _ _ _ _ _ _ _ _ _ q => q
     | .mem _ _ _ _ _ _ rd => rd.flatMap MemRdPort.dataBits
+    | .binary _ _ _ _ _ _ _ _ y => y
     | _ => []
   y.filterMap fun | .net w => some w | _ => none
 
@@ -187,10 +189,17 @@ def read : Option Circuit :=
     | none, some k => (settings k.1 b.text.arcs).map fun r => { arcs := moved dev b.place (r ++ k.2) }
     | none, none => if b.text.arcs = [] then some {} else none
 
+/-- The block memory that begins in this tile.  Its inside has the wires from 340. -/
+def memory (tied : Wire → Option Bool) : Option (List Cell) :=
+  (find memoryKinds b.kind).map fun k => b.text.memory k.1 (k.2.1.at b.place) (k.2.2.at b.place) tied (Ecp5.tile b.x b.y + 340)
+
 end Block
 
-/-- **The circuit that a text describes.** -/
-def Device.read (dev : Device) (l : List Block) : Option Circuit := (l.mapM (Block.read dev)).map (·.foldr .append { arcs := dev.buffers })
+/-- **The circuit that a text describes.**  The block memories are read last, because the other tiles say which of their pins are constant. -/
+def Device.read (dev : Device) (l : List Block) (memories : List Block := []) : Option Circuit := do
+  let c : Circuit := (← l.mapM (Block.read dev)).foldr Circuit.append { arcs := dev.buffers }
+  let ties := Tree.ofList c.ties
+  return { c with logic := (← memories.mapM (Block.memory · ties.get)).flatten ++ c.logic }
 
 /-- The wires of the pads, `p` from `A` (0) to `D` (3), in the tile `(x, y)` that has them. -/
 def padIn (x y p : Nat) : Wire := tile x y + 324 + p

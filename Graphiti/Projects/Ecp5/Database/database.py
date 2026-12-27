@@ -184,8 +184,18 @@ def pads(kind):
             es = [e for d in back[w] for e in ends(d)]
             assert len(es) <= 1, (kind, s, es)
             res += [(w, e) for e in es]
-    n = lambda w: num[w[2]] + STRIDE_X * (w[0] + BIAS) + STRIDE_Y * (w[1] + BIAS)
-    return muxes, [(n(a), n(b)) for a, b in res]
+    return muxes, res
+
+
+def letter_of(conn):
+    return re.search(r"(?:PADD[OTI]|JDI)([A-D])", conn[0][2] + " " + conn[1][2])[1]
+
+
+def home(kind, conn):
+    """Where the settings of the pad of a connection are, seen from the tile that has the connection.  A text does not name a tile without settings,
+    so the connections of a pad must go where its settings are."""
+    letter = letter_of(conn)
+    return (0, 2) if letter in "CD" else (1, 0) if letter == "B" and not re.match("PIC[LR]", kind) else (0, 0)
 
 
 pad_kinds = {}
@@ -194,13 +204,62 @@ for k in sorted(os.listdir(f"{DB}/tiledata")):
         m, f = pads(k)
         if m or f:
             pad_kinds[k] = (m, f)
+kinds_at = []
+for dev in ("LFE5U-25F", "LFE5U-85F"):
+    at = {}
+    for t in json.load(open(f"{DB}/{dev}/tilegrid.json")):
+        m = re.search(r"R(\d+)C(\d+):(.*)", t)
+        at.setdefault((int(m[2]), int(m[1])), []).append(m[3])
+    kinds_at.append(at)
+moved = {}
+for at in kinds_at:
+    for (x, y), ks in at.items():
+        for k in ks:
+            for c in pad_kinds.get(k, ([], []))[1]:
+                dx, dy = home(k, c)
+                to = [q for q in at.get((x + dx, y + dy), []) if f"PIO{letter_of(c)}.BASE_TYPE" in open(f"{DB}/tiledata/{q}/bits.db").read()] if (dx, dy) != (0, 0) else [k]
+                assert len(to) == 1, (k, x, y, c, to)
+                l = moved.setdefault(to[0], [])
+                c = tuple((a - dx, b - dy, n) for a, b, n in c)
+                if c not in l:
+                    l.append(c)
+for k, l in moved.items():
+    assert len({a for a, _ in l}) == len(l), k  # one driver
+    pad_kinds[k] = (pad_kinds.get(k, ([], []))[0], l)
+for k, (m, l) in pad_kinds.items():
+    n = lambda w: num[w[2]] + STRIDE_X * (w[0] + BIAS) + STRIDE_Y * (w[1] + BIAS)
+    pad_kinds[k] = (m, [(n(a), n(b)) for a, b in l] if k in moved else [])
 body = []
-for k, (m, f) in pad_kinds.items():
+for k, (m, f) in sorted(pad_kinds.items()):
     ms = ", ".join(mux_text(s, wire(s), False, [(x, wire(x)) for x in l]).strip() for s, l in m)
     body.append(f'  (n!"{k}", [{ms}], {pairs(f)})')
 write("Pads", "The connections of the pads", "", [
-    "/-- For each kind of tile with pads: the multiplexers that take the value of a pad, and the connections that are always there. -/\n"
+    "/-- For each kind of tile with pads: the multiplexers that take the value of a pad, and the connections that are always there.\nThose of a pad are listed at the tile that has its settings, which can be a neighbour of the tile where they are. -/\n"
     + listing("def padKinds : List (Name × List Mux × List (Wire × Wire))", body)])
+
+# ---- block memories: all pins are wires of the interconnect tiles above or below
+
+sites = {}
+for k in sorted(os.listdir(f"{DB}/tiledata")):
+    for s, d in read(k)[1]:
+        if d == "JDOA0_EBR":
+            sites[k] = f"EBR{int(split(s)[2][2:]) // 2}"  # JF0, JF2, JF4, JF6
+for dev in ("LFE5U-25F", "LFE5U-85F"):
+    for t, v in json.load(open(f"{DB}/{dev}/tilegrid.json")).items():
+        for s in v["sites"]:
+            if s["name"].startswith("EBR") and t.split(":")[1] in sites and f"C{s['pos_col']}:" in t:
+                assert sites[t.split(":")[1]] == s["name"], (t, s)
+body = []
+for k, site in sorted(sites.items()):
+    ins = {s: d for s, d in read(k)[1] if s.endswith("_EBR")}
+    outs = {d: s for s, d in read(k)[1] if d.endswith("_EBR")}
+    bus = lambda d, p, r: "[" + ", ".join(str(wire(d[f"J{p}{i}_EBR"])) for i in r) + "]"
+    side = lambda p: (f"⟨{bus(ins, 'AD' + p, range(14))}, {bus(ins, 'DI' + p, range(18))}, {bus(outs, 'DO' + p, range(18))}, {bus(ins, 'CS' + p, range(3))}, "
+                      + ", ".join(str(wire(ins[f'J{n}{p}_EBR'])) for n in ("CLK", "CE", "WE", "RST")) + "⟩")
+    body.append(f'  (n!"{k}", n!"{site}", {side("A")}, {side("B")})')
+write("Memories", "The pins of the block memories", "", [
+    "/-- For each kind of tile where a block memory begins: its name in the text, and the wires of its two sides. -/\n"
+    + listing("def memoryKinds : List (Name × Name × Side × Side)", body)])
 
 # ---- the clock network of one chip
 

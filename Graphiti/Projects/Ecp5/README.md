@@ -19,11 +19,13 @@ do exactly that, in each run.
 | `Database/` | **assumption**: the multiplexers of all tiles, written by `database.py` from the database of Project Trellis |
 | `Tile.lean` | a logic tile and its border |
 | `Config.lean` | the text that nextpnr writes, as settings of a tile |
+| `Memory.lean` | **assumption**: what a block memory does, in the two forms that the designs here use |
 | `Rename.lean` | a cell does the same on wires with the same values |
-| `Chip.lean` | the circuit of a whole text: logic, interconnect, pads and clocks; the same circuit without its routing; the check of the clocks |
+| `Chip.lean` | the circuit of a whole text: logic, interconnect, pads, clocks and block memories; the same circuit without its routing; the check of the clocks |
 | `Example/` | an accumulator of 8 bits: its text, one of its tiles in cycles and in time, and the whole chip in cycles |
 | `test/config.py` | writes the text of nextpnr as a Lean file |
 | `test/slices.sh` | compares `Slice.lean` with the models of Yosys, on random settings |
+| `test/placed.lean`, `test/placed.py` | read a placed and routed design, and compare each of its cells with the netlist that nextpnr placed |
 
 ## Choices
 
@@ -40,17 +42,19 @@ do exactly that, in each run.
 - **Clocks are checked, not modelled in cycles.**  The meaning in cycles does not look at the clock of a register.  So `Circuit.ClockedBy` follows each clock back
   through the clock network, and asks that all are the same pad, with the same edge.
 - **A pad has three wires**: what comes in, what the chip wants to drive, and whether it is off.
+- **What is not known has any value**: what a block memory holds at first, and what it reads from a word that the other side writes in the same cycle.
 - **Names are numbers** (`n!"A0"`).  To compare two strings, the kernel makes lists of characters and bytes; this was nearly all of its time.
 
 ## What is assumed
 
-`Slice.lean`, `Database/`, `idle`, the delays, that a constant `0` for a clock or a reset of an interconnect tile is a 1 (`ties`: this is how nextpnr writes it), that
+`Slice.lean`, `Memory.lean` (it is not compared with a model, as Yosys has none), `Database/`, `idle`, the delays, that a constant `0` for a clock or a reset of an interconnect tile is a 1 (`ties`: this is how nextpnr writes it), that
 `test/config.py` copies the text, and that `ecppack` writes the bits that the text says.  The database is the result of experiments, not of a
 document of Lattice.  Its delays are fitted to measurements (for `q_to_span0vt` the three values go down from the first to the last).
 
 ## What is missing
 
-- block memories, multipliers, PLLs, and registers in the pads;
-- the comparison with a mapped netlist, for designs that are too large to be understood wire by wire;
+- multipliers, PLLs, registers in the pads, and the other forms of a block memory;
+- the comparison with a mapped netlist as a theorem, for designs that are too large to be understood wire by wire.  `test/placed.py` does it as a test, for a processor
+  with 2643 tiles, 1036 small memories and 4 block memories;
 - the whole chip in time, with the differences between the clocks of the registers;
 - a circuit with a loop of tables may have no run at all, and then each theorem about its runs is true.  Nothing here checks that there is none.

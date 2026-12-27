@@ -24,6 +24,18 @@ structure Mux where
   out : Bool
   choices : List (Name × Wire)
 
+/-- The wires of one side of a block memory. -/
+structure Side where
+  addr : List Wire
+  data : List Wire
+  out : List Wire
+  /-- The side does something only when these have the values of the setting. -/
+  select : List Wire
+  clk : Wire
+  enable : Wire
+  write : Wire
+  reset : Wire
+
 /-- One of the columns that bring clocks to the rows: it serves the tiles up to `left` with one set of wires, and those up to `right` with
 the other.  It gets the clocks from the place `up` in the upper half of the chip, and from `down` in the lower one. -/
 structure Tap where
