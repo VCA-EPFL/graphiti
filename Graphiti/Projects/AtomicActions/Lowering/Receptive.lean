@@ -329,15 +329,15 @@ theorem initNets_eq {m : YosysModule} (h : m.inits.Pairwise (fun p q => p.1 != q
     · rw [List.find?_cons_of_neg (by simpa using h.1 p hp)]
       exact ih h.2 p hp
 
-/-- The run `exec` is an execution, with the inputs `inp`. -/
-theorem exec_valid {m : YosysModule} (h : m.wellFormed = true) (inp : String → (w : Nat) → BVSignal w) :
-    m.valid (fun t => (exec m inp t).1) ∧ ∀ p ∈ m.inputPorts, ∀ t,
-      evalBitsW (fun t => (exec m inp t).1) t p.bits.length p.bits = inp p.name p.bits.length t := by
+theorem nowAt_shape_mem {m : YosysModule} {inp M t} : ∀ d ∈ nowAt m inp M t,
+    d.shape ∈ (nowAt m (fun _ _ _ => 0) (fun _ _ _ => 0) 0).map Driver.shape := fun d hd =>
+  nowAt_shape (m := m) ▸ List.mem_map_of_mem hd
+
+/-- In the run `exec`, everything that is driven within a cycle has its value. -/
+theorem exec_holds {m : YosysModule} (h : m.wellFormed = true) (inp : String → (w : Nat) → BVSignal w) (t : Nat) :
+    ∀ d ∈ nowAt m inp (exec m inp t).2 t, Nets.eval (exec m inp t).1 d.w d.out = d.val (exec m inp t).1 := by
   simp only [YosysModule.wellFormed, Bool.and_eq_true, List.all_eq_true, pairwiseB_iff] at h
-  obtain ⟨⟨⟨⟨⟨⟨hsup, hok⟩, hord⟩, hreg⟩, hregs⟩, hinit⟩, hinits⟩ := h
-  have shape : ∀ {M t}, ∀ d ∈ nowAt m inp M t,
-      d.shape ∈ (nowAt m (fun _ _ _ => 0) (fun _ _ _ => 0) 0).map Driver.shape := fun d hd =>
-    nowAt_shape (m := m) ▸ List.mem_map_of_mem hd
+  obtain ⟨⟨⟨⟨⟨⟨-, hok⟩, hord⟩, -⟩, -⟩, -⟩, -⟩ := h
   have loc : ∀ {M t}, ∀ d ∈ nowAt m inp M t, d.Local := by
     intro M t d hd
     rcases List.mem_append.mp hd with hd | hd
@@ -345,20 +345,33 @@ theorem exec_valid {m : YosysModule} (h : m.wellFormed = true) (inp : String →
       exact fun _ _ _ => rfl
     · obtain ⟨c, _, hc⟩ := List.mem_flatMap.mp hd
       exact now_local hc
-  let σ : NetEnv := fun t => (exec m inp t).1
-  let M : Nat → Mems := fun t => (exec m inp t).2
   have ord : ∀ {M t}, (nowAt m inp M t).Pairwise (·.shape.before ·.shape) := fun {M t} =>
     List.pairwise_map.mp (nowAt_shape (m := m) (inp := inp) (M := M) (t := t) ▸ hord)
-  have holds : ∀ t, ∀ d ∈ nowAt m inp (M t) t, Nets.eval (σ t) d.w d.out = d.val (σ t) := by
-    intro t
-    cases t <;> exact eval_drive ord (fun d hd => hok _ (shape d hd)) loc
+  cases t <;> exact eval_drive ord (fun d hd => hok _ (nowAt_shape_mem d hd)) loc
+
+/-- The registers start with the values that the netlist says. -/
+theorem exec_start {m : YosysModule} (h : m.wellFormed = true) (inp : String → (w : Nat) → BVSignal w) :
+    ∀ r ∈ m.regs, ∀ b ∈ r.out, (exec m inp 0).1.bit b = (initNets m).bit b := by
+  simp only [YosysModule.wellFormed, Bool.and_eq_true, List.all_eq_true, pairwiseB_iff] at h
+  obtain ⟨⟨⟨⟨-, hreg⟩, -⟩, -⟩, -⟩ := h
+  exact fun r hr b hb => bit_drive fun d hd => bitsDisjoint_iff.mp ((hreg r hr).2 _ (nowAt_shape_mem d hd)) b hb
+
+/-- The run `exec` is an execution, with the inputs `inp`. -/
+theorem exec_valid {m : YosysModule} (h : m.wellFormed = true) (inp : String → (w : Nat) → BVSignal w) :
+    m.valid (fun t => (exec m inp t).1) ∧ ∀ p ∈ m.inputPorts, ∀ t,
+      evalBitsW (fun t => (exec m inp t).1) t p.bits.length p.bits = inp p.name p.bits.length t := by
+  have holds := exec_holds h inp
+  simp only [YosysModule.wellFormed, Bool.and_eq_true, List.all_eq_true, pairwiseB_iff] at h
+  obtain ⟨⟨⟨⟨⟨⟨hsup, -⟩, -⟩, hreg⟩, hregs⟩, hinit⟩, hinits⟩ := h
+  let σ : NetEnv := fun t => (exec m inp t).1
+  let M : Nat → Mems := fun t => (exec m inp t).2
   have cell : ∀ c ∈ m.cells, ∀ t, ∀ d ∈ now (M t) c.spec,
       Nets.eval (σ t) d.w d.out = d.val (σ t) := fun c hc t d hd =>
     holds t d (List.mem_append_right _ (List.mem_flatMap.mpr ⟨c, hc, hd⟩))
   refine ⟨⟨?_, ?_⟩, ?_⟩
   · intro p hp
     rw [← initNets_eq hinits p hp]
-    exact bit_drive (b := .net p.1) fun d hd => hinit p hp _ (shape d hd)
+    exact bit_drive (b := .net p.1) fun d hd => hinit p hp _ (nowAt_shape_mem d hd)
   · intro c hc
     have hs := hsup c hc
     by_cases hr : (reg? c.spec).isSome
@@ -368,7 +381,7 @@ theorem exec_valid {m : YosysModule} (h : m.wellFormed = true) (inp : String →
       have keep : Nets.eval (σ (t + 1)) r.w r.out =
           (drive (fun _ => false) (load m (σ t))).eval r.w r.out :=
         eval_congr fun b hb => bit_drive fun d hd =>
-          bitsDisjoint_iff.mp ((hreg r hr').2 _ (shape d hd)) b hb
+          bitsDisjoint_iff.mp ((hreg r hr').2 _ (nowAt_shape_mem d hd)) b hb
       rw [keep]
       refine eval_drive (ds := load m (σ t)) ?_ ?_ ?_ _ (List.mem_map.mpr ⟨r, hr', rfl⟩)
       · simpa [load, List.pairwise_map, Driver.shape, Shape.before] using hregs

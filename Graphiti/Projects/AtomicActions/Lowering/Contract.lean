@@ -348,6 +348,38 @@ theorem Seen.shows {S' T T' : Type} {s : NetEnv} {s' : S'} {f : NetEnv → Signa
   rintro v ⟨hv, -, hf⟩
   exact ⟨hv, rfl, by simpa [h] using hf⟩
 
+theorem Same.types {A B : Type} {pm : PortMap String (RelIO A)} {pm' : PortMap String (RelIO B)}
+    (h : Same (fun r r' => r.1 = r'.1) pm pm') (q) :
+    (pm.mapVal fun _ => Sigma.fst).find? q = (pm'.mapVal fun _ => Sigma.fst).find? q := by
+  rw [AssocList.find?_mapVal, AssocList.find?_mapVal]
+  have := h q
+  generalize pm.find? q = o at this ⊢
+  generalize pm'.find? q = o' at this ⊢
+  cases this <;> simp_all
+
+theorem Same.seen {S' : Type} {s : NetEnv} {s' : S'} {pm pm'} (h : Same (Seen s s') pm pm') (p) (v : Σ T : Type, T) :
+    (∃ h : (pm.getIO p).1 = v.1, (pm.getIO p).2 s (h.mpr v.2) s) →
+      ∃ h : (pm'.getIO p).1 = v.1, (pm'.getIO p).2 s' (h.mpr v.2) s' := by
+  have := h p
+  rw [getIO_of_find?, getIO_of_find?]
+  generalize pm.find? p = o at this ⊢
+  generalize pm'.find? p = o' at this ⊢
+  cases this with
+  | none => rintro ⟨_, ⟨⟩⟩
+  | some h => exact h v
+
+/-- A netlist can take the place of another one if each of its executions looks like one of the other. -/
+theorem circuit_refines {rtl' : YosysModule} {ok ok' : NetEnv → Prop}
+    (h : ∀ env, ok env → ∃ env', ok' env' ∧ i.view rtl env = i.view rtl' env') :
+    { circuit rtl i with init_state := ok } ⊑_sync { circuit rtl' i with init_state := ok' } := by
+  refine ⟨?_, fun env hv => ?_⟩
+  · apply MatchInterface_simpler <;> apply Same.types <;>
+      exact .append (.append (.mapPortEntries fun _ => rfl) (.mapPortEntries fun _ => rfl)) (.mapPortEntries fun _ => rfl)
+  · obtain ⟨env', hv', e⟩ := h env (by simpa [syncValid, circuit] using hv)
+    refine ⟨env', by simpa [syncValid, circuit] using hv', ?_, ?_⟩ <;> refine Same.seen ?_ <;>
+      refine .append (.append (.mapPortEntries ?_) (.mapPortEntries ?_)) (.mapPortEntries ?_) <;>
+      exact fun p => Seen.shows rfl (by rw [e]; rfl)
+
 /-! ### Counting the handshakes of a cycle -/
 
 theorem sig?_of_mem {cs : List (Chan V)} (h : (cs.map Chan.name).Nodup) {c} (hc : c ∈ cs) :
@@ -434,16 +466,7 @@ theorem refines_downlift_of_runs {ok : NetEnv → Prop} (fit : i.Fits m)
   have tin := dataOf_type fit.ins
   have tout := dataOf_type fit.outs
   refine ⟨?_, fun env hv => ?_⟩
-  · have types : ∀ {A B : Type} {pm : PortMap String (RelIO A)} {pm' : PortMap String (RelIO B)},
-        Same (fun r r' => r.1 = r'.1) pm pm' → ∀ q, (pm.mapVal fun _ => Sigma.fst).find? q =
-          (pm'.mapVal fun _ => Sigma.fst).find? q := by
-      intro A B pm pm' h q
-      rw [AssocList.find?_mapVal, AssocList.find?_mapVal]
-      have := h q
-      generalize pm.find? q = o at this ⊢
-      generalize pm'.find? q = o' at this ⊢
-      cases this <;> simp_all
-    apply MatchInterface_simpler <;> apply types <;>
+  · apply MatchInterface_simpler <;> apply Same.types <;>
       simp only [circuit, downliftRV, mapPortEntries_congr hi, mapPortEntries_congr ho] <;>
       refine .append (.append (.mapPortEntries ?_) (.mapPortEntries ?_)) (.mapPortEntries ?_) <;>
       intro p <;> simp [tin, tout]
@@ -458,24 +481,12 @@ theorem refines_downlift_of_runs {ok : NetEnv → Prop} (fit : i.Fits m)
         outReady := fun p t => readyOf i.outs p (i.view rtl env t)
         outData := fun p =>
           cast (congrArg Signal (tout p)) fun t => (dataOf i.outs p).2 (i.view rtl env t) }
-    have seen : ∀ {pm pm'}, Same (Seen env st) pm pm' →
-        ∀ p, ∀ v : Σ T : Type, T,
-        (∃ h : (pm.getIO p).1 = v.1, (pm.getIO p).2 env (h.mpr v.2) env) →
-          ∃ h : (pm'.getIO p).1 = v.1, (pm'.getIO p).2 st (h.mpr v.2) st := by
-      intro pm pm' h p v
-      have := h p
-      rw [getIO_of_find?, getIO_of_find?]
-      generalize pm.find? p = o at this ⊢
-      generalize pm'.find? p = o' at this ⊢
-      cases this with
-      | none => rintro ⟨_, ⟨⟩⟩
-      | some h => exact h v
     refine ⟨st, ⟨⟨start, fun t => ?_⟩, by simp [downliftRV]⟩, ?_, ?_⟩
     · obtain ⟨tr, hp, hr⟩ := cycle t
       refine ⟨_, ?_, hr⟩
       convert handshakes_match fit hp using 2 <;> apply cast_signal_apply
     all_goals
-      refine seen ?_
+      refine Same.seen ?_
       simp only [circuit, downliftRV, mapPortEntries_congr hi, mapPortEntries_congr ho]
       refine .append (.append (.mapPortEntries ?_) (.mapPortEntries ?_)) (.mapPortEntries ?_) <;>
         intro p <;> first

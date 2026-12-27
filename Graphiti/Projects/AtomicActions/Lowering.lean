@@ -48,3 +48,6 @@ import Graphiti.Projects.AtomicActions.Examples.Rv32.Closed
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Pipeline.Memories
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Dual.Memories
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Files
+import Graphiti.Projects.AtomicActions.Ecp5.Print
+import Graphiti.Projects.AtomicActions.Examples.RunningTotalMapped
+import Graphiti.Projects.AtomicActions.Examples.Rv32.Mapped

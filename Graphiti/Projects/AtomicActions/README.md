@@ -208,6 +208,24 @@ instruction memory answers with two words, so the spec is `wide (generalized dev
 `rtl.file` means a netlist, and that this netlist with its memories runs one instruction at a time.  `measure/export.lean` writes
 this text to a file, and nothing else.
 
+### The parts of an ECP5
+
+`Ecp5/` compares a netlist with the one that another program (Yosys) made from it out of the parts of an ECP5.  That program is not
+trusted: `Checked gold mapped …` is a list of checks that the kernel computes, and `Checked.refines` says that the mapped netlist
+then refines the first one, for all ports and every pinout.
+
+| File | Contents |
+|---|---|
+| `Cells.lean` | The parts (`LUT4`, `PFUMX`, `L6MUX21`, `CCU2C`, `TRELLIS_FF`, `TRELLIS_DPR16X4`), what they do, and netlists of them |
+| `Sweep.lean` | Nodes that are equal, one after the other: each step is a truth table over a few nodes that are already known |
+| `Nodes.lean`, `Words.lean`, `Rtlil.lean`, `Parts.lean` | Every wire of both netlists as a node: a gate with four inputs over other nodes |
+| `Model.lean`, `Check.lean` | All nodes in two numbers; the small memories |
+| `Equivalent.lean` | `equivalent`: each execution of the mapped netlist has one of the other with the same values on all ports; `Checked.refines` |
+| `Load.lean`, `Print.lean` | `ecp5_netlist`: a mapped netlist and its proof from two files; a file for the place and route tool |
+| `cells.py`, `question.lean`, `find.py` | From the output of Yosys to these two files |
+
+`Examples/RunningTotalMapped.lean` is the first example.  A netlist with block memories is not covered: they stay outside, at its ports.
+
 `measure/` has the scripts that map these netlists to an ECP5, test them and time them.
 
 ### Actions
