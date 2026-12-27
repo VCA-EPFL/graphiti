@@ -33,9 +33,21 @@ The slowest hard block that you use is the ceiling. Everything else has to be fa
 | 32 bits, 1 / 2 operands | 288 / 279 |
 | two 32-bit sums, 4 operands (two instructions per cycle) | 242 |
 | the same with a register after the sum | 354 |
-| two units with logic, 5 operands of 8 choices, all selects and other inputs from registers | 192 |
+| two units with logic, 5 operands of 8 choices, all selects and other inputs from registers | 191 |
 
-In the last one 0.68 of 5.29 ns is the wire to the pin `M` that `direct.py` removes; without it that path has 4.61 ns. It has only 3 other wires, and that is all that this loop can afford.
+The last one again, step by step (`examples/core`; one run each, clock by `audit.py`):
+
+| | MHz | Tables |
+|---|---|---|
+| Yosys and nextpnr | 191 | 1550 |
+| gates chosen by hand, nextpnr | 200 | 869 |
+| and `direct.py`, `route.cc` | 223 | |
+| **placed by hand**, a tile for every 2 bits, no search at all | 228 | |
+| from there, 30 seconds of `improve` | 235 | |
+| `improve` from nextpnr's placement instead | 234 | |
+
+So the loop of such a processor fits into 200 MHz with room. For a block this small a search finds as good a placement as the hand; the hand gives a compact shape that stays when the rest of the
+chip is around it. **That it stays is not measured yet.**
 
 ## Inside a tile
 

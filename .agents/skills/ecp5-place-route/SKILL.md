@@ -41,8 +41,8 @@ win nothing.
 1. **Synthesis.** `.agents/skills/lower-actions-to-rtlil/SKILL.md`, "Down to the parts of an ECP5".
 2. `run.sh prepare DIR MAPPED.json`: tables of the chip, and nextpnr's placement. Only its packing and its pads are used later.
    nextpnr feeds a register behind a wide multiplexer over the pin `M`, a wire of about 0.5 ns. `direct.py` puts it into the slice of the multiplexer, without a wire: about 500 registers of
-   the processor. `run.sh check` accepts such a chip. It helps when these registers end the slowest paths: the proved processor did not get faster (149.8 MHz against 150.6), a circuit with only
-   the two adders and their operands has 0.68 ns of its 5.29 ns there.
+   the processor. `run.sh check` accepts such a chip. It helps when these registers end the slowest paths: the proved processor did not get faster (149.8 MHz against 150.6), but the
+   middle of a processor alone went from 200 to 223 MHz, together with the routes of `route.cc`.
 3. **The floorplan** (below): `run.sh plan DIR NAME PLAN.py NAMES.json`. Read its picture and its slowest paths, correct the plan, repeat. One round takes a minute.
 4. `run.sh improve DIR NAME BETTER 600 SEED`: exchanges neighbours. Try some seeds and heats (30 to 80) at the same time; keep those with a short longest path *and* few wires.
 5. `run.sh route DIR BETTER 1.15`: also with 1.07, 1.1 and 1.2. The same placement gives clocks that differ by 5 %.
@@ -67,6 +67,9 @@ processor would reach 191 MHz, but its slow wires take about 740 ps: shorten the
    - a register file is written on all ports: one column for some bits, with all ports, not one block for each port.
 5. **Seat the most critical cells first** (`first` in the plan), the long carry chains before all.
 6. **Read the slowest paths by name.** A long wire has a reason: a cell in the wrong block (often a last gate that is in one slice with an uncritical register), or no room.
+
+7. **For the tightest loop, give each cell its tile**, as `examples/core/plan.py` does in 30 lines: a row for each operand, a column for every 2 bits, the adders in the middle, both ends of the
+   carry chain nearest to them. If the placer says "0.15 tiles from the plan, on average", the plan is real; with 2 tiles it is only a wish. Map this block alone first (`names.py` is next to it).
 
 ## Routes
 

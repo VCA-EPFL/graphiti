@@ -59,9 +59,10 @@ C['no loop: two 32-bit sums, a register, 4 operands'] = loop(4, 3, 32, 2)
 
 def core(ways):
     """The middle of a processor with two instructions per cycle: two adders and logic, 5 operands of `ways` choices with their selects from registers, and the values of each operand from its own registers."""
-    b = 'reg [15:0] c; always @(posedge clk) c <= a[15:0];\n'
-    b += ''.join(f'(* keep *) reg [31:0] f{i}; reg [31:0] x{i}; reg [2:0] s{i}; always @(posedge clk) begin f{i} <= {{f{i}[30:0], a[{i}]}}; s{i} <= a[{20+3*i} +: 3]; end\n' for i in range(5))
-    b += '(* keep *) reg [31:0] e0, e1; always @(posedge clk) begin e0 <= {e0[30:0], a[6]}; e1 <= {e1[30:0], a[7]}; end\n'
+    # each word has its own input: with the bits of `a` alone, synthesis merges all these registers into `a`
+    b = 'reg [15:0] c; always @(posedge clk) c <= a[15:0] ^ a[31:16];\n'
+    b += ''.join(f'(* keep *) reg [31:0] f{i}; reg [31:0] x{i}; reg [2:0] s{i}; always @(posedge clk) begin f{i} <= {{f{i}[30:0], a[{i}] ^ a[{i+9}]}}; s{i} <= a[{20+3*i} +: 3] & a[{3*i} +: 3]; end\n' for i in range(5))
+    b += '(* keep *) reg [31:0] e0, e1; always @(posedge clk) begin e0 <= {e0[30:0], a[6] ^ a[17]}; e1 <= {e1[30:0], a[7] ^ a[19]}; end\n'
     b += ''.join(f'wire [31:0] y{j} = x{p} + x{q}; wire [31:0] l{j} = c[{4*j}] ? (c[{4*j+1}] ? x{p} & x{q} : x{p} | x{q}) : c[{4*j+1}] ? x{p} ^ x{q} : e{j};\n' for j, p, q in ((0, 0, 1), (1, 3, 4)))
     for i in range(5):
         v = [f'f{i}', 'y0', 'y1', 'l0', 'l1', 'e0', 'e1', f'x{i}'][:ways] + [f'f{i}'] * (8 - ways)
