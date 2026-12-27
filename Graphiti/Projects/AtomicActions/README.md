@@ -221,10 +221,21 @@ then refines the first one, for all ports and every pinout.
 | `Nodes.lean`, `Words.lean`, `Rtlil.lean`, `Parts.lean` | Every wire of both netlists as a node: a gate with four inputs over other nodes |
 | `Model.lean`, `Check.lean` | All nodes in two numbers; the small memories |
 | `Equivalent.lean` | `equivalent`: each execution of the mapped netlist has one of the other with the same values on all ports; `Checked.refines` |
+| `Runs.lean` | `Netlist.reactive`: a mapped netlist has executions, for all inputs |
 | `Load.lean`, `Print.lean` | `ecp5_netlist`: a mapped netlist and its proof from two files; a file for the place and route tool |
 | `cells.py`, `question.lean`, `find.py` | From the output of Yosys to these two files |
 
-`Examples/RunningTotalMapped.lean` is the first example.  A netlist with block memories is not covered: they stay outside, at its ports.
+`Examples/RunningTotalMapped.lean` is a small example.  Then the two processors, whose data are in `Examples/Rv32/mapped/`:
+
+| File | Contents |
+|---|---|
+| `Examples/Rv32/Pipeline/Mapped.lean`, `Examples/Rv32/Dual/Mapped.lean` | `mapped_realizes`: the parts do what the proved netlist does.  The kernel needs several minutes and 7 GB for each |
+| `Examples/Rv32/Mapped.lean` | `withMemories_mapped`: the same when memories answer the requests |
+| `Examples/Rv32/MappedCorrect.lean` | `mapped_with_memories`: **the parts, with memories at their ports, run one instruction at a time** |
+
+`Checked` does not cover block memories, or memories that are read at the clock: they stay outside, at the ports of the netlist that is compared.
+The chip with its memories inside is in `Ecp5/Blocks.lean` and `Examples/Rv32/Dual/Chip.lean`.
+Lake does not see a change of the data files (`.cells`, `.proof`): delete the `.olean` of the Lean file that reads them.
 
 `measure/` has the scripts that map these netlists to an ECP5, test them and time them.
 

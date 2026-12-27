@@ -329,6 +329,21 @@ Do not prove the new netlist from the start.  Example: `Dual/Fast.lean` and `Dua
 - What helped: the latest signal goes into the last gate; compute both cases before; share a memory port between equal reads;
   stage a comparison.  See `notes/methods.md`, section 13.
 
+### Down to the parts of an ECP5
+
+Let Yosys map the netlist, and let the kernel compare (`Ecp5/`).  Example: `Examples/RunningTotalMapped.lean`; for a processor, `measure/map.sh` does steps 1 to 3.
+
+1. Map the proved netlist alone, without its block memories, and run `setundef -init -zero` before: otherwise Yosys can start a register
+   at 1 that is 0 in the proof.
+2. `cells.py` writes the parts (`.cells`), `question.lean` what has to be found (add the design to its list), and `find.py` the proof (`.proof`).
+   It must print `not equal: 0`.
+3. `ecp5_netlist mapped from "file" of rtl` gives `mapped.checked`.  Then use `equivalent`, or `mapped.checked.refines` for a `circuit`.
+4. Also check `mapped.clockedBy`, and `mapped.runs` (there are executions; use `Netlist.runs_of_quick` for a big netlist).  `Checked` does not say either.
+
+- If a `sweep` theorem fails, the proof file is wrong, not the netlist: check each step in Python first, it is much faster.
+- If `find.py` cannot do a wide cone, map again with another wire delay (`abc9 -W`): another cut is often easier.
+- Measure and test the netlist that is proved (`Netlist.file`), not another run of the mapper.
+
 ## Checks before you report
 
 1. `#print axioms rtl_lowers` prints only `propext`, `Classical.choice`, `Quot.sound`.

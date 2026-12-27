@@ -776,4 +776,13 @@ so a design in the middle would have been the same proof twice.  Findings:
   function that this repository already used to import files of Yosys (`decodeCellSpec`), so the printer is checked against the reader that
   the other proofs trust.  Two things change on the way, and `numbered_valid` says that they mean nothing: cells get distinct names, and a memory with one
   write port gets an explicit priority mask.  A few names of nets help the mapper; they are in another file (`hints.json`), outside the proof.
-- **What is not proved**: progress; and the mapping to the ECP5 (`measure/map.sh`).
+- **The parts of the ECP5** (`Ecp5/`, `Pipeline/Mapped.lean`, `Dual/Mapped.lean`).  Yosys maps the netlist, and the kernel compares the result with the
+  proved netlist.  Both become one list of gates with four inputs (nodes), in two big numbers, so that the kernel reads a node with a shift.  An
+  untrusted program (`find.py`) guesses by simulation which nodes are equal, and which register is which.  Each step of the proof is one equality:
+  a truth table over at most 12 nodes (20 in a few steps) that are already known.  The registers are equal by induction over time, and the
+  small memories bank by bank.
+  *Why not LRAT*: the steps are small, so a table is shorter than a proof by clauses, and the kernel computes it with a few operations on
+  big numbers.  Five cones in each processor have too many inputs for a table; for these, `find.py` adds the gates of a decision diagram, and each one is a small step.
+  *What the kernel likes*: numbers built in rows of 256 nodes, because each change copies the whole number; the proved netlist as a literal, because
+  computing `fast` takes 24 s each time; and one theorem after the other (`Elab.async false`), because all at once need 29 GB.
+- **What is not proved**: progress; and what comes after the parts (place and route, the bitstream).
