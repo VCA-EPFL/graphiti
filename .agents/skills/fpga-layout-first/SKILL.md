@@ -11,7 +11,8 @@ chip had 164 MHz, because its slow wires took 960 ps. No placement repaired that
 One direction is not enough:
 
 - **Only top down**, the plan is a wish: it does not know that a memory needs 4.1 ns, or that a loop has a gate too many.
-- **Only bottom up**, the units are fast and the design is not. A core with 235 MHz and a register file with 243 MHz gave 186 MHz together: the signals between them were in neither test.
+- **Only bottom up**, the units are fast and the design is not. A core with 235 MHz and a register file with 243 MHz gave 186 MHz together: in both tests the other side was a register, so each used
+  almost the whole cycle.
 
 So go down with budgets, up with measurements, and **take each surprise back to the level that can repair it**. Expect several rounds; a round for one unit takes minutes.
 
@@ -30,7 +31,9 @@ So go down with budgets, up with measurements, and **take each surprise back to 
 
 ## Up: each unit alone
 
-Take the unit out of the design **with its hard block and with the logic at its border**; the neighbours become registers. Then, for one unit at a time:
+Take the unit out of the design **with its hard block and with the logic at its border**. **Do not replace the neighbours by registers**: then each input is there at the start of the cycle, each
+unit uses the whole cycle, and two such units do not fit together. Give each input the time and the place of its contract (a register, then as many gates and tiles as the neighbour needs), and
+each output the time that the neighbour still needs. Say what is inside when you give a number for a unit. Then, for one unit at a time:
 
 1. **What does the logic alone allow?** The slowest path with one fixed time for each wire (450 ps). If that misses the clock, do not place anything.
 2. **Trace the slowest path gate by gate, and say in words what it does.** "It hashes the address to compare a tag" shows the repair; "7 gates" does not.
@@ -48,7 +51,7 @@ Take the unit out of the design **with its hard block and with the logic at its 
 | the same, but many unrelated paths are equally slow | the architecture. The unit is at its limit; more placing gives 1 to 3 % |
 | several starts of the search end at the same number | a path, not the placement |
 | the search moves cells far from your plan | the plan: it forgot what these cells are connected to |
-| the units are fast, together they are not | the contracts: what crosses in the middle of a cycle, and how far |
+| the units are fast, together they are not | the contracts: add up, for each signal that crosses, the time before the border and the time after it. More than a cycle: move the border |
 | a hard block is faster in another mode, the design is slower | the contract of that block: its output may leave later, and from a fixed place |
 | the repair costs cycles | the top: cycles x period, on real programs |
 | the router never finishes, always with the same few conflicts | two things in one place, or a tile that asks for more wires than it has. Print these wires; do not try other seeds |
