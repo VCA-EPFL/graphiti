@@ -1,23 +1,46 @@
 ---
 name: ecp5-place-route
-description: Synthesis, placement and routing for a Lattice ECP5 (LFE5U-85F) that make a proved Graphiti netlist faster than nextpnr does, with a floorplan made by hand from the data flow, fan-out and geometry, and a chip that Lean checks at the end. Use when asked to place, route, floorplan or speed up the clock of a design on an ECP5, or to replace the chip of a proof.
+description: Fast designs for a Lattice ECP5 (LFE5U-85F), made for the chip from the start - levels of logic, slices, wires, fan-out and hard blocks - then mapped, placed by a hand-made floorplan and routed, with Lean checks that say what is wrong at each step. Use when asked for a high clock (Fmax), for bottlenecks, or to map, place, route or floorplan a design on an ECP5, or to replace the chip of a proof.
 ---
 
-# Place and route for an ECP5
+# Fast designs for an ECP5
 
-You decide where the parts of a design go; small programs do the exact work (legal places, wires, delays). Nothing here has to be trusted: at the end Lean reads the text of the chip
-and proves that it is the netlist (`Graphiti/Projects/AtomicActions/Ecp5/Placed.lean`). So try anything; the proof finds mistakes. It does not say how fast the chip is: that comes
-from the delays of Project Trellis.
+You decide what a cycle does and where its parts go; small programs do the exact work (legal places, wires, delays), and Lean says whether the result is still right. Nothing here has to
+be trusted for correctness. Lean does not say how fast the chip is: that comes from the delays of Project Trellis.
+
+**First read `references/ecp5-fabric.md`**: what a slice can do, what it reaches, what fits in one cycle, and how to design for a clock. The clock is decided there. Place and route then
+win 10 to 20 %.
+
+## Find the bottleneck
+
+1. `run.sh loops DIR first NAMES.json MHZ`: the paths that are too slow even with 500 ps for each wire. **These need another netlist.** With 330 ps: the best that can be hoped for.
+2. If this list is empty and the clock is still too low, it is the placement: `run.sh plan` shows the slowest paths by name.
+3. For each group of paths, read "Design for a clock", point 3, and write down the choices. If one of them costs cycles, **count them on real programs first**: a small model of the pipeline
+   over the instructions that were run is enough, such as
+   `measure/cycles.py`. Compare it with a known design first.
+4. Compare by time (cycles / clock), not by clock.
+
+An example, for the processor with two instructions per cycle at 150.6 MHz: for 200 MHz, 63 of 1476 pairs of registers are too slow. They are five loops:
+
+| Loop | Too slow because | A cut | Cycles |
+|---|---|---|---|
+| block memory to loaded word | 4.3 ns without the output register | output register, align in the next cycle | + 8 % |
+| result to operands | a gate for "is it the loaded word?" before the adder | goes away with the cut above | 0 |
+| result to write enable of the memory | the address check after the adder | check one cycle later | about 0 |
+| guess to "wrong" to stop | 8 levels | decide one cycle later | + 2 % |
+| fetched words to pairing, guess to next guess | 6 or 7 levels | decode one cycle before | + 2 % |
+
+Together about 13 % more cycles for a third more clock. **This is an estimate**: the cycles come from `cycles.py`, and none of it is built. To delay every result by a cycle would cost 39 %, and
+win nothing.
 
 ## Steps
 
-1. **Synthesis.** `.agents/skills/lower-actions-to-rtlil/SKILL.md`, "Down to the parts of an ECP5". The clock is mostly decided there: look for the loops with the most gates before you
-   place anything.
+1. **Synthesis.** `.agents/skills/lower-actions-to-rtlil/SKILL.md`, "Down to the parts of an ECP5".
 2. `run.sh prepare DIR MAPPED.json`: tables of the chip, and nextpnr's placement. Only its packing and its pads are used later.
 3. **The floorplan** (below): `run.sh plan DIR NAME PLAN.py NAMES.json`. Read its picture and its slowest paths, correct the plan, repeat. One round takes a minute.
 4. `run.sh improve DIR NAME BETTER 600 SEED`: exchanges neighbours. Try some seeds and heats (30 to 80) at the same time; keep those with a short longest path *and* few wires.
 5. `run.sh route DIR BETTER 1.15`: also with 1.07, 1.1 and 1.2. The same placement gives clocks that differ by 5 %.
-6. `run.sh finish DIR BETTER`, then the proof (below).
+6. `run.sh finish DIR BETTER`, then `run.sh check`, then the proof (below).
 
 Also run steps 4 and 5 from nextpnr's own placement (`improve DIR first BETTER`) and keep the faster chip. For the processor that was 150.6 MHz, against 146.2 MHz from the
 floorplan and 120 to 132 MHz from nextpnr alone. A floorplan without step 4 gave 118.4 MHz. What the plan gives for sure is understanding: which loop limits the clock, and what to
@@ -39,19 +62,8 @@ processor would reach 191 MHz, but its slow wires take about 740 ps: shorten the
 5. **Seat the most critical cells first** (`first` in the plan), the long carry chains before all.
 6. **Read the slowest paths by name.** A long wire has a reason: a cell in the wrong block (often a last gate that is in one slice with an uncritical register), or no room.
 
-## Facts about the chip
+## Routes
 
-| From a register to a table | ps |
-|---|---|
-| same tile | 210 |
-| next tile | 400 |
-| 6 tiles along the row / along the column | 640 / 840 |
-| 12 tiles along the row / along the column | 960 / 1100 |
-
-- A block memory needs 4.1 ns from the clock to its output: its data may go through two gates, close to it.
-- Fan-out itself costs about 2 ps for each input. What costs time is that many ends need many of the good wires in one place: connections of nets with 11 to 24 inputs are 270 ps
-  slower than the best possible one, those with 1 or 2 inputs are not slower. More room helps; copies of the driver do not have to.
-- 8 tables that share their controls are one tile: put the registers of the controls in it too.
 - Uncritical wires over long distances have to take the wires of 6 tiles. A chain of more than 63 switches is correct, but Lean does not follow it (`portsFit` fails).
 
 ## What nextpnr gets wrong
@@ -61,8 +73,33 @@ processor would reach 191 MHz, but its slow wires take about 740 ps: shorten the
 - **Wires that leave through `F5` have no delay in it.** `audit.py` shows both figures. Compare designs by the second one.
 - **After it reads a design again, it forgets the constants on unconnected inputs of block memories.** The chip would be wrong. `ties.py` puts them back; the proof found this.
 
+## The proof in the loop
+
+Do not keep the proof for the end. After each step, run the cheapest check that can fail, read what it says, and go back to the step that it names.
+
+| After | Check | Time | What a failure says |
+|---|---|---|---|
+| a new idea for the registers | a prototype, with the random programs and random delays of `measure/test.sh` | 2 min | the first program with a wrong result. It has no proof: errors get through |
+| new registers | the invariant in Lean, **before** the gates are optimized | | the case that does not hold: often a real error, such as an answer that nobody asked for |
+| new equations, same registers | the new ones imply the old ones (`Fast.implies_old`) | 1 min | the wire whose equation differs |
+| mapping | `find.py` | 1 min | `not equal: N`, with the nodes. Nothing to place before this is 0 |
+| `finish` | `run.sh check DIR NAME .../measure/check.lean .../mapped/fast.cells NAMES.json` | 40 s | part, pin, tile, the wire that should be there and the one that is |
+| `check` says "right" | the kernel, below | 5 min | nothing should fail here; it does not say where |
+
+What `check` says, and where to go:
+
+- *no block memory has the output*, or *a pin that has to be constant is not*: the constants of the block memories are lost. `ties.py`.
+- *its route ends at ..., which drives nothing here*: a switch is missing or wrong. `route.cc`, or `inject.py` lost it.
+- *the inputs are right, but its table is ...*: inputs were exchanged without the table. `inject.py`; for a carry chain or a small memory they must never be exchanged.
+- *the input ... is not in the netlist*, for two parts at once: two cells have changed places. `apply.py`, or the proposal of `wires.py`.
+- *over more than 63 switches*: right, but Lean does not follow it. Route again with another growth.
+- *does not have the clock*: a clock switch. *Lean does not know one of its settings*: a new kind of tile or mode; it has to be added to the model (`Graphiti/Projects/Ecp5`), which is a
+  decision for the user.
+
+If a check fails for a design that works in simulation, believe the check. So far it was right each time.
+
 ## The proof
 
 For the processor: copy `NAME.config` and `NAME.wires` to `mapped/chip.config` and `mapped/chip.wires`. Lake does not see that they changed, so also change `Dual/Placed/Text.lean`: the
 number of parts in `sizes` (300 tiles each; the build tells if it is wrong). Then divide `tiles 0 n` and `clocks 0 n` over the files `Part*.lean`, about 2 minutes for each,
-give the numbers to `kernel_all` in `Dual/Placed.lean`, and build that. If a check is false, find out which wire it is about before you change a proof: so far it was always the chip.
+give the numbers to `kernel_all` in `Dual/Placed.lean`, and build that. If a check is false, `run.sh check` says which wire it is about.

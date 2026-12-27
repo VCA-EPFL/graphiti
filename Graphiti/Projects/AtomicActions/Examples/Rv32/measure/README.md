@@ -15,6 +15,8 @@ Nothing here is part of a proof.  These files run a processor on programs, and m
 
 - `chip.sh`: the whole chip, `../Dual/OnFpga.lean`, with its memories inside: 40 programs through its pins, again with devices that are ready at random, and its clock.
   `chip.lean` writes the parts, with a program in the memories, `chip.cc` is what is around the chip, and `dp16kd.v` a model of the block memory.
+- `check.lean`: is a routed chip the netlist?  The checks of `../Dual/Placed.lean`, but compiled: 40 seconds, and each fault with its part, pin and wire.
+- `cycles.py`: a rough model of the pipeline, to count what a change would cost before it is built.
 - `plan.py`: a floorplan of that chip, made by hand, and `signals.py`, which gives its wires their names again.  Both are for the skill `.agents/skills/ecp5-place-route`.
 
 The scripts need Yosys and nextpnr-ecp5 (`pip install yowasp-yosys yowasp-nextpnr-ecp5`), `g++` and Python.  `programs/*.bin` are the `.c`

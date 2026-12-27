@@ -66,36 +66,41 @@ def tablesOf (dev : Device) (l : List Block) (size : Nat) : Array Table := Id.ru
 /-- The number of tiles that the kernel reads in one step. -/
 def partSize : Nat := 300
 
-elab "ecp5_placement " c:ident " on " d:ident " from " f:str " with " g:str : command => do
-  let conf ← ofExcept (readChecked (← fileHere f.getString))
-  let prop ← ofExcept (readProposal (← fileHere g.getString))
-  let name := (← getCurrNamespace) ++ c.getId
-  let devName ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo d
-  let some dev := [(``lfe5u25, lfe5u25), (``lfe5u85, lfe5u85)].lookup devName | throwError "this device is not known"
+/-- The placement that a text and a proposal describe. -/
+def placementOf (dev : Device) (conf : Configuration) (prop : Proposal) : Except String Placement := do
   let l := conf.layout
   let ties := find (tiesOf dev l.others [])
   let mems := l.memories.flatMap fun b => (b.memory ties).getD []
   let numbers ← prop.blocks.toList.mapM fun w => match mems.find? fun m => (m.a.out ++ m.b.out).contains w with
     | some m => pure m.number
-    | none => throwError "no block memory has the output {w}"
+    | none => throw s!"no block memory has the output {w % 512} of the tile X{w / 512 % 256 - 8}/Y{w / 512 / 256 - 8}: the proposal is wrong, or one of the pins that have to be constant is not (ties.py)"
   let tables := tablesOf dev (l.others ++ l.logic.toList) partSize
   let mut table := tables.back!
   for (w, n) in prop.extra do table := table.add 1 [(w, n)] id
   let most := prop.wires.foldl (fun n a => max n (a.1 / 512)) 0
   let mut wires := blankTable (Array.range (most + 1))
   for (n, w) in prop.wires do wires := wires.add 1 [(n, w + 3)] id
-  let some clock := prop.wires[0]? | throwError "no wires"
+  let some clock := prop.wires[0]? | throw "no wires"
+  return ⟨dev, l, tables.toList, partSize, prop.extra.toList, table, wires, numbers, clock.2, prop.pads.toList⟩
+
+elab "ecp5_placement " c:ident " on " d:ident " from " f:str " with " g:str : command => do
+  let conf ← ofExcept (readChecked (← fileHere f.getString))
+  let prop ← ofExcept (readProposal (← fileHere g.getString))
+  let name := (← getCurrNamespace) ++ c.getId
+  let devName ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo d
+  let some dev := [(``lfe5u25, lfe5u25), (``lfe5u85, lfe5u85)].lookup devName | throwError "this device is not known"
+  let p ← ofExcept (placementOf dev conf prop)
   let T := mkConst ``Table
   let constant (n : Lean.Name) (type value : Expr) : CommandElabM Expr := do
     define (name ++ n) type value
     return mkConst (name ++ n)
-  let logic ← constant `logic (toTypeExpr (Book Block)) (raw (toExpr l.logic))
-  let layout ← constant `text (mkConst ``Layout) (mkApp3 (mkConst ``Layout.mk) logic (longList l.others) (longList l.memories))
+  let logic ← constant `logic (toTypeExpr (Book Block)) (raw (toExpr p.layout.logic))
+  let layout ← constant `text (mkConst ``Layout) (mkApp3 (mkConst ``Layout.mk) logic (longList p.layout.others) (longList p.layout.memories))
   let mut steps : Array Expr := #[]
-  for i in [0:tables.size] do steps := steps.push (← constant (.mkSimple s!"table{i}") T (raw (toExpr tables[i]!)))
+  for (t, i) in p.tables.zipIdx do steps := steps.push (← constant (.mkSimple s!"table{i}") T (raw (toExpr t)))
   let list := steps.foldr (init := mkApp (mkConst ``List.nil [0]) T) fun t l => mkApp3 (mkConst ``List.cons [0]) T t l
-  define name (mkConst ``Placement) <| mkAppN (mkConst ``Placement.mk) #[mkConst devName, layout, list, mkConst ``partSize, raw (toExpr prop.extra.toList),
-    ← constant `full T (raw (toExpr table)), ← constant `wires T (raw (toExpr wires)), raw (toExpr numbers), raw (toExpr clock.2), raw (toExpr prop.pads.toList)]
+  define name (mkConst ``Placement) <| mkAppN (mkConst ``Placement.mk) #[mkConst devName, layout, list, mkConst ``partSize, raw (toExpr p.extra),
+    ← constant `full T (raw (toExpr p.table)), ← constant `wires T (raw (toExpr p.wires)), raw (toExpr p.numbers), raw (toExpr p.clock), raw (toExpr p.pads)]
   define (name ++ `contents) (toTypeExpr (List (Nat × Nat))) (raw (toExpr conf.contents.toList))
 
 end Graphiti.Ecp5

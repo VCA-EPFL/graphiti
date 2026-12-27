@@ -61,7 +61,7 @@ def program(seed, small=False):
     return struct.pack('<%dI' % len(code), *code)
 
 
-def run(binary, trace=None, small=False):
+def run(binary, trace=None, small=False, seen=None):
     """The word that the program stores to the device."""
     m = list(struct.unpack('<%dI' % (len(binary) // 4), binary)) + [0] * (16384 - len(binary) // 4)
     p = m[:] if small else m
@@ -69,6 +69,7 @@ def run(binary, trace=None, small=False):
     sx = lambda v, n: (v & (1 << n) - 1) - ((v >> n - 1 & 1) << n)
     while True:
         i = p[pc >> 2 & 16383]
+        if seen: seen(pc, i)
         op, f, rd, a, b = i & 127, i >> 12 & 7, i >> 7 & 31, x[i >> 15 & 31], x[i >> 20 & 31]
         next, v = pc + 4 & M, None
         if op in (0x13, 0x33):

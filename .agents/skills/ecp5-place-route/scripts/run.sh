@@ -5,10 +5,12 @@
 #   improve DIR FROM NAME [SECONDS SEED HEAT WIRE CROWD]   NAME: FROM (or first) after exchanges of cells; prints the longest path that is to be expected
 #   route DIR NAME [GROWTH]                                the wires; a smaller GROWTH is slower and often better: 1.07 to 1.3
 #   finish DIR NAME                                        NAME.config for the chip and NAME.wires for Lean, with the clock that nextpnr's rules give
+#   check DIR NAME CHECK.lean CELLS [NAMES.json]           is this chip the netlist?  Each fault with its part, pin and wire; about 40 seconds
+#   loops DIR NAME NAMES.json MHZ [WIRE]                   the paths that no placement can make fast enough (NAME: first, or a placement)
 #   NEXTPNR: the program to use.  ARGS: more arguments for the first placement, such as --lpf pins.lpf.  ECP5_DB: the database of Project Trellis, if Python does not find it.
 set -e; export LC_ALL=C; here=$(dirname "$(realpath "$0")"); N=${NEXTPNR:-yowasp-nextpnr-ecp5}; chip="--85k --speed 8 --freq 150 --timing-allow-fail"
 py() { local p=$1; shift; python3 "$here/$p.py" "$@"; }
-[ $# -ge 3 ] || { sed -n '2,8s/^# *//p' "$0"; exit 1; }
+[ $# -ge 3 ] || { sed -n '2,10s/^# *//p' "$0"; exit 1; }
 step=$1; mkdir -p "$2"; full=(); for a in "${@:3}"; do [ -f "$a" ] && a=$(realpath "$a"); full+=("$a"); done; cd "$2"; set -- "${full[@]}"
 net() { py apply first.json "$1.pos" "$1.json"; py netlist "$1.json" first.json first.sdf "$1.net" > /dev/null; }
 case $step in
@@ -25,5 +27,7 @@ finish)
   py inject "$1.json" first.json first.sdf "$1.routes" "$1.in.json"
   $N $chip --json "$1.in.json" --write "$1.done.json" --textcfg "$1.raw.config" --sdf "$1.done.sdf" --no-pack --no-place --router router1 > "$1.log" 2>&1 || { tail -5 "$1.log"; exit 1; }
   py ties first.json first.config "$1.done.json" "$1.raw.config" "$1.config"; py wires mapped.json "$1.done.json" "$1.wires"; py audit "$1.done.json" "$1.done.sdf";;
+check) r=$(git -C "$here" rev-parse --show-toplevel); d=$PWD; cd "$r"; lake env lean --run "$2" "$3" "$d/$1.config" "$d/$1.wires" ${4:+"$4"};;
+loops) py loops "$2" mapped.json "$1.json" "$1.net" "$3" ${4:-500};;
 *) echo "no step $step"; exit 1;;
 esac
