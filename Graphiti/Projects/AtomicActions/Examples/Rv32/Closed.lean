@@ -53,18 +53,20 @@ structure Traffic.Is (c : Traffic) (b : List (Ev String)) : Prop where
   devices : (b.filter fun e => (toImem e).isNone && (toDmem e).isNone) = c.devices
 
 /-- `s` are the states of a memory: its words, and the answers that it still has to give. -/
-def ServesBy {Q : Type} [Request Q] (s : Nat → Mem × List Word) (init : Mem) (ask : Nat → List Q) (give : Nat → List Word) :
-    Prop :=
-  (memory Q init "mem").init_state (s 0) ∧ ∀ t, (memory Q init "mem").evFires (exchange (give t) (ask t)) (s t) (s (t + 1))
+def ServesBy {Q : Type} [Request Q] (s : Nat → Mem × List Word) (init : Mem) (ask : Nat → List Q) (give : Nat → List Word)
+    (has : Word → Bool := fun _ => true) : Prop :=
+  (memory Q init "mem" has).init_state (s 0) ∧ ∀ t, (memory Q init "mem" has).evFires (exchange (give t) (ask t)) (s t) (s (t + 1))
 
 /-- The devices see this event. -/
 abbrev Visible (e : Ev String) : Prop := e.ref = .inp ↑"mmio_resp" ∨ e.ref = .out ↑"mmio_req"
 
 /-- **A memory** that starts with the contents `init`.  In cycle `t` it gives the answers `give t` and then takes the requests
 `ask t`.  It does what the module `memory` does, so it answers in order, with the word that the older stores left there.
+For an address that it does not have (`has`), the answer is any word.
 It may refuse a request, and it may answer after any number of cycles, but not in the cycle in which it takes the request. -/
-def Serves {Q : Type} [Request Q] (init : Mem) (ask : Nat → List Q) (give : Nat → List Word) : Prop :=
-  ∃ s : Nat → Mem × List Word, ServesBy s init ask give
+def Serves {Q : Type} [Request Q] (init : Mem) (ask : Nat → List Q) (give : Nat → List Word)
+    (has : Word → Bool := fun _ => true) : Prop :=
+  ∃ s : Nat → Mem × List Word, ServesBy s init ask give has
 
 /-! ## One cycle -/
 
@@ -72,30 +74,32 @@ section
 
 variable {S : Type} {m : StringModule S}
 
-variable {P : StringModule S} {prog data : Mem} {i d : Mem × List Word} {s s' : S}
+variable {P : StringModule S} {prog data : Mem} {has : Word → Bool} {i d : Mem × List Word} {s s' : S}
 
-theorem sys_step {x y : SysState S} (h : SysStep P x y) : Does (system P prog data).toModule x [] y := by
-  obtain ⟨r, hr, h⟩ := (system_step (prog := prog) (data := data)).mpr h
+theorem sys_step {x y : SysState S} (h : SysStep has P x y) : Does (system P prog data has).toModule x [] y := by
+  obtain ⟨r, hr, h⟩ := (system_step (prog := prog) (data := data) (has := has)).mpr h
   exact .rule hr h
 
-theorem sys_own {i d} {s s' : S} (h : Does P s [] s') : Does (system P prog data).toModule (i, d, s) [] (i, d, s') :=
-  h.ind (Q := fun s l s' => l = [] → Does (system P prog data).toModule (i, d, s) [] (i, d, s')) (fun _ _ => .refl)
+theorem sys_own {i d} {s s' : S} (h : Does P s [] s') : Does (system P prog data has).toModule (i, d, s) [] (i, d, s') :=
+  h.ind (Q := fun s l s' => l = [] → Does (system P prog data has).toModule (i, d, s) [] (i, d, s')) (fun _ _ => .refl)
     (by simp) (fun _ hr _ _ _ _ hs ih h => (sys_step (.cpu hr hs)).trans (ih h)) rfl
 
-theorem mem_gives {Q : Type} [Request Q] {init : Mem} {v} {x y : Mem × List Word} :
-    (memory Q init "mem").evStep (.out (port "mem" "resp") v) x y ↔ ∃ w, v = ⟨Word, w⟩ ∧ x = (y.1, w :: y.2) := by
-  simp [memory, PortList.Fires, eq_comm]
+theorem mem_gives {Q : Type} [Request Q] {init : Mem} {has : Word → Bool} {v} {x y : Mem × List Word} :
+    (memory Q init "mem" has).evStep (.out (port "mem" "resp") v) x y ↔ ∃ w, v = ⟨Word, w⟩ ∧ x = (y.1, w :: y.2) := by
+  simp only [memory, primN_out, PortList.Fires]
+  grind
 
-theorem mem_takes {Q : Type} [Request Q] {init : Mem} {v} {x y : Mem × List Word} :
-    (memory Q init "mem").evStep (.inp (port "mem" "req") v) x y ↔
-      ∃ q w, v = ⟨Q, q⟩ ∧ (∀ a, Request.loads q = some a → w = x.1 a) ∧ y = (Request.write x.1 q, x.2 ++ [w]) := by
-  simp [memory, PortList.Fires, eq_comm]
+theorem mem_takes {Q : Type} [Request Q] {init : Mem} {has : Word → Bool} {v} {x y : Mem × List Word} :
+    (memory Q init "mem" has).evStep (.inp (port "mem" "req") v) x y ↔
+      ∃ q w, v = ⟨Q, q⟩ ∧ (∀ a, Request.loads q = some a → has a = true → w = x.1 a) ∧ y = (Request.write x.1 q, x.2 ++ [w]) := by
+  simp only [memory, primN_inp, PortList.Fires]
+  grind
 
 /-- One event of the processor. -/
 theorem sys_event {e : Ev String} {i i' d d' : Mem × List Word} (h : P.evStep e s s')
-    (hi : (memory Word prog "mem").evFires (toImem e).toList i i') (hd : (memory DMemReq data "mem").evFires (toDmem e).toList d d')
+    (hi : (memory Word prog "mem").evFires (toImem e).toList i i') (hd : (memory DMemReq data "mem" has).evFires (toDmem e).toList d d')
     (he : toImem e = none → toDmem e = none → Visible e) :
-    Does (system P prog data).toModule (i, d, s) (([e].filter fun e => (toImem e).isNone && (toDmem e).isNone).map Ev.toIO)
+    Does (system P prog data has).toModule (i, d, s) (([e].filter fun e => (toImem e).isNone && (toDmem e).isNone).map Ev.toIO)
       (i', d', s') := by
   match e with
   | .inp p v =>
@@ -120,7 +124,7 @@ theorem sys_event {e : Ev String} {i i' d d' : Mem × List Word} (h : P.evStep e
     · subst h₁
       simp at hi hd ⊢
       obtain ⟨q, w, rfl, hw, rfl⟩ := mem_takes.mp hi
-      obtain rfl := hw _ rfl
+      obtain rfl := hw _ rfl rfl
       exact hd ▸ sys_step (.ireq h)
     by_cases h₂ : p = ↑"dbus_req"
     · subst h₂
@@ -134,9 +138,9 @@ theorem sys_event {e : Ev String} {i i' d d' : Mem × List Word} (h : P.evStep e
 
 /-- **One cycle** of a processor and its memories: the events can come in any order. -/
 theorem system_cycle {b : List (Ev String)} {i i' d d' : Mem × List Word} (h : Does P s (b.map Ev.toIO) s')
-    (hi : (memory Word prog "mem").evFires (b.filterMap toImem) i i') (hd : (memory DMemReq data "mem").evFires (b.filterMap toDmem) d d')
+    (hi : (memory Word prog "mem").evFires (b.filterMap toImem) i i') (hd : (memory DMemReq data "mem" has).evFires (b.filterMap toDmem) d d')
     (hb : ∀ e ∈ b, toImem e = none → toDmem e = none → Visible e) :
-    Does (system P prog data).toModule (i, d, s) ((b.filter fun e => (toImem e).isNone && (toDmem e).isNone).map Ev.toIO)
+    Does (system P prog data has).toModule (i, d, s) ((b.filter fun e => (toImem e).isNone && (toDmem e).isNone).map Ev.toIO)
       (i', d', s') := by
   induction b generalizing s i d with
   | nil => cases hi; cases hd; exact sys_own h
@@ -156,21 +160,21 @@ end
 
 /-- **A processor with its memories runs one instruction at a time**, as far as the devices can see.  The processor and
 the memories only have to follow their specifications in each cycle. -/
-theorem with_memories {dev : Word → Bool} {prog data : Mem} {c : Nat → Traffic} {b : Nat → List (Ev String)}
+theorem with_memories {dev has : Word → Bool} {prog data : Mem} {c : Nat → Traffic} {b : Nat → List (Ev String)}
     (hb : ∀ t, (c t).Is (b t))
     (hc : ∀ t, ∀ e ∈ (c t).devices, Visible e)
     (cpu : ∃ s : Nat → Generalized, (generalized dev).init_state (s 0) ∧
       ∀ t, Does (generalized dev) (s t) ((b t).map Ev.toIO) (s (t + 1)))
     (imem : Serves prog (fun t => (c t).fetches) fun t => (c t).insns)
-    (dmem : Serves data (fun t => (c t).asks) fun t => (c t).words) :
-    ∃ s : Nat → SysState MulticycleState, (system (simple dev) prog data).toModule.init_state (s 0) ∧
-      ∀ t, Does (system (simple dev) prog data).toModule (s t) ((c t).devices.map Ev.toIO) (s (t + 1)) := by
+    (dmem : Serves data (fun t => (c t).asks) (fun t => (c t).words) has) :
+    ∃ s : Nat → SysState MulticycleState, (system (simple dev) prog data has).toModule.init_state (s 0) ∧
+      ∀ t, Does (system (simple dev) prog data has).toModule (s t) ((c t).devices.map Ev.toIO) (s (t + 1)) := by
   obtain ⟨s, start, step⟩ := cpu
   obtain ⟨i, istart, istep⟩ := imem
   obtain ⟨d, dstart, dstep⟩ := dmem
-  obtain ⟨mm, φ, sim, init⟩ := valid (dev := dev) (prog := prog) (data := data) (cm := .top)
+  obtain ⟨mm, φ, sim, init⟩ := valid (dev := dev) (prog := prog) (data := data) (has := has) (cm := .top)
   obtain ⟨x, hx, hφ⟩ := init (i 0, d 0, s 0) ⟨istart, dstart, start⟩
-  have go : ∀ t y, φ (i t, d t, s t) y → ∃ y', Does (system (simple dev) prog data).toModule y ((c t).devices.map Ev.toIO) y' ∧
+  have go : ∀ t y, φ (i t, d t, s t) y → ∃ y', Does (system (simple dev) prog data has).toModule y ((c t).devices.map Ev.toIO) y' ∧
       φ (i (t + 1), d (t + 1), s (t + 1)) y' := fun t y h =>
     sim.star ((hb t).devices ▸ system_cycle (step t) ((hb t).imem ▸ istep t) ((hb t).dmem ▸ dstep t) fun e he h₁ h₂ =>
       hc t e ((hb t).devices ▸ by simp [he, h₁, h₂])) rfl y h
@@ -199,20 +203,21 @@ def _root_.Graphiti.AtomicActions.Lowering.Pinout.devices (i : Pinout V) : Pinou
   { i with ins := i.ins.filter (·.name = ↑"mmio_resp"), outs := i.outs.filter (·.name = ↑"mmio_req") }
 
 /-- The executions of `rtl` in which the wires of the two memories behave as memories, with the contents `prog` and `data`
-at the start.  Only the wires of the devices are visible.  `c` is the traffic that the wires show. -/
-def withMemories (rtl : YosysModule) (i : Pinout V) (c : V → Traffic) (prog data : Mem) : StringModule NetEnv :=
+at the start.  `has` are the addresses of the data memory.  Only the wires of the devices are visible.  `c` is the traffic that the wires show. -/
+def withMemories (rtl : YosysModule) (i : Pinout V) (c : V → Traffic) (prog data : Mem)
+    (has : Word → Bool := fun _ => true) : StringModule NetEnv :=
   { circuit rtl i.devices with
     init_state := fun env => rtl.valid env ∧
       Serves prog (fun t => (c (i.view rtl env t)).fetches) (fun t => (c (i.view rtl env t)).insns) ∧
-      Serves data (fun t => (c (i.view rtl env t)).asks) fun t => (c (i.view rtl env t)).words }
+      Serves data (fun t => (c (i.view rtl env t)).asks) (fun t => (c (i.view rtl env t)).words) has }
 
-theorem withMemories_correct {dev : Word → Bool} {prog data : Mem} {rtl : YosysModule} {i : Pinout V} {c : V → Traffic}
+theorem withMemories_correct {dev has : Word → Bool} {prog data : Mem} {rtl : YosysModule} {i : Pinout V} {c : V → Traffic}
     {b : V → List (Ev String)} (hb : ∀ v, (c v).Is (b v))
-    (fit : i.devices.Fits (system (simple dev) prog data).toModule)
+    (fit : i.devices.Fits (system (simple dev) prog data has).toModule)
     (hc : ∀ v, (c v).devices.Perm (i.devices.handshakes v))
     (cpu : ∀ env, rtl.valid env → ∃ s : Nat → Generalized, (generalized dev).init_state (s 0) ∧
       ∀ t, Does (generalized dev) (s t) ((b (i.view rtl env t)).map Ev.toIO) (s (t + 1))) :
-    withMemories rtl i c prog data ⊑_sync downliftRV (system (simple dev) prog data).toModule := by
+    withMemories rtl i c prog data has ⊑_sync downliftRV (system (simple dev) prog data has).toModule := by
   have seen : ∀ v, ∀ e ∈ (c v).devices, Visible e := fun v e he => by
     have := (hc v).mem_iff.mp he
     simp only [Pinout.handshakes, Pinout.devices, List.mem_append, List.mem_map, List.mem_filter, decide_eq_true_eq] at this

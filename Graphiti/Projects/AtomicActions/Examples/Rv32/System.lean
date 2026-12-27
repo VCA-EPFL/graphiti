@@ -30,9 +30,9 @@ open RTLIL.GeneralizedRV32ISpec
 
 /-! ## The memory -/
 
-/-- Answers in order.  The answer to a store is any word. -/
-def memory (Q : Type) [Request Q] (init : Mem) (n : String) : Module String (Mem × List Word) :=
-  primN [(port n "req", ⟨Q, fun s q s' => ∃ w, (∀ a, Request.loads q = some a → w = s.1 a) ∧
+/-- Answers in order.  The answer to a store is any word, and so is the one to a load of an address where there is no memory (`has`). -/
+def memory (Q : Type) [Request Q] (init : Mem) (n : String) (has : Word → Bool := fun _ => true) : Module String (Mem × List Word) :=
+  primN [(port n "req", ⟨Q, fun s q s' => ∃ w, (∀ a, Request.loads q = some a → has a = true → w = s.1 a) ∧
       s' = (Request.write s.1 q, s.2 ++ [w])⟩)]
     [(port n "resp", ⟨Word, fun s w s' => s = (s'.1, w :: s'.2)⟩)] (· = (init, []))
 
@@ -44,11 +44,11 @@ variable {S : Type} (P : Module String S) (prog data : Mem)
 
 abbrev SysState (S : Type) := (Mem × List Word) × (Mem × List Word) × S
 
-/-- The processor comes last: the matrix does not depend on it. -/
-def system : Design String (SysState S) where
-  body := (memory Word prog "imem").product ((memory DMemReq data "dmem").product P)
+/-- The processor comes last: the matrix does not depend on it.  `has` are the addresses of the data memory. -/
+def system (has : Word → Bool := fun _ => true) : Design String (SysState S) where
+  body := (memory Word prog "imem").product ((memory DMemReq data "dmem" has).product P)
   cm := CM.sum (memory Word prog "imem").owns CM.readsBeforeWrite <|
-    CM.sum (memory DMemReq data "dmem").owns CM.readsBeforeWrite CM.readsBeforeWrite
+    CM.sum (memory DMemReq data "dmem" has).owns CM.readsBeforeWrite CM.readsBeforeWrite
   rules := [[⟨↑"ibus_req", port "imem" "req"⟩], [⟨port "imem" "resp", ↑"ibus_resp"⟩],
     [⟨↑"dbus_req", port "dmem" "req"⟩], [⟨port "dmem" "resp", ↑"dbus_resp"⟩]]
   ins := [(↑"mmio_resp", ⟨[], some ↑"mmio_resp"⟩)]
@@ -57,31 +57,31 @@ def system : Design String (SysState S) where
   ins_order := by check_order
   outs_order := by check_order
 
-variable {P prog data}
+variable {P prog data} {has : Word → Bool}
 
 /-- **Substitution**: the memories do not care which processor it is. -/
 theorem system_refines {I : Type} {P' : Module String I} (h : P' ⊑[CM.readsBeforeWrite] P) :
-    (system P' prog data).toModule ⊑[(system P prog data).matrix] (system P prog data).toModule :=
-  Design.refines (D := system P prog data)
+    (system P' prog data has).toModule ⊑[(system P prog data has).matrix] (system P prog data has).toModule :=
+  Design.refines (D := system P prog data has)
     (refines_cm_product_spec refines_cm_refl (refines_cm_product_spec refines_cm_refl h))
 
 /-! ## What a system does -/
 
 /-- The steps that nobody sees. -/
-inductive SysStep (P : Module String S) : SysState S → SysState S → Prop
+inductive SysStep (has : Word → Bool) (P : Module String S) : SysState S → SysState S → Prop
   | ireq {mi ai d s s' a} (h : P.evStep (.out ↑"ibus_req" ⟨Word, a⟩) s s') :
-      SysStep P ((mi, ai), d, s) ((mi, ai ++ [mi a]), d, s')
+      SysStep has P ((mi, ai), d, s) ((mi, ai ++ [mi a]), d, s')
   | iresp {mi ai d s s' w} (h : P.evStep (.inp ↑"ibus_resp" ⟨Word, w⟩) s s') :
-      SysStep P ((mi, w :: ai), d, s) ((mi, ai), d, s')
+      SysStep has P ((mi, w :: ai), d, s) ((mi, ai), d, s')
   | dreq {i md ad s s' q w} (h : P.evStep (.out ↑"dbus_req" ⟨DMemReq, q⟩) s s')
-      (hw : ∀ a, Request.loads q = some a → w = md a) :
-      SysStep P (i, (md, ad), s) (i, (Request.write md q, ad ++ [w]), s')
+      (hw : ∀ a, Request.loads q = some a → has a = true → w = md a) :
+      SysStep has P (i, (md, ad), s) (i, (Request.write md q, ad ++ [w]), s')
   | dresp {i md ad s s' w} (h : P.evStep (.inp ↑"dbus_resp" ⟨Word, w⟩) s s') :
-      SysStep P (i, (md, w :: ad), s) (i, (md, ad), s')
-  | cpu {i d s s' r} (hr : r ∈ P.internals) (h : r s s') : SysStep P (i, d, s) (i, d, s')
+      SysStep has P (i, (md, w :: ad), s) (i, (md, ad), s')
+  | cpu {i d s s' r} (hr : r ∈ P.internals) (h : r s s') : SysStep has P (i, d, s) (i, d, s')
 
 theorem system_step {s s' : SysState S} :
-    (∃ r ∈ (system P prog data).toModule.internals, r s s') ↔ SysStep P s s' := by
+    (∃ r ∈ (system P prog data has).toModule.internals, r s s') ↔ SysStep has P s s' := by
   obtain ⟨⟨mi, ai⟩, ⟨md, ad⟩, s⟩ := s
   obtain ⟨⟨mi', ai'⟩, ⟨md', ad'⟩, s'⟩ := s'
   simp only [Design.toModule, withPorts_internals, system, List.map_cons, List.map_nil,
@@ -128,7 +128,7 @@ theorem system_step {s s' : SysState S} :
         ⟨h, rfl⟩, rfl⟩
 
 theorem system_inp {q v} {s s' : SysState S} :
-    (system P prog data).toModule.evStep (.inp q v) s s' ↔
+    (system P prog data has).toModule.evStep (.inp q v) s s' ↔
       q = ↑"mmio_resp" ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ∧
         P.evStep (.inp ↑"mmio_resp" v) s.2.2 s'.2.2 := by
   obtain ⟨i, d, s⟩ := s
@@ -138,11 +138,11 @@ theorem system_inp {q v} {s s' : SysState S} :
     rw [Design.toModule, evStep_withPorts_leftover_inp (q := ↑"mmio_resp") (by simp [system])]
     simp [system, evStep_product, Ev.ref, memory]
     grind
-  · have h' : (system P prog data).ins.lookup q = none := by simp [system, lookup_cons_ite, h]
+  · have h' : (system P prog data has).ins.lookup q = none := by simp [system, lookup_cons_ite, h]
     simp [Design.toModule, evStep_withPorts_inp_none h', h]
 
 theorem system_out {q v} {s s' : SysState S} :
-    (system P prog data).toModule.evStep (.out q v) s s' ↔
+    (system P prog data has).toModule.evStep (.out q v) s s' ↔
       q = ↑"mmio_req" ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ∧
         P.evStep (.out ↑"mmio_req" v) s.2.2 s'.2.2 := by
   obtain ⟨i, d, s⟩ := s
@@ -152,35 +152,35 @@ theorem system_out {q v} {s s' : SysState S} :
     rw [Design.toModule, evStep_withPorts_leftover_out (q := ↑"mmio_req") (by simp [system])]
     simp [system, evStep_product, Ev.ref, memory]
     grind
-  · have h' : (system P prog data).outs.lookup q = none := by simp [system, lookup_cons_ite, h]
+  · have h' : (system P prog data has).outs.lookup q = none := by simp [system, lookup_cons_ite, h]
     simp [Design.toModule, evStep_withPorts_out_none h', h]
 
 end
 
 /-! ## The load buffer tells the truth
 
-`Settled b ans m M`: the memory now contains `m`, and `M` once it has run the requests that
+`Settled has b ans m M`: the memory now contains `m`, and `M` once it has run the requests that
 are still in the buffer.  Every word that the buffer keeps, now or later, is the one in `M`. -/
 
 section
 
-variable {Q : Type} [Request Q] {b b' : LoadBuffer Q} {ans : List Word} {m M : Mem}
+variable {Q : Type} [Request Q] {has : Word → Bool} {b b' : LoadBuffer Q} {ans : List Word} {m M : Mem}
 
 /-- The requests `l` are not sent yet, and `due` is what the buffer waits for. -/
-def Unsent (M : Mem) : Mem → List (Option Word) → List Q → Prop
+def Unsent (has : Word → Bool) (M : Mem) : Mem → List (Option Word) → List Q → Prop
   | m, [], [] => m = M
   | m, d :: due, q :: l =>
-    (∀ a, d = some a → Request.loads q = some a ∧ m a = M a) ∧ Unsent M (Request.write m q) due l
+    (∀ a, d = some a → Request.loads q = some a ∧ (has a = true → m a = M a)) ∧ Unsent has M (Request.write m q) due l
   | _, _, _ => False
 
-def Settled (b : LoadBuffer Q) (ans : List Word) (m M : Mem) : Prop :=
-  (∀ x ∈ b.kept, x.2 = M x.1) ∧ ∃ d₁ d₂, b.due = d₁ ++ d₂ ∧
-    List.Forall₂ (fun d w => ∀ a, d = some a → w = M a) d₁ ans ∧ Unsent M m d₂ b.out
+def Settled (has : Word → Bool) (b : LoadBuffer Q) (ans : List Word) (m M : Mem) : Prop :=
+  (∀ x ∈ b.kept, has x.1 = true → x.2 = M x.1) ∧ ∃ d₁ d₂, b.due = d₁ ++ d₂ ∧
+    List.Forall₂ (fun d w => ∀ a, d = some a → has a = true → w = M a) d₁ ans ∧ Unsent has M m d₂ b.out
 
 theorem Unsent.ask {q : Q} {d : Option Word} {M' : Mem} {f : Option Word → Option Word}
     (hf : ∀ x a, f x = some a → x = some a ∧ M' a = M a) (hM : M' = Request.write M q)
     (hd : ∀ a, d = some a → Request.loads q = some a ∧ M a = M' a) {due l}
-    (h : Unsent M m due l) : Unsent M' m (due.map f ++ [d]) (l ++ [q]) := by
+    (h : Unsent has M m due l) : Unsent has M' m (due.map f ++ [d]) (l ++ [q]) := by
   induction due generalizing m l with
   | nil => cases l <;> simp_all [Unsent]
   | cons x due ih =>
@@ -193,18 +193,18 @@ theorem Unsent.ask {q : Q} {d : Option Word} {M' : Mem} {f : Option Word → Opt
 
 /-- A new request.  `f` says which loads are discarded: those that would now be wrong. -/
 theorem Settled.ask {q : Q} {d : Option Word} {M' : Mem} {f : Option Word → Option Word}
-    {kept : List (Word × Word)} (h : Settled b ans m M)
+    {kept : List (Word × Word)} (h : Settled has b ans m M)
     (hf : ∀ x a, f x = some a → x = some a ∧ M' a = M a) (hM : M' = Request.write M q)
     (hd : ∀ a, d = some a → Request.loads q = some a ∧ M a = M' a)
     (hk : ∀ x ∈ kept, x ∈ b.kept ∧ M' x.1 = M x.1) :
-    Settled ⟨b.out ++ [q], b.due.map f ++ [d], kept⟩ ans m M' := by
+    Settled has ⟨b.out ++ [q], b.due.map f ++ [d], kept⟩ ans m M' := by
   obtain ⟨h₁, d₁, d₂, hdue, h₂, h₃⟩ := h
   refine ⟨by grind, d₁.map f, d₂.map f ++ [d], by simp [hdue], ?_, h₃.ask hf hM hd⟩
   exact List.forall₂_map_left_iff.mpr (h₂.imp fun x w hw a ha => by grind)
 
-theorem Settled.send {q : Q} (h : Settled b ans m M) (hs : b.Send q b') {w : Word}
-    (hw : ∀ a, Request.loads q = some a → w = m a) :
-    Settled b' (ans ++ [w]) (Request.write m q) M := by
+theorem Settled.send {q : Q} (h : Settled has b ans m M) (hs : b.Send q b') {w : Word}
+    (hw : ∀ a, Request.loads q = some a → has a = true → w = m a) :
+    Settled has b' (ans ++ [w]) (Request.write m q) M := by
   obtain ⟨l, hl, rfl⟩ := hs
   obtain ⟨h₁, d₁, _ | ⟨d, d₂⟩, hdue, h₂, h₃⟩ := h
   · simp [hl, Unsent] at h₃
@@ -212,8 +212,8 @@ theorem Settled.send {q : Q} (h : Settled b ans m M) (hs : b.Send q b') {w : Wor
     refine ⟨h₁, d₁ ++ [d], d₂, by simp [hdue], ?_, h₃.2⟩
     exact List.rel_append h₂ (.cons (by grind [h₃.1]) .nil)
 
-theorem Settled.answer {w : Word} (h : Settled b (w :: ans) m M) (hs : b.Answer w b') :
-    Settled b' ans m M := by
+theorem Settled.answer {w : Word} (h : Settled has b (w :: ans) m M) (hs : b.Answer w b') :
+    Settled has b' ans m M := by
   obtain ⟨d, l, hl, rfl⟩ := hs
   obtain ⟨h₁, _, d₂, hdue, h₂, h₃⟩ := h
   cases h₂ with
@@ -222,17 +222,17 @@ theorem Settled.answer {w : Word} (h : Settled b (w :: ans) m M) (hs : b.Answer 
     refine ⟨?_, _, d₂, rfl, h₂, h₃⟩
     cases d <;> simp <;> grind
 
-theorem Settled.early {q : Q} {a} (h : Settled b ans m M) (hq : Request.loads q = some a) :
-    Settled (b.ask q (some a)) ans m M := by
+theorem Settled.early {q : Q} {a} (h : Settled has b ans m M) (hq : Request.loads q = some a) :
+    Settled has (b.ask q (some a)) ans m M := by
   simpa [LoadBuffer.ask] using h.ask (f := id) (d := some a) (kept := b.kept) (by simp)
     (Request.write_load hq).symm (by grind) (by simp)
 
 end
 
 /-- After a store, the loads that are left are those of other addresses. -/
-theorem Settled.store {ans : List Word} {m M : Mem} {b : LoadBuffer DMemReq} {q : DMemReq} (h : Settled b ans m M)
+theorem Settled.store {has : Word → Bool} {ans : List Word} {m M : Mem} {b : LoadBuffer DMemReq} {q : DMemReq} (h : Settled has b ans m M)
     (hq : q.we = true) :
-    Settled ((b.forget q.addr).ask q none) ans m (Request.write M q) := by
+    Settled has ((b.forget q.addr).ask q none) ans m (Request.write M q) := by
   have hM : ∀ a, a ≠ q.addr → Request.write M q a = M a := by
     simp +contextual [Request.write, writeWord, hq]
   exact h.ask (by grind) rfl (by simp) (by simp [LoadBuffer.forget]; grind)
@@ -241,20 +241,20 @@ theorem Settled.store {ans : List Word} {m M : Mem} {b : LoadBuffer DMemReq} {q 
 
 /-- The two cores are always in the same state.  The memories of `simple` have run all the
 requests, and wait for nothing. -/
-inductive Same : SysState Generalized → SysState MulticycleState → Prop
-  | mk {mi ai md ad c ib db Mi Md} (hi : Settled ib ai mi Mi) (hd : Settled db ad md Md) :
-      Same ((mi, ai), (md, ad), ⟨c, ib, db⟩) ((Mi, []), (Md, []), c)
+inductive Same (has : Word → Bool) : SysState Generalized → SysState MulticycleState → Prop
+  | mk {mi ai md ad c ib db Mi Md} (hi : Settled (fun _ => true) ib ai mi Mi) (hd : Settled has db ad md Md) :
+      Same has ((mi, ai), (md, ad), ⟨c, ib, db⟩) ((Mi, []), (Md, []), c)
 
-variable {dev : Word → Bool} {prog data : Mem}
+variable {dev : Word → Bool} {prog data : Mem} {has : Word → Bool}
 
-instance : MatchInterface (system (generalized dev) prog data).toModule
-    (system (simple dev) prog data).toModule := by
+instance : MatchInterface (system (generalized dev) prog data has).toModule
+    (system (simple dev) prog data has).toModule := by
   apply MatchInterface_simpler <;> intro p <;> rfl
 
 /-- What the simple system does when the other one takes a step: nothing for an early load,
 and a whole transaction when the core takes a word that is kept. -/
-theorem same_step {s s' t} (h' : Same s t) (hs : SysStep (generalized dev) s s') :
-    ∃ t', Relation.ReflTransGen (SysStep (simple dev)) t t' ∧ Same s' t' := by
+theorem same_step {s s' t} (h' : Same has s t) (hs : SysStep has (generalized dev) s s') :
+    ∃ t', Relation.ReflTransGen (SysStep has (simple dev)) t t' ∧ Same has s' t' := by
   cases hs with
   | ireq h =>
     obtain ⟨hi, hd⟩ := h'
@@ -283,19 +283,17 @@ theorem same_step {s s' t} (h' : Same s t) (hs : SysStep (generalized dev) s s')
     · obtain ⟨_, ⟨q, a, hq, rfl⟩, rfl⟩ := h
       exact ⟨_, .refl, .mk hi (hd.early hq)⟩
     · obtain ⟨a, w, c, c', h₁, hk, h₂, rfl⟩ := h
-      have hw := hi.1 _ hk
+      have hw := hi.1 _ hk rfl
       dsimp only at hw
       subst hw
       exact ⟨_, .tail (.single (.ireq (simple_out.mpr ⟨_, rfl, h₁⟩)))
         (.iresp (simple_inp.mpr ⟨_, rfl, h₂⟩)), .mk hi hd⟩
     · obtain ⟨q, w, c, c', h₁, hq, hdev, hk, h₂, rfl⟩ := h
       have hw := hd.1 _ hk
-      dsimp only at hw
-      subst hw
       have hl : Request.loads q = some q.addr := by simp [Request.loads, hq]
-      refine ⟨_, .tail (.single (.dreq (simple_out.mpr ⟨_, rfl, hdev, h₁⟩) (w := _) ?_))
+      refine ⟨_, .tail (.single (.dreq (simple_out.mpr ⟨_, rfl, hdev, h₁⟩) (w := w) ?_))
         (.dresp (simple_inp.mpr ⟨_, rfl, h₂⟩)), ?_⟩
-      · simp [hl]
+      · simpa [hl] using hw
       · rw [Request.write_load hl]
         exact .mk hi hd
     · obtain ⟨q, w, c, c', h₁, hq, hdev, h₂, rfl⟩ := h
@@ -304,9 +302,9 @@ theorem same_step {s s' t} (h' : Same s t) (hs : SysStep (generalized dev) s s')
       simp [Request.loads, hq]
 
 /-- **The extra loads cannot be seen by the devices.** -/
-theorem valid {cm : CM String} : (system (generalized dev) prog data).toModule ⊑[cm]
-    (system (simple dev) prog data).toModule := by
-  refine ⟨inferInstance, Same, refines_cm_of_lockstep ?_ ?_, ?_⟩
+theorem valid {cm : CM String} : (system (generalized dev) prog data has).toModule ⊑[cm]
+    (system (simple dev) prog data has).toModule := by
+  refine ⟨inferInstance, Same has, refines_cm_of_lockstep ?_ ?_, ?_⟩
   · rintro (⟨q, v⟩ | ⟨q, v⟩) _ _ ⟨i, d, s⟩ ⟨hi, hd⟩ he
     · obtain ⟨rfl, rfl, rfl, he⟩ := system_inp.mp he
       obtain ⟨w, rfl, c, hc, rfl⟩ := generalized_inp.mp he
@@ -324,7 +322,7 @@ theorem valid {cm : CM String} : (system (generalized dev) prog data).toModule �
       obtain ⟨r, hr, h⟩ := system_step.mpr h
       exact .step _ _ _ r hr h ih
   · rintro ⟨_, _, _⟩ ⟨rfl, rfl, c, hc, rfl⟩
-    have start : ∀ {Q} [Request Q] {m : Mem}, Settled ({} : LoadBuffer Q) [] m m :=
+    have start : ∀ {Q} [Request Q] {has : Word → Bool} {m : Mem}, Settled has ({} : LoadBuffer Q) [] m m :=
       ⟨by simp, [], [], rfl, .nil, rfl⟩
     exact ⟨((prog, []), (data, []), c), ⟨rfl, rfl, hc⟩, .mk start start⟩
 
@@ -332,8 +330,8 @@ theorem valid {cm : CM String} : (system (generalized dev) prog data).toModule �
 time, as far as the devices can see. -/
 theorem system_correct {I : Type} {P : Module String I}
     (h : P ⊑[CM.readsBeforeWrite] generalized dev) :
-    (system P prog data).toModule ⊑[(system (simple dev) prog data).matrix]
-      (system (simple dev) prog data).toModule :=
+    (system P prog data has).toModule ⊑[(system (simple dev) prog data has).matrix]
+      (system (simple dev) prog data has).toModule :=
   have h' := system_refines (prog := prog) (data := data) h
   refines_cm_trans h' valid
 

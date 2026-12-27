@@ -70,27 +70,32 @@ theorem events_traffic (v : Wires) : (traffic v).Is ((events v).flatMap narrow) 
   constructor <;> simp only [events, traffic, Rv32.moves, exchange, offers, Offer.shown, List.flatMap_cons, List.flatMap_nil, and_comm] <;> repeat' split
   all_goals simp [toImem, toDmem, narrow]
 
+/-- Any netlist that follows the specification gives a run of `generalized`. -/
+theorem cpu_runs {m : YosysModule} (h : Sound spec (.line order) m pins) {env : NetEnv} (hv : m.valid env) :
+    ∃ s : Nat → Generalized, (generalized dev).init_state (s 0) ∧
+      ∀ t, Does (generalized dev) (s t) (((events (pins.view m env t)).flatMap narrow).map Ev.toIO) (s (t + 1)) := by
+  obtain ⟨Inv, h⟩ := h.cycles env hv
+  obtain ⟨s, ⟨start, h₁, h₂⟩, step⟩ := h.run_in (b := fun t => events (pins.view m env t))
+    (fun t => Pinout.offers_shown ▸ List.Perm.flatMap_right _ shuffle)
+    fun t => line_admissible offers (fun _ => rfl) (by decide) _
+  have : ∀ t, ∃ g, s t = wst Word g := fun t => by
+    induction t with
+    | zero => exact ⟨_, Prod.ext rfl (Prod.ext h₁ h₂)⟩
+    | succ t ih =>
+      obtain ⟨g, hg⟩ := ih
+      exact (wide_run narrow_step (hg ▸ step t)).imp fun _ h => h.1
+  choose g hg using this
+  refine ⟨g, by rw [hg] at start; exact start, fun t => ?_⟩
+  obtain ⟨g', h', d⟩ := wide_run narrow_step (hg t ▸ step t)
+  rwa [show g (t + 1) = g' from congrArg Prod.fst ((hg (t + 1)).symm.trans h')]
+
 /-- Any netlist that follows the specification can be connected to the memories. -/
 theorem sound_with_memories {m : YosysModule} (h : Sound spec (.line order) m pins) (prog data : Mem) :
     withMemories m pins traffic prog data ⊑_sync downliftRV (system (simple dev) prog data).toModule := by
   refine withMemories_correct events_traffic ⟨rfl, rfl, by simp [pins, Pinout.devices], by simp [pins, Pinout.devices]⟩
-    (fun v => ?_) fun env hv => ?_
-  · simp only [traffic, Rv32.moves, Pinout.handshakes, Pinout.devices, pins]
-    split <;> split <;> simp [*, Chan.fires, List.Perm.swap]
-  · obtain ⟨Inv, h⟩ := h.cycles env hv
-    obtain ⟨s, ⟨start, h₁, h₂⟩, step⟩ := h.run_in (b := fun t => events (pins.view m env t))
-      (fun t => Pinout.offers_shown ▸ List.Perm.flatMap_right _ shuffle)
-      fun t => line_admissible offers (fun _ => rfl) (by decide) _
-    have : ∀ t, ∃ g, s t = wst Word g := fun t => by
-      induction t with
-      | zero => exact ⟨_, Prod.ext rfl (Prod.ext h₁ h₂)⟩
-      | succ t ih =>
-        obtain ⟨g, hg⟩ := ih
-        exact (wide_run narrow_step (hg ▸ step t)).imp fun _ h => h.1
-    choose g hg using this
-    refine ⟨g, by rw [hg] at start; exact start, fun t => ?_⟩
-    obtain ⟨g', h', d⟩ := wide_run narrow_step (hg t ▸ step t)
-    rwa [show g (t + 1) = g' from congrArg Prod.fst ((hg (t + 1)).symm.trans h')]
+    (fun v => ?_) fun env => cpu_runs h
+  simp only [traffic, Rv32.moves, Pinout.handshakes, Pinout.devices, pins]
+  split <;> split <;> simp [*, Chan.fires, List.Perm.swap]
 
 /-- **The netlist with its memories runs one instruction at a time**, as far as the devices can see. -/
 theorem fast_with_memories (prog data : Mem) :
