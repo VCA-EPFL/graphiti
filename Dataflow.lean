@@ -13,6 +13,7 @@ import Graphiti.Core.Rewriter
 import Graphiti.Core.Dataflow.DynamaticPrinter
 import Graphiti.Core.Dataflow.Rewrites
 import Graphiti.Core.Dataflow.JSLang
+import Graphiti.Core.Dataflow.BluespecPackage
 import Graphiti.Core.Dataflow.BluespecPrinter
 
 open Batteries (AssocList)
@@ -30,6 +31,8 @@ structure CmdArgs where
   logStdout : Bool := false
   noDynamaticDot : Bool := false
   blueSpecDot : Bool := false
+  blueSpec : Bool := false
+  memSize : Nat := 1024
   parseOnly : Bool := false
   graphitiOracle : Option String := .none
   fast : Bool := false
@@ -106,6 +109,12 @@ partial def parseArgs (args : List String) : Except String CmdArgs := go CmdArgs
         go {c with tagNums := fpNum} rst
       | .none =>
         throw s!"could not parse a number: {fp}"
+    | .cons "--mem-size" (.cons fp rst) =>
+      match fp.toNat? with
+      | .some fpNum =>
+        go {c with memSize := fpNum} rst
+      | .none =>
+        throw s!"could not parse a number: {fp}"
     | .cons "-m" rst | .cons "--mids" rst =>
       go {c with mids := rst.takeWhile (λ x => !"-".isPrefixOf x)} <| rst.dropWhile (λ x => !"-".isPrefixOf x)
     | .cons "--log-stdout" rst =>
@@ -114,6 +123,8 @@ partial def parseArgs (args : List String) : Except String CmdArgs := go CmdArgs
       go {c with noDynamaticDot := true} rst
     | .cons "--bluespec-dot" rst =>
       go {c with blueSpecDot := true} rst
+    | .cons "--bluespec" rst =>
+      go {c with blueSpec := true} rst
     | .cons "--parse-only" rst =>
       go {c with parseOnly := true} rst
     | .cons "--oracle" (.cons fp rst) =>
@@ -152,6 +163,9 @@ OPTIONS
   --log-stdout        set JSON log output to STDOUT
   --no-dynamatic-dot  don't output dynamatic DOT, instead output the raw
                       dot that is easier for debugging purposes
+  --bluespec          output a Bluespec package that implements the circuit
+  --mem-size N        number of words of each memory in the Bluespec package
+                      (default: 1024)
   --bluespec-dot      output a dot with BlueSpec types
   --no-python         do not run python scripts
   --no-reverse        do not undo rewrites
@@ -423,7 +437,11 @@ public def main (args : List String) : IO Unit := timeit "Total: " do
   let uf ← IO.ofExcept <| rewrittenExprHigh.infer_equalities ⟨∅, ∅⟩
 
   let l ← IO.ofExcept <|
-    if parsed.noDynamaticDot || parsed.blueSpecDot then
+    if parsed.blueSpec then
+      -- `bsc` looks for a package in the file of the same name.
+      let name := (parsed.outputFile.orElse fun _ => parsed.inputFile).bind (·.fileStem) |>.getD ""
+      rewrittenExprHigh.toBluespecPackage uf assoc { name, tags := parsed.tagNums, memSize := parsed.memSize }
+    else if parsed.noDynamaticDot || parsed.blueSpecDot then
       if parsed.blueSpecDot
       then pure (rewrittenExprHigh.toBlueSpec uf assoc)
       else pure (toString rewrittenExprHigh)
@@ -431,7 +449,7 @@ public def main (args : List String) : IO Unit := timeit "Total: " do
 
   match parsed.outputFile with
   | some ofile =>
-    if parsed.noPython || parsed.noDynamaticDot || parsed.blueSpecDot then
+    if parsed.noPython || parsed.noDynamaticDot || parsed.blueSpecDot || parsed.blueSpec then
       IO.FS.writeFile ofile l
     else
       IO.FS.withTempFile λ handle fn => do

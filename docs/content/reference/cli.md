@@ -28,8 +28,10 @@ Exactly one input file is required.
 | `-l`, `--log` | `FILE` | none | Write the JSON log to `FILE`. |
 | `--log-stdout` | | off | Print the JSON log on standard output. Ignored when `--log` is given. |
 | `-m`, `--mids` | `ID...` | none | Loop head `Mux` node IDs, passed to `dynamatic-to-graphiti.py --mux-ids`. Takes every following argument up to the next one that starts with `-`. |
-| `-t`, `--tag-nums` | `N` | `0` | Tag count, passed to `graphiti-to-dynamatic.py --tags`. Must be a natural number. |
+| `-t`, `--tag-nums` | `N` | `0` | Tag count, passed to `graphiti-to-dynamatic.py --tags`, or number of tags of each tagger with `--bluespec`. Must be a natural number. |
 | `--no-dynamatic-dot` | | off | Print the graph with Graphiti's own DOT printer and skip the output conversion script. |
+| `--bluespec` | | off | Print a [Bluespec package]({{< relref "bluespec-package" >}}) that implements the circuit and skip the output conversion script. |
+| `--mem-size` | `N` | `1024` | Number of words of each memory in the Bluespec package. |
 | `--bluespec-dot` | | off | Print a DOT graph annotated with Bluespec types and skip the output conversion script. |
 | `--no-python` | | off | Skip both conversion scripts. The input file is parsed as it is. |
 | `--python` | `CMD` | `uv run` | Command used to run the scripts. It is split on spaces and must accept `--project DIR` after it. |
@@ -63,9 +65,10 @@ An argument that starts with a single `-` and is longer than two characters is s
 5. Write the log if `--log` or `--log-stdout` is given.
 6. Restore the original node names, following the renames recorded in the log.
 7. Infer port types with `ExprHigh.infer_equalities`.
-8. Print the graph. The printer is `dynamaticString` by default, `ExprHigh.toBlueSpec` with `--bluespec-dot`, and the
-   `ToString` instance of `ExprHigh` with `--no-dynamatic-dot`.
-9. If `--output` is given and neither `--no-python`, `--no-dynamatic-dot` nor `--bluespec-dot` is set, run
+8. Print the graph. The printer is `dynamaticString` by default, `ExprHigh.toBluespecPackage` with `--bluespec`,
+   `ExprHigh.toBlueSpec` with `--bluespec-dot`, and the `ToString` instance of `ExprHigh` with `--no-dynamatic-dot`. If
+   several of these options are given, the first one in this list counts.
+9. If `--output` is given and none of `--no-python`, `--no-dynamatic-dot`, `--bluespec` and `--bluespec-dot` is set, run
    `scripts/graphiti-to-dynamatic.py --output FILE --tags N TMP` on the printed graph. Otherwise write the printed graph
    directly, to the output file or to standard output.
 
@@ -94,6 +97,7 @@ The run ends with a `Total:` line and the total time.
 | 0 | Success, or `--help`. |
 | 1 | The arguments could not be parsed. The tool prints `error: ` and the message, then the help text. |
 | 1 | A rewrite failed. The tool prints the error and writes the log up to that point. |
+| 1 | The graph cannot be printed, for example because `--bluespec` found an operation without a component. The message names the node. |
 | non-zero | An uncaught IO error, for example when the oracle or a Python script cannot be started. |
 
 Argument errors include `no input file passed`, `more than one input file passed`, `argument '...' not recognised` and

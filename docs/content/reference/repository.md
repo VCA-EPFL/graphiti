@@ -67,6 +67,8 @@ is mathlib, pinned to the same tag as the Lean version.
 | `Dataflow/DotParser.lean` | DOT parser. |
 | `Dataflow/DynamaticTypes.lean` | Table between Dynamatic and Graphiti node types. |
 | `Dataflow/DynamaticPrinter.lean` | Dynamatic DOT printer. |
+| `Dataflow/BluespecPackage.lean` | Printer for complete Bluespec packages, used by `--bluespec`. |
+| `Dataflow/BufferPlacement.lean` | Placement of buffers for the Bluespec package. |
 | `Dataflow/BluespecPrinter.lean` | DOT printer with Bluespec types, used by `--bluespec-dot`. |
 | `Dataflow/TypeExpr.lean` | Type and value expressions and a parser for type strings. |
 | `Dataflow/InferTypes.lean` | Union-find inference of port types. |

@@ -15,6 +15,7 @@ examples/testbench-dynamic
 examples/testbench-static
 
 /benchmarks/dynamatic/*-ooo.dot
+/benchmarks/dynamatic/bsv/build/
 
 *.vcd
 

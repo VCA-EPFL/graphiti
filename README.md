@@ -50,6 +50,9 @@ OPTIONS
   --log-stdout        set JSON log output to STDOUT
   --no-dynamatic-dot  don't output dynamatic DOT, instead output the raw
                       dot that is easier for debugging purposes
+  --bluespec          output a Bluespec package that implements the circuit
+  --mem-size N        number of words of each memory in the Bluespec package
+                      (default: 1024)
   --bluespec-dot      output a dot with BlueSpec types
   --no-python         do not run python scripts
   --no-reverse        do not undo rewrites
@@ -61,7 +64,12 @@ OPTIONS
 ```
 
 It will read a DOT graph from the input FILE, and then rewrite it using the internal rewrites.  It will then print it as
-a dynamatic dot graph to the output.
+a dynamatic dot graph to the output.  With `--bluespec`, it prints a complete Bluespec package instead, which instantiates the
+components of the `bsv-elastic-circuits` library:
+
+```shell
+lake exe graphiti --bluespec -o gsum_many.bsv --mids phi_3 --tag-nums 10 -- ./benchmarks/dynamatic/gsum_many.dot
+```
 
 The rewrites that were performed can be traced using the output JSON log file.  This log file outputs data in the
 following format:

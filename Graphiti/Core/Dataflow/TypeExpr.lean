@@ -32,7 +32,7 @@ def toBlueSpec : TypeExpr → String
 | .nat => "Bit#(32)"
 | .tag => "Token"
 | .bool => "Bool"
-| .unit => "Void"
+| .unit => "void"
 | .var n => s!"Var#({n})"
 | .pair left right =>
   s!"Tuple2#({toBlueSpec left}, {toBlueSpec right})"
