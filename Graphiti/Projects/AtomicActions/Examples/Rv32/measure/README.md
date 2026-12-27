@@ -13,6 +13,9 @@ Nothing here is part of a proof.  These files run a processor on programs, and m
   `netlist.json` or `gates.json`.
 - `place.sh CORE`: the clock for 24 placements.  `CORE` is a Verilog file or `place.json`.
 
+- `chip.sh`: the whole chip, `../Dual/OnFpga.lean`, with its memories inside: 40 programs through its pins, again with devices that are ready at random, and its clock.
+  `chip.lean` writes the parts, with a program in the memories, `chip.cc` is what is around the chip, and `dp16kd.v` a model of the block memory.
+
 The scripts need Yosys and nextpnr-ecp5 (`pip install yowasp-yosys yowasp-nextpnr-ecp5`), `g++` and Python.  `programs/*.bin` are the `.c`
 files compiled with `riscv32-unknown-elf-gcc -march=rv32i -mabi=ilp32 -O2 -ffreestanding -nostdlib -fno-builtin -T link.ld start.S`, and
 `objcopy -O binary`.

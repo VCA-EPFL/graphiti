@@ -1,11 +1,12 @@
 """Random RV32I programs, and an instruction simulator that gives their results.
 
 programs.py DIR N      writes DIR/r0.bin ... with the results in DIR/results.txt
+programs.py DIR N 4K   the same for memories of 4 KB, a program that cannot be written, and also with the programs of this folder
 programs.py FILE.bin   prints each register write of one program: register, value, address"""
-import random, struct, sys
+import glob, os, random, struct, sys
 
 
-def program(seed):
+def program(seed, small=False):
     R = random.Random(seed)
     code = []
     imm = lambda op, f3, rd, a, i: (i & 0xfff) << 20 | a << 15 | f3 << 12 | rd << 7 | op
@@ -17,7 +18,7 @@ def program(seed):
     jal = lambda rd, o: ((o >> 20 & 1) << 31 | (o >> 1 & 1023) << 21 | (o >> 11 & 1) << 20 | (o >> 12 & 255) << 12 |
                          rd << 7 | 0x6f)
     # x31: the data, x30: the device, x29: how many rounds are left, x28: the result
-    code += [upper(0x37, 31, 8), upper(0x37, 30, 0x80000), imm(0x13, 0, 29, 0, 12), imm(0x13, 0, 28, 0, 0)]
+    code += [imm(0x13, 0, 31, 0, 2032) if small else upper(0x37, 31, 8), upper(0x37, 30, 0x80000), imm(0x13, 0, 29, 0, 12), imm(0x13, 0, 28, 0, 0)]
     for r in range(1, 16):
         code += [upper(0x37, r, R.getrandbits(20)), imm(0x13, 0, r, r, R.getrandbits(12))]
     top = len(code)
@@ -60,13 +61,14 @@ def program(seed):
     return struct.pack('<%dI' % len(code), *code)
 
 
-def run(binary, trace=None):
+def run(binary, trace=None, small=False):
     """The word that the program stores to the device."""
     m = list(struct.unpack('<%dI' % (len(binary) // 4), binary)) + [0] * (16384 - len(binary) // 4)
+    p = m[:] if small else m
     x, pc, M = [0] * 32, 0, 0xffffffff
     sx = lambda v, n: (v & (1 << n) - 1) - ((v >> n - 1 & 1) << n)
     while True:
-        i = m[pc >> 2 & 16383]
+        i = p[pc >> 2 & 16383]
         op, f, rd, a, b = i & 127, i >> 12 & 7, i >> 7 & 31, x[i >> 15 & 31], x[i >> 20 & 31]
         next, v = pc + 4 & M, None
         if op in (0x13, 0x33):
@@ -83,11 +85,13 @@ def run(binary, trace=None):
             if taken: next = pc + sx((i >> 31) << 12 | (i >> 7 & 1) << 11 | (i >> 25 & 63) << 5 | (i >> 8 & 15) << 1, 13)
         elif op == 3:
             at = a + sx(i >> 20, 12)
+            assert not small or 0 <= at < 4096
             w = m[at >> 2 & 16383] >> 8 * (at & 3)
             v = [sx(w, 8), sx(w, 16), w, 0, w & 255, w & 65535][f]
         elif op == 0x23:
             at = a + sx(i >> 25 << 5 | rd, 12) & M
             if at >> 31: return b
+            assert not small or at < 4096
             k = [0xff, 0xffff, M][f] << 8 * (at & 3)
             m[at >> 2 & 16383] = m[at >> 2 & 16383] & ~k | b << 8 * (at & 3) & k
         else: raise ValueError(f'{i:08x} at {pc:x} is no instruction')
@@ -101,8 +105,12 @@ if __name__ == '__main__':
     if sys.argv[1].endswith('.bin'):
         run(open(sys.argv[1], 'rb').read(), lambda r, v, pc: print(f'{r} {v:08x} {pc:x}'))
     else:
+        small, all = len(sys.argv) > 3, {f'r{k}': program(k, len(sys.argv) > 3) for k in range(int(sys.argv[2]))}
+        for f in glob.glob(os.path.dirname(os.path.abspath(__file__)) + '/programs/*.bin') if small else []:
+            p = open(f, 'rb').read()
+            assert p[:4] == struct.pack('<I', 0x10137)  # the stack starts at 0x10000, now at 0x1000
+            if f[-8:] != '/dev.bin': all[os.path.basename(f)[:-4]] = struct.pack('<I', 0x1137) + p[4:]
         with open(sys.argv[1] + '/results.txt', 'w') as results:
-            for k in range(int(sys.argv[2])):
-                p = program(k)
-                open(f'{sys.argv[1]}/r{k}.bin', 'wb').write(p)
-                print(f'r{k} {run(p):08x}', file=results)
+            for name, p in all.items():
+                open(f'{sys.argv[1]}/{name}.bin', 'wb').write(p)
+                print(f'{name} {run(p, small=small):08x}', file=results)
