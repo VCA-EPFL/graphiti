@@ -8,8 +8,8 @@ import Graphiti.Projects.Ecp5.Name
 /-!
 # Multiplexers, and how a text sets them
 
-`settings` reads the connections that a text names.  Both lists have the same order, so each name is compared about once.  A connection
-that the chip does not have, or a second one for the same multiplexer, is an error.
+`settings` reads the connections that a text names.  A connection that the chip does not have is an error.  Each one is read alone: a chip has the same
+few thousand connections again and again, and the kernel computes the same term only once.
 -/
 
 namespace Graphiti.Ecp5
@@ -57,29 +57,44 @@ def find {α : Type} : List (Nat × α) → Nat → Option α
     | true => some a.2
     | false => find l n
 
-/-- For each connection of the text, the wire that is driven and the one that drives it. -/
-def settings : List Mux → List (Name × Name) → Option (List (Wire × Wire))
-  | _, [] => some []
-  | [], _ :: _ => none
-  | m :: ms, a :: as => match m.name.beq a.1 with
-    | true => match find m.choices a.2, settings ms as with
-      | some s, some r => some ((m.sink, s) :: r)
-      | _, _ => none
-    | false => settings ms (a :: as)
+/-- The multiplexer with this name. -/
+def named : List Mux → Name → Option Mux
+  | [], _ => none
+  | m :: ms, n => match m.name.beq n with
+    | true => some m
+    | false => named ms n
 
-/-- What is read are multiplexers of the chip, each at most once. -/
+/-- What a connection of the text sets: the wire that is driven, and the one that drives it. -/
+def setting (ms : List Mux) : Name × Name → Option (Wire × Wire)
+  | (snk, src) => match named ms snk with
+    | some m => (find m.choices src).map (m.sink, ·)
+    | none => none
+
+/-- All connections of the text.  One that the chip does not have is an error. -/
+def settings (ms : List Mux) : List (Name × Name) → Option (List (Wire × Wire))
+  | [] => some []
+  | a :: l => match setting ms a, settings ms l with
+    | some x, some r => some (x :: r)
+    | _, _ => none
+
+theorem named_mem {ms : List Mux} {n : Name} {m : Mux} (h : named ms n = some m) : m ∈ ms := by
+  induction ms with
+  | nil => simp [named] at h
+  | cons b l ih => unfold named at h; split at h <;> grind
+
+/-- What is read are multiplexers of the chip. -/
 theorem settings_sinks {ms : List Mux} {as : List (Name × Name)} {r : List (Wire × Wire)} (h : settings ms as = some r) :
-    (r.map (·.1)).Sublist (ms.map (·.sink)) := by
-  induction ms generalizing as r with
-  | nil => cases as <;> simp_all [settings]
-  | cons m ms ih =>
-    cases as with
-    | nil => simp_all [settings]
-    | cons a as =>
-      unfold settings at h
-      split at h
-      · split at h <;> grind
-      · grind
+    ∀ x ∈ r, ∃ m ∈ ms, x.1 = m.sink := by
+  induction as generalizing r with
+  | nil => simp_all [settings]
+  | cons a as ih =>
+    unfold settings at h
+    split at h <;> try simp at h
+    next x r' e e' =>
+      have := ih e'
+      obtain ⟨snk, src⟩ := a
+      simp only [setting] at e
+      split at e <;> grind [named_mem, Option.map_eq_some_iff]
 
 /-! ## Search trees
 

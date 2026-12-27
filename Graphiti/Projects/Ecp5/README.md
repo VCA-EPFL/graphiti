@@ -8,7 +8,7 @@ lake build Graphiti.Projects.Ecp5.Example.Accumulator
 ```
 
 `Example/Accumulator.lean` does this for a small design, `s <= s + a` with 8 bits: `accumulates` says that the pads of the placed and routed chip
-do exactly that, in each run.
+do exactly that, in each run.  `../AtomicActions/Examples/Rv32/Dual/Placed.lean` does it for a whole processor (`placed_correct`), by a comparison with its netlist.
 
 | File | Contents |
 |---|---|
@@ -22,10 +22,13 @@ do exactly that, in each run.
 | `Memory.lean` | **assumption**: what a block memory does, in the three forms that the designs here use |
 | `Rename.lean` | a cell does the same on wires with the same values |
 | `Chip.lean` | the circuit of a whole text: logic, interconnect, pads, clocks and block memories; the same circuit without its routing; the check of the clocks |
+| `Book.lean` | tables with what drives each wire, that the kernel reads and writes fast |
+| `Gather.lean` | all connections of a chip in such a table, tile by tile, and why the table is right |
+| `Kernel.lean` | `kernel_copy`: a copy of a definition that the kernel computes about twice as fast; checks in parts |
+| `File.lean` | `ecp5_chip c from "f.config"`: reads the file of nextpnr |
 | `Example/` | an accumulator of 8 bits: its text, one of its tiles in cycles and in time, and the whole chip in cycles |
-| `test/config.py` | writes the text of nextpnr as a Lean file |
 | `test/slices.sh` | compares `Slice.lean` with the models of Yosys, on random settings |
-| `test/placed.lean`, `test/placed.py` | read a placed and routed design, and compare each of its cells with the netlist that nextpnr placed |
+| `../AtomicActions/Ecp5/Placed*.lean` | the comparison of a placed and routed chip with its netlist, as a theorem |
 
 ## Choices
 
@@ -42,20 +45,19 @@ do exactly that, in each run.
 - **Clocks are checked, not modelled in cycles.**  The meaning in cycles does not look at the clock of a register.  So `Circuit.ClockedBy` follows each clock back
   through the clock network, and asks that all are the same pad, with the same edge.
 - **A pad has three wires**: what comes in, what the chip wants to drive, and whether it is off.
-- **What is not known has any value**: what a block memory holds at first, and what it reads from a word that the other side writes in the same cycle.
+- **What a block memory holds at first** is in the text, but not in the circuit: a run is a run for some contents.  So one theorem is about all programs.
+- **What is not known has any value**: what a block memory reads from a word that the other side writes in the same cycle.
 - **Names are numbers** (`n!"A0"`).  To compare two strings, the kernel makes lists of characters and bytes; this was nearly all of its time.
 
 ## What is assumed
 
 `Slice.lean`, `Memory.lean` (it is not compared with a model, as Yosys has none), `Database/`, `idle`, the delays, that a constant `0` for a clock or a reset of an interconnect tile is a 1 (`ties`: this is how nextpnr writes it), that
-`test/config.py` copies the text, and that `ecppack` writes the bits that the text says.  The database is the result of experiments, not of a
+the reader copies the text (`File.lean` writes it again and compares it with the file), and that `ecppack` writes the bits that the text says.  The database is the result of experiments, not of a
 document of Lattice.  Its delays are fitted to measurements (for `q_to_span0vt` the three values go down from the first to the last).
 
 ## What is missing
 
 - multipliers, PLLs, registers in the pads, and the other forms of a block memory;
-- the comparison with a mapped netlist as a theorem, for designs that are too large to be understood wire by wire.  `test/placed.py` does it as a test, for a processor
-  with 2643 tiles, 1036 small memories and 4 block memories, and for the proved chip (`../AtomicActions/Examples/Rv32/Dual/Chip.lean`), with 2519 tiles;
-- what a block memory holds at first: the text has it (`.bram_init`), and the model does not read it yet;
+- the settings of a pad (`BASE_TYPE`: input or output, and its voltage).  Only its three wires are described;
 - the whole chip in time, with the differences between the clocks of the registers;
 - a circuit with a loop of tables may have no run at all, and then each theorem about its runs is true.  Nothing here checks that there is none.

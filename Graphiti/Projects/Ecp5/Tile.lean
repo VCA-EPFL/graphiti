@@ -25,8 +25,8 @@ open Graphiti.RTLIL Graphiti.RTLIL.Json Graphiti.RTLIL.Timed
 structure Tile where
   /-- The multiplexers that are set, as wires of the tile `(0, 0)`: the wire that is driven, and the one that drives it. -/
   routes : List (Wire × Wire)
-  /-- They are multiplexers of the chip, each at most once. -/
-  legal : (routes.map (·.1)).Sublist (plc2.map (·.sink))
+  /-- They are multiplexers of the chip. -/
+  legal : ∀ r ∈ routes, ∃ m ∈ plc2, r.1 = m.sink
   a : Slice
   b : Slice
   c : Slice
@@ -66,9 +66,11 @@ def arcs : List (Wire × Wire) := t.routes.map fun a => (o + a.1, o + a.2)
 /-- The resets that are not driven. -/
 def resets : List Wire := (idle.map (o + ·)).filter fun w => (drivers (t.arcs o) w).isNone
 
+/-- What the slices compute. -/
+def compute : List Cell := t.slices.flatMap fun s => s.1.cells (o + tile 0 0) s.2
+
 /-- What is not routing. -/
-def logic : List Cell :=
-  t.slices.flatMap (fun s => s.1.cells (o + tile 0 0) s.2) ++ (t.resets o).map (tie · false)
+def logic : List Cell := t.compute o ++ (t.resets o).map (tie · false)
 
 /-- **The circuit of a tile.** -/
 def cells : List Cell := (t.arcs o).map (fun a => arc a.1 a.2) ++ t.logic o
@@ -109,7 +111,7 @@ theorem sinks_apart : ∀ m ∈ plc2, 0 < m.sink ∧ ¬ IsOutput (tile 0 0) m.si
 theorem arcs_sink {a : Wire × Wire} (h : a ∈ t.arcs o) : ∃ m ∈ plc2, a.1 = o + m.sink := by
   simp only [arcs, List.mem_map] at h
   obtain ⟨r, h, rfl⟩ := h
-  have := t.legal.subset (List.mem_map_of_mem h)
+  have := t.legal r h
   grind
 
 theorem undriven {w : Wire} (h : w = 0 ∨ IsOutput (o + tile 0 0) w) : drivers (t.arcs o) w = none := by
@@ -121,7 +123,7 @@ theorem undriven {w : Wire} (h : w = 0 ∨ IsOutput (o + tile 0 0) w) : drivers 
     grind [IsOutput]
 
 theorem logic_undriven {c : Cell} (h : c ∈ t.logic o) : drivers (t.arcs o) (driven c) = none := by
-  simp only [logic, slices, List.mem_append, List.mem_flatMap, List.mem_map] at h
+  simp only [logic, compute, slices, List.mem_append, List.mem_flatMap, List.mem_map] at h
   rcases h with ⟨s, hs, h⟩ | ⟨w, h, rfl⟩
   · refine undriven (driven_output ?_ _ h)
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hs

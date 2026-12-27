@@ -104,8 +104,8 @@ def start : List Cell :=
     lut 0b11100100 [.net (insideP o 1), .zero, .net (carryMid o 0)] (carryOut o 0)]
 
 /-- What the proof needs from a circuit. -/
-def Fits (c : Circuit) : Prop :=
-  (∀ d ∈ start ++ adder (carryOut o 0) digits, ∃ e ∈ c.resolved, e.spec = d.spec) ∧ (∀ x ∈ digits, (x.q, false) ∈ c.inits) ∧
+def Fits (c : Circuit) : Prop := c.memories.isEmpty ∧
+  (∀ d ∈ start ++ adder (carryOut o 0) digits, ∃ e ∈ c.resolved fun _ _ _ => false, e.spec = d.spec) ∧ (∀ x ∈ digits, (x.q, false) ∈ c.inits) ∧
   (∀ p ∈ places.zip digits, c.source (padOut p.1.1 p.1.2.1 p.1.2.2) = .net p.2.q) ∧ ∀ p ∈ places, c.source (padOff p.1 p.2.1 p.2.2) = .zero
 
 instance {c} : Decidable (Fits c) := by unfold Fits; infer_instance
@@ -118,7 +118,7 @@ theorem facts : (lfe5u25.read text).any (fun c => c.oneDriver && decide (c.Clock
 /-- The value of 8 pads. -/
 def byte (env : NetEnv) (t : Nat) (l : List Bit) : BitVec 8 := evalBitsW env t 8 l
 
-variable {c : Circuit}
+variable {c : Circuit} {contents : Contents}
 
 theorem start_zero (h : ∀ d ∈ start, cellValid env d) (t : Nat) : env t (carryOut o 0) = false := by
   simp only [start, List.forall_mem_cons, lut_valid, bits_cons, bits_nil, evalBit] at h
@@ -127,8 +127,8 @@ theorem start_zero (h : ∀ d ∈ start, cellValid env d) (t : Nat) : env t (car
   cases env t (carryIn o 0) <;> decide
 
 /-- The pads `s` show the registers. -/
-theorem shown (hc : Fits c) (h : c.Runs env) (t : Nat) : byte env t s = byte env t (digits.map (.net ·.q)) := by
-  have := hc.2.2.1
+theorem shown (hc : Fits c) (h : c.Runs contents env) (t : Nat) : byte env t s = byte env t (digits.map (.net ·.q)) := by
+  have := hc.2.2.2.1
   simp only [places, digits, at', List.zip_cons_cons, List.zip_nil_right, List.forall_mem_cons] at this
   have e : ∀ w q : Wire, c.source w = .net q → env t w = env t q := fun w q e => by
     have := h.source t w
@@ -138,25 +138,26 @@ theorem shown (hc : Fits c) (h : c.Runs env) (t : Nat) : byte env t s = byte env
   grind
 
 /-- **The chip adds.**  This is about each circuit that the text describes, and each of its runs. -/
-theorem accumulates (hc : lfe5u25.read text = some c) (h : c.Runs env) :
+theorem accumulates (hc : lfe5u25.read text = some c) (h : c.Runs contents env) :
     byte env 0 s = 0 ∧ (∀ t, byte env (t + 1) s = byte env t s + byte env t a) ∧ ∀ t, ∀ p ∈ places, env t (padOff p.1 p.2.1 p.2.2) = false := by
   have f := facts
   simp only [hc, Option.any_some, Bool.and_eq_true, decide_eq_true_eq] at f
-  have f := f.2
+  obtain ⟨none, f⟩ := f.2
   have v : ∀ d ∈ start ++ adder (carryOut o 0) digits, cellValid env d := fun d hd => by
     obtain ⟨e, he, i⟩ := f.1 d hd
-    simpa only [cellValid, i] using h.resolved e he
+    have same : c.resolved contents = c.resolved fun _ _ _ => false := by simp [Circuit.resolved, Circuit.parts, List.isEmpty_iff.mp none]
+    simpa only [cellValid, i] using h.resolved e (by rwa [same])
   rw [List.forall_mem_append] at v
   refine ⟨?_, fun t => ?_, fun t p hp => ?_⟩
   · have i : ∀ x ∈ digits, env 0 x.q = false := fun x hx => h.1 _ (f.2.1 x hx)
     simp only [digits, at', List.forall_mem_cons] at i
-    rw [shown f h]
+    rw [shown ⟨none, f⟩ h]
     simp [byte, digits, at', evalBitsW, i]
   · obtain ⟨r, e⟩ := adder_sum v.2 t
     have ha : digits.map (Bit.net ·.a) = a := rfl
     have hl : digits.length = 8 := rfl
     simp only [start_zero v.1, ha, hl, Bool.toNat_false] at e
-    rw [shown f h (t + 1), shown f h t]
+    rw [shown ⟨none, f⟩ h (t + 1), shown ⟨none, f⟩ h t]
     simp only [byte, evalBitsW, ← BitVec.ofNat_add]
     apply BitVec.eq_of_toNat_eq
     simp only [BitVec.toNat_ofNat]

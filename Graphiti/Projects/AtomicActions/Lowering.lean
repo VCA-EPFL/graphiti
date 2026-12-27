@@ -56,5 +56,6 @@ import Graphiti.Projects.AtomicActions.Ecp5.ChipRuns
 import Graphiti.Projects.AtomicActions.Ecp5.ChipPrint
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Dual.Chip
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Dual.OnFpga
+import Graphiti.Projects.AtomicActions.Examples.Rv32.Dual.Placed
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Dual.MappedRuns
 import Graphiti.Projects.AtomicActions.Examples.Rv32.Pipeline.MappedRuns

@@ -5,6 +5,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 
 import Graphiti.Projects.Ecp5.Memory
 import Graphiti.Projects.Ecp5.Rename
+import Graphiti.Projects.Ecp5.Book
 import Graphiti.Projects.Ecp5.Database.Cib
 import Graphiti.Projects.Ecp5.Database.Memories
 import Graphiti.Projects.Ecp5.Database.Pads
@@ -26,7 +27,7 @@ another cell.
 
 namespace Graphiti.Ecp5
 
-open Graphiti.RTLIL.Json
+open Graphiti.RTLIL Graphiti.RTLIL.Json
 
 /-! ## Circuits -/
 
@@ -35,20 +36,30 @@ structure Circuit where
   arcs : List (Wire × Wire) := []
   /-- The wires that are constant. -/
   ties : List (Wire × Bool) := []
+  /-- The resets that nothing drives (`idle`): they are 0. -/
+  resets : List Wire := []
   logic : List Cell := []
   /-- The registers at power-up. -/
   inits : List (Wire × Bool) := []
+  memories : List Memory := []
 
 namespace Circuit
 
-variable (c : Circuit)
+def append (c d : Circuit) : Circuit :=
+  ⟨c.arcs ++ d.arcs, c.ties ++ d.ties, c.resets ++ d.resets, c.logic ++ d.logic, c.inits ++ d.inits, c.memories ++ d.memories⟩
 
-def append (c d : Circuit) : Circuit := ⟨c.arcs ++ d.arcs, c.ties ++ d.ties, c.logic ++ d.logic, c.inits ++ d.inits⟩
+variable (c : Circuit) (contents : Contents)
 
-def cells : List Cell := c.arcs.map (fun a => arc a.1 a.2) ++ c.ties.map (fun a => tie a.1 a.2) ++ c.logic
+/-- All constant wires. -/
+def constants : List (Wire × Bool) := c.ties ++ c.resets.map (·, false)
 
-/-- What a run of the circuit is, in cycles. -/
-def Runs (env : NetEnv) : Prop := (∀ i ∈ c.inits, env 0 i.1 = i.2) ∧ ∀ d ∈ c.cells, cellValid env d
+/-- What computes: everything but the routing. -/
+def parts : List Cell := c.logic ++ c.memories.flatMap (Memory.cells contents)
+
+def cells : List Cell := c.arcs.map (fun a => arc a.1 a.2) ++ c.constants.map (fun a => tie a.1 a.2) ++ c.parts contents
+
+/-- What a run of the circuit is, in cycles, when its memories hold `contents` at first. -/
+def Runs (env : NetEnv) : Prop := (∀ i ∈ c.inits, env 0 i.1 = i.2) ∧ ∀ d ∈ c.cells contents, cellValid env d
 
 /-- What drives a wire in the end: a constant, or a wire that no routing drives.  A route with more than 1000 steps is not followed. -/
 def lookup (arcs : Tree Wire) (ties : Tree Bool) (w : Wire) : Bit :=
@@ -58,15 +69,15 @@ def lookup (arcs : Tree Wire) (ties : Tree Bool) (w : Wire) : Bit :=
     | none => .net r.1
   | none => .net w
 
-def source (w : Wire) : Bit := lookup (.ofList c.arcs) (.ofList c.ties) w
+def source (w : Wire) : Bit := lookup (.ofList c.arcs) (.ofList c.constants) w
 
 def resolved : List Cell :=
   let arcs := Tree.ofList c.arcs
-  let ties := Tree.ofList c.ties
-  c.logic.map (rename fun | .net w => lookup arcs ties w | b => b)
+  let ties := Tree.ofList c.constants
+  (c.parts contents).map (rename fun | .net w => lookup arcs ties w | b => b)
 
 /-- All registers and memories have the clock `clk`, and take their inputs when it rises. -/
-def ClockedBy (clk : Wire) : Prop := ∀ d ∈ c.resolved, ∀ k ∈ d.spec.clockDomains, k = ([.net clk], true)
+def ClockedBy (clk : Wire) : Prop := ∀ d ∈ c.resolved fun _ _ _ => false, ∀ k ∈ d.spec.clockDomains, k = ([.net clk], true)
 
 /-- The wires that a cell drives. -/
 def outputs (d : Cell) : List Wire :=
@@ -79,7 +90,7 @@ def outputs (d : Cell) : List Wire :=
   y.filterMap fun | .net w => some w | _ => none
 
 /-- All wires that something drives. -/
-def driven : List Wire := c.arcs.map (·.1) ++ c.ties.map (·.1) ++ c.logic.flatMap outputs
+def driven : List Wire := c.arcs.map (·.1) ++ c.constants.map (·.1) ++ (c.parts fun _ _ _ => false).flatMap outputs
 
 /-- No wire has two drivers. -/
 def OneDriver : Prop := c.driven.Nodup
@@ -91,9 +102,9 @@ theorem oneDriver_sound (h : c.oneDriver = true) : c.OneDriver := Tree.nodup_of_
 
 instance {clk} : Decidable (c.ClockedBy clk) := by unfold ClockedBy; infer_instance
 
-variable {c} {env : NetEnv}
+variable {c contents} {env : NetEnv}
 
-theorem Runs.source (h : c.Runs env) (t : Nat) (w : Wire) : evalBit env t (c.source w) = env t w := by
+theorem Runs.source (h : c.Runs contents env) (t : Nat) (w : Wire) : evalBit env t (c.source w) = env t w := by
   simp only [Runs, cells, List.forall_mem_append, List.forall_mem_map] at h
   unfold Circuit.source Circuit.lookup
   split
@@ -108,7 +119,7 @@ theorem Runs.source (h : c.Runs env) (t : Nat) (w : Wire) : evalBit env t (c.sou
   · rfl
 
 /-- **The circuit without its routing.** -/
-theorem Runs.resolved (h : c.Runs env) : ∀ d ∈ c.resolved, cellValid env d := by
+theorem Runs.resolved (h : c.Runs contents env) : ∀ d ∈ c.resolved contents, cellValid env d := by
   simp only [Circuit.resolved, List.forall_mem_map]
   intro d hd
   refine (rename_valid (env := env) (fun t b => ?_) d).mpr (h.2 d (by simp [cells, hd]))
@@ -152,6 +163,9 @@ def Taps.link (t : Taps) (w : Wire) : Option (Wire × Wire) :=
       if v = w then none else some (w, v)
   else none
 
+/-- The numbers of these wires, in every tile. -/
+def isLong (w : Wire) : Bool := (Nat.ble 129 (w % 512) && Nat.blt (w % 512) 145) || (Nat.ble 308 (w % 512) && Nat.blt (w % 512) 324)
+
 /-- The multiplexers of a tile that brings clocks to a row. -/
 def tapMuxes : List Mux :=
   let digits := [n!"00", n!"01", n!"02", n!"03", n!"04", n!"05", n!"06", n!"07", n!"08", n!"09", n!"10", n!"11", n!"12", n!"13", n!"14", n!"15"]
@@ -166,8 +180,7 @@ def place : Place := 512 * b.x + 512 * 256 * b.y
 
 /-- Move the connections to the place of the tile, and add the long wires that they use. -/
 def moved (o : Place) (l : List (Wire × Wire)) : List (Wire × Wire) :=
-  let l := l.map fun a => (o + a.1, o + a.2)
-  l ++ (l.map (·.2)).eraseDups.filterMap dev.taps.link
+  l.map (fun a => (o + a.1, o + a.2)) ++ ((l.filter fun a => isLong a.2).filterMap fun a => dev.taps.link (o + a.2)).eraseDups
 
 /-- The constants of an interconnect tile, if none of them is also driven. -/
 def constants (routes : List (Wire × Wire)) : Option (List (Wire × Bool)) :=
@@ -177,8 +190,7 @@ def constants (routes : List (Wire × Wire)) : Option (List (Wire × Bool)) :=
 /-- **What one tile of the text means.**  A tile that is not described must not have connections. -/
 def read : Option Circuit :=
   if b.kind = n!"PLC2" then
-    b.text.tile.map fun t => ⟨moved dev b.place t.routes, (t.resets b.place).map (·, false),
-      t.slices.flatMap fun s => s.1.cells (b.place + Ecp5.tile 0 0) s.2, t.inits b.place⟩
+    b.text.tile.map fun t => { arcs := moved dev b.place t.routes, resets := t.resets b.place, logic := t.compute b.place, inits := t.inits b.place }
   else if b.kind ∈ cibKinds then do
     let r ← settings cib b.text.arcs
     return { arcs := moved dev b.place r, ties := ← b.constants r }
@@ -190,16 +202,33 @@ def read : Option Circuit :=
     | none, none => if b.text.arcs = [] then some {} else none
 
 /-- The block memory that begins in this tile.  Its inside has the wires from 340. -/
-def memory (tied : Wire → Option Bool) : Option (List Cell) :=
+def memory (tied : Wire → Option Bool) : Option (List Memory) :=
   (find memoryKinds b.kind).map fun k => b.text.memory k.1 (k.2.1.at b.place) (k.2.2.at b.place) tied (Ecp5.tile b.x b.y + 340)
 
 end Block
 
-/-- **The circuit that a text describes.**  The block memories are read last, because the other tiles say which of their pins are constant. -/
-def Device.read (dev : Device) (l : List Block) (memories : List Block := []) : Option Circuit := do
-  let c : Circuit := (← l.mapM (Block.read dev)).foldr Circuit.append { arcs := dev.buffers }
-  let ties := Tree.ofList c.ties
-  return { c with logic := (← memories.mapM (Block.memory · ties.get)).flatten ++ c.logic }
+/-- The circuit `c` with some more tiles. -/
+def Device.add (dev : Device) (c : Circuit) : List Block → Option Circuit
+  | [] => some c
+  | b :: l => (b.read dev).bind fun d => dev.add (d.append c) l
+
+/-- The circuit `c` with some block memories.  The tiles say which of their pins are constant. -/
+def Circuit.withMemories (c : Circuit) : List Block → Option Circuit
+  | [] => some c
+  | b :: l => (b.memory (find c.ties)).bind fun m => ({ c with memories := m ++ c.memories } : Circuit).withMemories l
+
+/-- A whole text.  The logic tiles are in a tree, by their place, so that they are found again. -/
+structure Layout where
+  logic : Book Block
+  others : List Block
+  memories : List Block
+
+/-- **The circuit that a text describes.** -/
+def Device.read (dev : Device) (l : Layout) : Option Circuit :=
+  (dev.add { arcs := dev.buffers } (l.others ++ l.logic.toList)).bind (·.withMemories l.memories)
+
+/-- The number of the page for the wires of a tile (`Book.lean`). -/
+def Block.page (b : Block) : Nat := b.x + 8 + 256 * (b.y + 8)
 
 /-- The wires of the pads, `p` from `A` (0) to `D` (3), in the tile `(x, y)` that has them. -/
 def padIn (x y p : Nat) : Wire := tile x y + 324 + p

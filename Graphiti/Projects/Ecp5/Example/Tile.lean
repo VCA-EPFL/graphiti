@@ -16,7 +16,7 @@ namespace Graphiti.Ecp5.Example
 open Graphiti.RTLIL Graphiti.RTLIL.Json Graphiti.RTLIL.Timed
 
 /-- What nextpnr wrote for this tile. -/
-def tileText : Text := ((text.find? fun b => b.x = 29 ∧ b.y = 36).map (·.text)).getD {}
+noncomputable def tileText : Text := ((text.logic.get (29 + 8 + 256 * (36 + 8))).map (·.text)).getD {}
 
 def place : Place := 512 * 29 + 512 * 256 * 36
 
