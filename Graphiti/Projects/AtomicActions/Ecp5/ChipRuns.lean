@@ -57,22 +57,6 @@ theorem BlockRam.holds {b : BlockRam} {env : NetEnv} {s : Nat → State} (h₀ :
     simp only [h, next, bit_now, number_now, shows t k hk]
     split <;> rfl
 
-/-- `Netlist.runs` compares each two registers.  This goes once through them. -/
-def Netlist.quick (m : Netlist) : Bool :=
-  let now := (nowAt m.rtlil (fun _ _ _ => 0) (fun _ _ _ => 0) 0).map Driver.shape
-  m.cells.all Cell.whole && m.rtlil.cells.all (supported ·.spec) &&
-  (pass 0 (m.rtlil.regs.map fun r => ⟨r.w, r.out, []⟩)).elim false (fun regs => (pass (mark regs (m.rtlil.inits.map (.net ·.1))) now).isSome) &&
-  (claim 0 (m.rtlil.inits.map (.net ·.1))).isSome
-
-theorem Netlist.runs_of_quick {m : Netlist} (h : m.quick = true) : m.runs = true := by
-  simp only [quick, runs, YosysModule.onePass, Bool.and_eq_true] at h ⊢
-  obtain ⟨⟨⟨whole, known⟩, once⟩, distinct⟩ := h
-  obtain ⟨last, h⟩ := Option.isSome_iff_exists.mp distinct
-  have := (claim_spec h).2.2.2
-  refine ⟨whole, ⟨known, once⟩, pairwiseB_iff.mpr ?_⟩
-  rw [List.Nodup, List.pairwise_map] at this
-  exact this.imp (by simp)
-
 /-- The wires that a part reads in the cycle in which it drives the second ones.  A register drives nothing in that sense. -/
 def Cell.now : Cell → List Bit × List Bit
   | .lut4 _ a b c d z => ([a, b, c, d], [z])
@@ -81,7 +65,7 @@ def Cell.now : Cell → List Bit × List Bit
   | .ff .. => ([], [])
   | .dpr16x4 _ _ _ _ _ rad out => (rad, out)
 
-def Cell.uses (m : Nat) (c : Cell) : Bool := c.now.1.any fun b => (netOf b).elim false m.testBit
+def Cell.uses (m : Nat) (c : Cell) : Bool := c.now.1.any fun b => (netOf b).elim false (has m)
 
 /-- The wires `m`, and all that depend on them, for a list in dependency order. -/
 def affected (m : Nat) : List Cell → Nat
@@ -108,7 +92,7 @@ def opened (c : Chip) : Netlist := { c.logic with ports := c.logic.ports ++ List
 def inOrder (c : Chip) (cells : List Cell) : Chip := { c with logic := { c.logic with cells } }
 
 /-- No loop in the logic, and no wire that is driven twice. -/
-def runs (c : Chip) : Bool := c.opened.quick && decide (slots c.blocks).Nodup && c.logic.ports.all (·.name ∉ (slots c.blocks))
+def runs (c : Chip) : Bool := c.opened.runs && decide (slots c.blocks).Nodup && c.logic.ports.all (·.name ∉ (slots c.blocks))
 
 /-- **There are executions**, for all that is around the chip: `e` is its state, `out e` are the inputs that it gives in a cycle. -/
 theorem reactive {c : Chip} {cells : List Cell} (all : ∀ x ∈ c.logic.cells, x ∈ cells) (h : (c.inOrder cells).runs = true) {E : Type} (e₀ : E) (out : E → String → (w : Nat) → BitVec w) (next : E → Nets → E) :
@@ -117,7 +101,7 @@ theorem reactive {c : Chip} {cells : List Cell} (all : ∀ x ∈ c.logic.cells, 
   simp only [runs, inOrder, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
   obtain ⟨⟨run, nodup⟩, other⟩ := h
   replace nodup := of_decide_eq_true nodup
-  obtain ⟨react, valid⟩ := Netlist.reactive (Netlist.runs_of_quick run)
+  obtain ⟨react, valid⟩ := Netlist.reactive run
   have len : (slots c.blocks).length = c.blocks.length := by simp [slots]
   obtain ⟨env, e, hv, h₀, step, inp⟩ := react (E := E × (Nat → BlockRam.State)) (e₀, fun i => (c.blocks.getD i default).start)
     (fun e n w => if n ∈ (slots c.blocks) then BitVec.ofFnLE fun k : Fin w => (e.2 ((slots c.blocks).idxOf n)).2 k else out e.1 n w)

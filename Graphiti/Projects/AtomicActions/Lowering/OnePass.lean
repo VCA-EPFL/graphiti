@@ -56,22 +56,30 @@ def now! {α : Type} (m : Nat) (f : Nat → α) : α :=
 @[simp] theorem now!_eq {α : Type} {m : Nat} {f : Nat → α} : now! m f = f m := by
   cases m <;> rfl
 
+/-- Add the net `n` to the set `m`, which has a bit for each net.  The kernel looks at the lowest 64 bits of a number to find it in its tables, so these bits
+have to be different for different sets: without that, 2000 steps take 40 s and not 2 s.  They have no other meaning. -/
+def add (m n : Nat) : Nat := (m ||| 1 <<< (n + 64)) ^^^ (n % 2 ^ 64)
+
+/-- The net `n` is in the set. -/
+def has (m n : Nat) : Bool := m.testBit (n + 64)
+
 /-- Add the nets of `l`. -/
 def mark (m : Nat) : List Bit → Nat
   | [] => m
-  | b :: l => now! ((netOf b).elim m fun n => m ||| 1 <<< n) (mark · l)
+  | b :: l => now! ((netOf b).elim m (add m)) (mark · l)
 
 /-- Add the nets of `l`, if they are new. -/
 def claim (m : Nat) : List Bit → Option Nat
   | [] => some m
-  | .net n :: l => if m.testBit n then none else now! (m ||| 1 <<< n) (claim · l)
+  | .net n :: l => if has m n then none else now! (add m n) (claim · l)
   | _ => none
 
 /-- The net `k` is in `m`. -/
-def Has (m k : Nat) : Prop := m.testBit k = true
+def Has (m k : Nat) : Prop := has m k = true
 
-theorem has_add {m n k : Nat} : Has (m ||| 1 <<< n) k ↔ Has m k ∨ n = k := by
-  simp [Has, Nat.testBit_or, Nat.one_shiftLeft, Nat.testBit_two_pow]
+theorem has_add {m n k : Nat} : Has (add m n) k ↔ Has m k ∨ n = k := by
+  have : (n % 2 ^ 64).testBit (k + 64) = false := by rw [Nat.testBit_mod_two_pow]; simp
+  simp [Has, has, add, Nat.testBit_xor, Nat.testBit_or, Nat.one_shiftLeft, Nat.testBit_two_pow, this, -Nat.reducePow]
 
 theorem has_mark {m k : Nat} {l : List Bit} :
     Has (mark m l) k ↔ Has m k ∨ ∃ b ∈ l, netOf b = some k := by
@@ -137,7 +145,7 @@ def _root_.Graphiti.RTLIL.Json.YosysModule.onePass (m : YosysModule) : Bool :=
   m.cells.all (supported ·.spec) &&
   (pass 0 (m.regs.map fun r => ⟨r.w, r.out, []⟩)).elim false (fun regs =>
     (pass (mark regs (m.inits.map (.net ·.1))) now).isSome) &&
-  pairwiseB (fun p q => p.1 != q.1) m.inits
+  (claim 0 (m.inits.map (.net ·.1))).isSome
 
 theorem wellFormed_of_onePass {m : YosysModule} (h : m.onePass = true) : m.wellFormed = true := by
   simp only [YosysModule.onePass, Bool.and_eq_true] at h
@@ -151,7 +159,7 @@ theorem wellFormed_of_onePass {m : YosysModule} (h : m.onePass = true) : m.wellF
     simp only [List.forall_mem_map, List.pairwise_map] at r₁ r₂
     simp only [YosysModule.wellFormed, Bool.and_eq_true, pairwiseB_iff, List.all_eq_true]
     refine ⟨⟨⟨⟨⟨⟨by simpa using hs, fun d hd => (n₁ d hd).1⟩, n₂⟩, fun r hr => ?_⟩, ?_⟩, ?_⟩,
-      pairwiseB_iff.mp hi⟩
+      ?_⟩
     · have hr := r₁ r hr
       simp only [Shape.ok, Bool.and_eq_true] at hr
       refine ⟨hr.1.1, fun d hd => disjoint_iff.mpr fun b hb k hk hd' => ?_⟩
@@ -164,6 +172,10 @@ theorem wellFormed_of_onePass {m : YosysModule} (h : m.onePass = true) : m.wellF
       simp only [has_mark, List.mem_map] at this
       simp only [disjoint_iff, List.mem_singleton]
       grind [netOf]
+    · obtain ⟨all, h⟩ := Option.isSome_iff_exists.mp hi
+      have := (claim_spec h).2.2.2
+      rw [List.Nodup, List.pairwise_map] at this
+      simpa using this
 
 end Graphiti.AtomicActions.Lowering
 

@@ -232,10 +232,23 @@ then refines the first one, for all ports and every pinout.
 | `Examples/Rv32/Pipeline/Mapped.lean`, `Examples/Rv32/Dual/Mapped.lean` | `mapped_realizes`: the parts do what the proved netlist does.  The kernel needs several minutes and 7 GB for each |
 | `Examples/Rv32/Mapped.lean` | `withMemories_mapped`: the same when memories answer the requests |
 | `Examples/Rv32/MappedCorrect.lean` | `mapped_with_memories`: **the parts, with memories at their ports, run one instruction at a time** |
+| `Examples/Rv32/Pipeline/MappedRuns.lean`, `Examples/Rv32/Dual/MappedRuns.lean` | `mapped_memories_exist`: there are such executions, for every timing of the memories |
 
 `Checked` does not cover block memories, or memories that are read at the clock: they stay outside, at the ports of the netlist that is compared.
-The chip with its memories inside is in `Ecp5/Blocks.lean` and `Examples/Rv32/Dual/Chip.lean`.
 Lake does not see a change of the data files (`.cells`, `.proof`): delete the `.olean` of the Lean file that reads them.
+
+**The whole chip** has the processor and its two memories, and only the clock and the channels of the devices on its pins:
+
+| File | Contents |
+|---|---|
+| `Ecp5/Blocks.lean` | Block memories (`DP16KD`), and chips that have them.  Trusted, like `Cells.lean` |
+| `Ecp5/ChipRuns.lean`, `Ecp5/ChipPrint.lean` | `Chip.reactive`: a chip has executions, for all that is around it; a file for the place and route tool |
+| `Examples/Rv32/OnChip.lean` | A program memory and a data memory of 4 KB as block memories: `program_serves`, `dataMemory_serves` |
+| `Examples/Rv32/Dual/Chip.lean` | `chip_correct`: the chip runs one instruction at a time, for each core that has the values of `fast` at its ports |
+| `Examples/Rv32/Dual/OnFpga.lean` | `processor_correct`: **what happens at the pins of the FPGA is what a processor does that runs one instruction at a time**; `processor_runs`: it has executions |
+
+The program repeats every 4 KB.  The data memory has the first 4 KB.  At other addresses below `0x80000000`, a load gives any word and a store does nothing: the
+core also asks for words that it does not need, at any address, so the chip cannot refuse them.  The devices are from `0x80000000` on.
 
 `measure/` has the scripts that map these netlists to an ECP5, test them and time them.
 
