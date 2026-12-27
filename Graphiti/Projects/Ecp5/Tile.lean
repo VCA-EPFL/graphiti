@@ -3,7 +3,7 @@ Copyright (c) 2026 VCA Lab, EPFL. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 -/
 
-import Graphiti.Projects.Ecp5.Plc2
+import Graphiti.Projects.Ecp5.Database.Plc2
 import Graphiti.Projects.Ecp5.Route
 import Graphiti.Projects.Ecp5.Slice
 
@@ -23,8 +23,10 @@ namespace Graphiti.Ecp5
 open Graphiti.RTLIL Graphiti.RTLIL.Json Graphiti.RTLIL.Timed
 
 structure Tile where
-  /-- For each multiplexer of `plc2`, which input it takes, if any. -/
-  picks : List (Option Nat)
+  /-- The multiplexers that are set, as wires of the tile `(0, 0)`: the wire that is driven, and the one that drives it. -/
+  routes : List (Wire × Wire)
+  /-- They are multiplexers of the chip, each at most once. -/
+  legal : (routes.map (·.1)).Sublist (plc2.map (·.sink))
   a : Slice
   b : Slice
   c : Slice
@@ -41,28 +43,32 @@ namespace Tile
 
 /-- The numbers that `Slice.lean` uses for the inputs of slices are those of the database. -/
 theorem wired : let o := Ecp5.tile 0 0
-    (∀ i < 8, ∀ j < 4, slicePins.lookup s!"{["A", "B", "C", "D"].getD j ""}{i}_SLICE" = some (pin o i j)) ∧
-    (∀ i < 8, slicePins.lookup s!"M{i}_SLICE" = some (pinM o i) ∧ slicePins.lookup s!"DI{i}_SLICE" = some (pinF o i)) ∧
-    ∀ k < 4, slicePins.lookup s!"CE{k}_SLICE" = some (pinCE o k) ∧ slicePins.lookup s!"CLK{k}_SLICE" = some (pinCLK o k) ∧
-      slicePins.lookup s!"LSR{k}_SLICE" = some (pinLSR o k) ∧ (k = 0 → slicePins.lookup "FCI_SLICE" = some (carryIn o k)) ∧
-      slicePins.lookup s!"FXA{["A", "B", "C", "D"].getD k ""}_SLICE" = some (wideA o k) ∧
-      slicePins.lookup s!"FXB{["A", "B", "C", "D"].getD k ""}_SLICE" = some (wideB o k) := by decide +kernel
+    let at' := fun n => slicePins.lookup (Name.join n)
+    let abcd := [n!"A", n!"B", n!"C", n!"D"]
+    let digit := [n!"0", n!"1", n!"2", n!"3", n!"4", n!"5", n!"6", n!"7"]
+    (∀ i < 8, ∀ j < 4, at' [abcd.getD j 0, digit.getD i 0, n!"_SLICE"] = some (pin o i j)) ∧
+    (∀ i < 8, at' [n!"M", digit.getD i 0, n!"_SLICE"] = some (pinM o i) ∧ at' [n!"DI", digit.getD i 0, n!"_SLICE"] = some (pinF o i)) ∧
+    (∀ k < 4, at' [n!"CE", digit.getD k 0, n!"_SLICE"] = some (pinCE o k) ∧ at' [n!"CLK", digit.getD k 0, n!"_SLICE"] = some (pinCLK o k) ∧
+      at' [n!"LSR", digit.getD k 0, n!"_SLICE"] = some (pinLSR o k) ∧ (k = 0 → at' [n!"FCI_SLICE"] = some (carryIn o k)) ∧
+      at' [n!"FXA", abcd.getD k 0, n!"_SLICE"] = some (wideA o k) ∧ at' [n!"FXB", abcd.getD k 0, n!"_SLICE"] = some (wideB o k)) ∧
+    ∀ k < 2, at' [n!"WCK", digit.getD k 0, n!"_SLICE"] = some (o + 89) ∧ at' [n!"WRE", digit.getD k 0, n!"_SLICE"] = some (o + 91) ∧
+      (∀ a < 4, at' [n!"WAD", digit.getD a 0, abcd.getD k 0, n!"_SLICE"] = some (pin o 4 ([3, 1, 2, 0].getD a 0))) ∧
+      ∀ h < 2, at' [n!"WD", digit.getD h 0, abcd.getD k 0, n!"_SLICE"] = some (pin o 5 ([2, 0, 3, 1].getD (2 * k + h) 0)) := by decide +kernel
 
 variable (t : Tile) (o : Place)
 
 /-- The slices with their numbers. -/
 def slices : List (Slice × Nat) := [(t.a, 0), (t.b, 1), (t.c, 2), (t.d, 3)]
 
-/-- The multiplexers that are set. -/
-def arcs : List (Wire × Wire) :=
-  (plc2.zip t.picks).filterMap fun m => m.2.bind fun p => m.1.choices[p]?.map fun c => (o + m.1.sink, o + c.2)
+/-- The multiplexers that are set, at the place of the tile. -/
+def arcs : List (Wire × Wire) := t.routes.map fun a => (o + a.1, o + a.2)
 
 /-- The resets that are not driven. -/
 def resets : List Wire := (idle.map (o + ·)).filter fun w => (drivers (t.arcs o) w).isNone
 
 /-- What is not routing. -/
 def logic : List Cell :=
-  t.slices.flatMap (fun s => s.1.cells (o + tile 0 0) s.2) ++ (t.resets o).map (lut 0 [])
+  t.slices.flatMap (fun s => s.1.cells (o + tile 0 0) s.2) ++ (t.resets o).map (tie · false)
 
 /-- **The circuit of a tile.** -/
 def cells : List Cell := (t.arcs o).map (fun a => arc a.1 a.2) ++ t.logic o
@@ -101,9 +107,10 @@ theorem route_time {ns : NsNetEnv} {clk : ClockDomain} {rt : RegTiming} (h : ∀
 theorem sinks_apart : ∀ m ∈ plc2, 0 < m.sink ∧ ¬ IsOutput (tile 0 0) m.sink := by decide +kernel
 
 theorem arcs_sink {a : Wire × Wire} (h : a ∈ t.arcs o) : ∃ m ∈ plc2, a.1 = o + m.sink := by
-  simp only [arcs, List.mem_filterMap, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
-  obtain ⟨⟨m, p⟩, h, -, -, -, -, rfl⟩ := h
-  refine ⟨m, (List.of_mem_zip h).1, rfl⟩
+  simp only [arcs, List.mem_map] at h
+  obtain ⟨r, h, rfl⟩ := h
+  have := t.legal.subset (List.mem_map_of_mem h)
+  grind
 
 theorem undriven {w : Wire} (h : w = 0 ∨ IsOutput (o + tile 0 0) w) : drivers (t.arcs o) w = none := by
   cases e : drivers (t.arcs o) w with
@@ -119,7 +126,7 @@ theorem logic_undriven {c : Cell} (h : c ∈ t.logic o) : drivers (t.arcs o) (dr
   · refine undriven (driven_output ?_ _ h)
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
     grind
-  · simpa [resets, driven, lut] using (List.mem_filter.mp h).2
+  · simpa [resets, driven, tie, lut] using (List.mem_filter.mp h).2
 
 /-- **In time, a tile does what its border says**, with the delays of whole routes. -/
 theorem border_time {ns : NsNetEnv} {clk : ClockDomain} {rt : RegTiming} (h : ∀ c ∈ t.cells o, cellTimedValid (timing d rt) clk ns c) :

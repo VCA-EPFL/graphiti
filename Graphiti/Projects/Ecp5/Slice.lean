@@ -6,10 +6,10 @@ Released under Apache 2.0 license as described in the file LICENSE.
 import Graphiti.Projects.Ecp5.Wire
 
 /-!
-# A slice of the ECP5: two tables of four inputs, their carry, and two registers
+# A slice of the ECP5: two tables of four inputs, their carry, or two small memories, and two registers
 
 A slice has two halves.  `Slice.cells` is what a slice computes when it has the settings `Slice`; it follows the models of Yosys for the
-parts `LUT4`, `CCU2C`, `PFUMX`, `L6MUX21` and `TRELLIS_FF` (`test/slices.sh` compares them).  Nothing is known about the inside of a table or a
+parts `LUT4`, `CCU2C`, `PFUMX`, `L6MUX21`, `TRELLIS_DPR16X4` and `TRELLIS_FF` (`test/slices.sh` compares them).  Nothing is known about the inside of a table or a
 register: this file is an assumption about the chip.
 
 **What is not described has any value.**  A register with other settings (`reg := none`), or a slice in another mode, has no cell for its
@@ -43,7 +43,10 @@ structure Half where
   deriving DecidableEq, Repr
 
 inductive Mode where
-  | logic | carry | other
+  | logic | carry
+  /-- Two memories of 16 bits, written through slice C. -/
+  | memory
+  | other
   deriving DecidableEq, Repr
 
 structure Slice where
@@ -51,6 +54,8 @@ structure Slice where
   lo : Half := {}
   hi : Half := {}
   enable : Enable := .never
+  /-- When a memory is written. -/
+  write : Enable := .never
   deriving DecidableEq, Repr
 
 /-! ## Its wires
@@ -105,10 +110,26 @@ def Half.carry (h : Half) (o i cin cout : Wire) : List Cell :=
     lut 0b0110 [.net p, if h.inject then .zero else .net cin] (outF o i),
     lut 0b11100100 [.net p, if h.inject then .zero else .net g, .net cin] cout]
 
+/-- The row of the table that holds a bit of the memory: the lowest digit of an address is at input `D`, and the highest one at `A`. -/
+def memoryRow (a : Nat) : Nat := a / 8 % 2 + 2 * (a / 2 % 2) + 4 * (a / 4 % 2) + 8 * (a % 2)
+
+/-- A memory of 16 bits, for the slices A and B.  The table is what it holds at first.  A read has no clock.  The address and the data of a
+write are inputs of slice C, and its clock and its enable are those of the second half of the tile. -/
+def Half.memory (h : Half) (write : Enable) (o i : Wire) : Cell :=
+  ⟨"", .mem 1 16 0 4 ((List.range 16).map fun a => (a, 0, h.table.testBit (memoryRow a)))
+    [{ clkBits := [.net (o + 89)]
+       addrBits := [.net (pin o 4 3), .net (pin o 4 1), .net (pin o 4 2), .net (pin o 4 0)]
+       dataBits := [.net (pin o 5 ([2, 0, 3, 1].getD i 0))]
+       enBits := [match write with | .never => .zero | .always => .one | _ => .net (o + 91)] }]
+    [{ clkEnable := false, transpMask := [false], ceOverSrst := false, srstVal := 0, initBits := [], enBits := [.one], srstBits := [.zero]
+       addrBits := [3, 1, 2, 0].map fun j => (h.ins o i).getD j .zero
+       dataBits := [.net (outF o i)] }]⟩
+
 def Slice.compute (s : Slice) (o k : Wire) : List Cell :=
   match s.mode with
   | .logic => s.lo.logic o (2 * k) ++ s.hi.logic o (2 * k + 1)
   | .carry => s.lo.carry o (2 * k) (carryIn o k) (carryMid o k) ++ s.hi.carry o (2 * k + 1) (carryMid o k) (carryOut o k)
+  | .memory => [s.lo.memory s.write o (2 * k), s.hi.memory s.write o (2 * k + 1)]
   | .other => []
 
 /-- The two multiplexers that make larger tables. -/
@@ -145,7 +166,7 @@ theorem driven_output {s : Slice} {o k : Nat} (hk : k < 4) : ∀ c ∈ s.cells o
   refine ⟨⟨?_, ?_⟩, fun _ _ => .inl rfl⟩
   · unfold Slice.compute
     rcases hk with rfl | rfl | rfl | rfl <;> split <;>
-      simp [Half.logic, Half.carry, driven, lut, IsOutput, outF, insideP, insideG, carryMid, carryOut]
+      simp [Half.logic, Half.carry, Half.memory, driven, lut, IsOutput, outF, insideP, insideG, carryMid, carryOut]
   · rcases hk with rfl | rfl | rfl | rfl <;> simp [widen, driven, choose, lut, IsOutput, outX]
 
 end Graphiti.Ecp5
