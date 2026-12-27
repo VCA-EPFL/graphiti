@@ -9,7 +9,7 @@ import Graphiti.Projects.AtomicActions.Examples.Rv32.Dual.OnFpga
 /-!
 # The placed and routed processor: its text, and what the kernel has to compute
 
-`../../mapped/chip.config` is the file that nextpnr wrote.  `chip.wires` says where the wires of the netlist are, as a proposal.  The checks are in the files `Part*.lean`,
+`../../mapped/chip.config` is the text of the chip, placed and routed with the skill `ecp5-place-route`.  `chip.wires` says where the wires of the netlist are, as a proposal.  The checks are in the files `Part*.lean`,
 so that they run at the same time: about 2 minutes each.
 -/
 
@@ -44,6 +44,6 @@ noncomputable def cells (i : Nat) : Bool := Placement.cellsFit.raw routed (cut 5
 theorem single : (Placement.startFits.raw routed && Placement.kindsFit.raw routed && Placement.extraFits.raw routed && Placement.memoryClocksFit.raw routed &&
   Placement.blocksFit.raw routed blank.blocks && Placement.portsFit.raw routed blank.logic.ports) = true := by decide +kernel
 
-theorem sizes : routed.parts = 9 ∧ blank.logic.cells.length ≤ 500 * 16 := by decide +kernel
+theorem sizes : routed.parts = 8 ∧ blank.logic.cells.length ≤ 500 * 16 := by decide +kernel
 
 end Graphiti.AtomicActions.Rv32.Dual

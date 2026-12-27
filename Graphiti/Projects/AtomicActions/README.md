@@ -246,12 +246,13 @@ Lake does not see a change of the data files (`.cells`, `.proof`): delete the `.
 | `Examples/Rv32/OnChip.lean` | A program memory and a data memory of 4 KB as block memories: `program_serves`, `dataMemory_serves` |
 | `Examples/Rv32/Dual/Chip.lean` | `chip_correct`: the chip runs one instruction at a time, for each core that has the values of `fast` at its ports |
 | `Examples/Rv32/Dual/OnFpga.lean` | `processor_correct`: **what happens at the pins of the FPGA is what a processor does that runs one instruction at a time**; `processor_runs`: it has executions |
-| `Examples/Rv32/Dual/Placed.lean` | `placed_correct`: **the same for the placed and routed chip, seen from its pads, from the text that nextpnr writes**; `placed_clocked`, `placed_drives`: its clock pins and its output pads |
+| `Examples/Rv32/Dual/Placed.lean` | `placed_correct`: **the same for the placed and routed chip, seen from its pads, from the text of its configuration**; `placed_clocked`, `placed_drives`: its clock pins and its output pads |
 
 The program repeats every 4 KB.  The data memory has the first 4 KB.  At other addresses below `0x80000000`, a load gives any word and a store does nothing: the
 core also asks for words that it does not need, at any address, so the chip cannot refuse them.  The devices are from `0x80000000` on.
 
 `measure/` has the scripts that map these netlists to an ECP5, test them and time them.
+The skill `.agents/skills/ecp5-place-route` places and routes them: 150.6 MHz for this chip, against 120 to 132 MHz from nextpnr.
 
 ### Actions
 

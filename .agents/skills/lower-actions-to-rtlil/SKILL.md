@@ -343,6 +343,7 @@ Let Yosys map the netlist, and let the kernel compare (`Ecp5/`).  Example: `Exam
 - If a `sweep` theorem fails, the proof file is wrong, not the netlist: check each step in Python first, it is much faster.
 - If `find.py` cannot do a wide cone, map again with another wire delay (`abc9 -W`): another cut is often easier.
 - Measure and test the netlist that is proved (`Netlist.file`), not another run of the mapper.
+- For places and wires, and a proof about the routed chip: the skill `ecp5-place-route`.
 
 ## Checks before you report
 

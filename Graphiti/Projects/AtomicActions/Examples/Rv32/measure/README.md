@@ -15,6 +15,7 @@ Nothing here is part of a proof.  These files run a processor on programs, and m
 
 - `chip.sh`: the whole chip, `../Dual/OnFpga.lean`, with its memories inside: 40 programs through its pins, again with devices that are ready at random, and its clock.
   `chip.lean` writes the parts, with a program in the memories, `chip.cc` is what is around the chip, and `dp16kd.v` a model of the block memory.
+- `plan.py`: a floorplan of that chip, made by hand, and `signals.py`, which gives its wires their names again.  Both are for the skill `.agents/skills/ecp5-place-route`.
 
 The scripts need Yosys and nextpnr-ecp5 (`pip install yowasp-yosys yowasp-nextpnr-ecp5`), `g++` and Python.  `programs/*.bin` are the `.c`
 files compiled with `riscv32-unknown-elf-gcc -march=rv32i -mabi=ilp32 -O2 -ffreestanding -nostdlib -fno-builtin -T link.ld start.S`, and
@@ -39,6 +40,20 @@ Before, the mapper saw the core together with its memories.  The result was fast
 
 So the clock is 6 to 7 % slower.  Now the mapper sees the core alone, and does not know how long the memories take: in most
 placements of `fast` that were looked at, the slowest path ends at the address of the data memory.  The LUT4 include those of `soc.v`.
+
+The whole chip, with its memories inside (`fast`, always the same parts; only the places and the wires differ):
+
+| | clock | time |
+|---|---|---|
+| nextpnr, 8 placements | 120 to 132 MHz | 180 to 197 µs |
+| the floorplan alone, no exchanges (an earlier plan) | 118.4 MHz | 200 µs |
+| the floorplan `plan.py`, exchanges, own router | 146.2 MHz | 162 µs |
+| nextpnr's placement, exchanges, own router: `../mapped/chip.config` | **150.6 MHz** | **158 µs** |
+
+The last two are the best of many runs, not medians: one chip is enough.  One placement gives clocks that differ by up to 5 % with other settings of the router, so the
+difference between the last two rows says little.  The clock counts the delay of wires that leave a slice through `F5`, which nextpnr leaves out.  It comes from the
+delays of Project Trellis, not from a chip on a table.  The wires set it: the slowest path
+has 2.2 ns of gates and 4.4 ns in 6 wires, about 740 ps each.  If each wire took 330 ps (about the way to the next tile), the clock would be 191 MHz, and then the load from the block memory would be the limit.
 
 The steps before and after the mapper of Yosys (`slices.py`, `legal.py`, `boxes.v`) need no trust, like Yosys itself: the kernel compares their result.
 They put choices of 4 and 8 words into slices, make one table of each bit that `export.lean` lists, tell the mapper how long these take, give each

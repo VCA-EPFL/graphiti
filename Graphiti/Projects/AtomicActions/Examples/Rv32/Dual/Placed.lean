@@ -26,8 +26,8 @@ open Graphiti.RTLIL Graphiti.RTLIL.Stream Graphiti.RTLIL.DownliftRV
 open Graphiti.Ecp5 (contentsOf cut Placement)
 open Graphiti.RTLIL.Json hiding Cell
 
-kernel_all tiles 9
-kernel_all clocks 9
+kernel_all tiles 8
+kernel_all clocks 8
 kernel_all cells 16
 
 theorem routed_checked (rom : Nat → Word) (data : Mem) : routed.Checked (processor rom data) := by

@@ -7,7 +7,7 @@ import Graphiti.Projects.AtomicActions.Examples.Rv32.Dual.Placed.Text
 
 namespace Graphiti.AtomicActions.Rv32.Dual
 
-kernel_parts tiles 5 9
-kernel_parts clocks 0 9
+kernel_parts tiles 5 8
+kernel_parts clocks 0 8
 
 end Graphiti.AtomicActions.Rv32.Dual

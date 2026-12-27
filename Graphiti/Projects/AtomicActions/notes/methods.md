@@ -785,4 +785,8 @@ so a design in the middle would have been the same proof twice.  Findings:
   big numbers.  Five cones in each processor have too many inputs for a table; for these, `find.py` adds the gates of a decision diagram, and each one is a small step.
   *What the kernel likes*: numbers built in rows of 256 nodes, because each change copies the whole number; the proved netlist as a literal, because
   computing `fast` takes 24 s each time; and one theorem after the other (`Elab.async false`), because all at once need 29 GB.
-- **What is not proved**: progress; and what comes after the parts (place and route, the bitstream).
+- **Place and route** (`Dual/Placed.lean`, skill `ecp5-place-route`).  The proof reads the text of the chip, so any tool or hand may place it.
+  A floorplan from the data flow, exchanges of cells and a router that knows the exact delays give 146 MHz, and the same from nextpnr's placement 151 MHz, against 120 to
+  132 MHz for nextpnr.  Fan-out costs little by itself; what costs time is many ends that need good wires in one place.  The proof found that nextpnr forgets the
+  constants of block memories when it reads a design again: a chip that would have been wrong.
+- **What is not proved**: progress; the clock of the whole chip; and the bitstream.
