@@ -52,6 +52,7 @@ def line (c : Cell) : String := match c.spec with
   | .lut _ t a y => s!"lut {bits y} {t} {bits a}"
   | .sdffe _ p r e v clk d en rst q => s!"ff {bits q} {p}{r}{e} {v} {bits clk} {bits d} {bits en} {bits rst}"
   | .mem w n _ _ init [wr] [rd] => s!"mem {bits rd.dataBits} {w} {n} {rd.clkEnable} {bits rd.clkBits} {bits rd.addrBits} {bits rd.enBits} {bits wr.clkBits} {bits wr.addrBits} {bits wr.dataBits} {bits wr.enBits} {init.foldl (fun n b => if b.2.2 then n + 2 ^ b.1 else n) 0}"
+  | .mem w n _ _ [] [] [rd] => s!"mem {bits rd.dataBits} {w} {n} {rd.clkEnable} {bits rd.clkBits} {bits rd.addrBits} {bits rd.enBits} none none none none 0"
   | .binary _ _ _ _ _ _ a b y => s!"eq {bits y} {bits a} {bits b}"
   | _ => "error"
 

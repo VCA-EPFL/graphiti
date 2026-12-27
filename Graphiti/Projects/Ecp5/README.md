@@ -19,7 +19,7 @@ do exactly that, in each run.
 | `Database/` | **assumption**: the multiplexers of all tiles, written by `database.py` from the database of Project Trellis |
 | `Tile.lean` | a logic tile and its border |
 | `Config.lean` | the text that nextpnr writes, as settings of a tile |
-| `Memory.lean` | **assumption**: what a block memory does, in the two forms that the designs here use |
+| `Memory.lean` | **assumption**: what a block memory does, in the three forms that the designs here use |
 | `Rename.lean` | a cell does the same on wires with the same values |
 | `Chip.lean` | the circuit of a whole text: logic, interconnect, pads, clocks and block memories; the same circuit without its routing; the check of the clocks |
 | `Example/` | an accumulator of 8 bits: its text, one of its tiles in cycles and in time, and the whole chip in cycles |
@@ -55,6 +55,7 @@ document of Lattice.  Its delays are fitted to measurements (for `q_to_span0vt` 
 
 - multipliers, PLLs, registers in the pads, and the other forms of a block memory;
 - the comparison with a mapped netlist as a theorem, for designs that are too large to be understood wire by wire.  `test/placed.py` does it as a test, for a processor
-  with 2643 tiles, 1036 small memories and 4 block memories;
+  with 2643 tiles, 1036 small memories and 4 block memories, and for the proved chip (`../AtomicActions/Examples/Rv32/Dual/Chip.lean`), with 2519 tiles;
+- what a block memory holds at first: the text has it (`.bram_init`), and the model does not read it yet;
 - the whole chip in time, with the differences between the clocks of the registers;
 - a circuit with a loop of tables may have no run at all, and then each theorem about its runs is true.  Nothing here checks that there is none.

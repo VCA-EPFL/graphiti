@@ -166,13 +166,18 @@ for n, c in cells.items():
         wide = int(par["DATA_WIDTH_A"], 2) == 36
         q = [str(o + w) for l in sides[site] for w in l][: 36 if wide else 18]
         unknown = lambda a, b: all(y == "any" or x == y for x, y in zip(a, b)) and len(a) == len(b)
-        first = luts[q[0]][1][0] if wide else q[0]  # behind the multiplexer for a clash
+        fixed = wide and val("CEA") == 0
+        first = luts[q[0]][1][0] if wide and not fixed else q[0]  # behind the multiplexer for a clash
         i, m = mems.get(first, (0, None))
         if m is None:
             same("block memory", n, 0, 1)
             continue
         rs = "B" if wide else "A"
         low = 5 if wide else 4
+        if fixed:
+            same("memory that is only read", n, (i, m[3], m[4], m[7], pins(m[0]), m[8], [chip(b) for b in pins(m[5])], chip(m[6])),
+                 (0, "true", src("CLKB"), "none", q, "none", [val(f"ADB{j}") for j in range(5, 14)], val("CEB")))
+            continue
         lanes = [val("CEA") & val("WEA") & val(f"ADA{j}") for j in range(4 if wide else 2)]
         data = [val(f"DIA{j}") for j in range(18)] + ([val(f"DIB{j}") for j in range(18)] if wide else [])
         same("block memory", n, (i, m[3], m[4], m[7], [chip(b) for b in pins(m[5])], chip(m[6]), [chip(b) for b in pins(m[8])], [chip(b) for b in pins(m[10])]),

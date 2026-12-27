@@ -8,11 +8,12 @@ import Graphiti.Projects.Ecp5.Config
 /-!
 # Block memories
 
-A block memory has 18432 bits and two sides, each with its own clock, address and data.  Two of its forms are described; both are an assumption about
+A block memory has 18432 bits and two sides, each with its own clock, address and data.  Three of its forms are described; all are an assumption about
 the chip, and follow the rules of Yosys (`brams_16kd.txt` and `brams_map_16kd.v`), which has no model that can be simulated.
 
 - `one`: only side A is used, with 1024 words of 18 bits.  A write and a read are the same access: the read gives the word from before the write.
 - `two`: side A writes and side B reads, with 512 words of 36 bits.
+- `fixed`: the same, and side A is switched off, so the words never change.
 
 Each write has an enable for each group of 9 bits.  An output keeps its value while its side is not enabled.
 
@@ -75,6 +76,10 @@ def two (a b : Side) (i : Wire) : List Cell :=
       ⟨"", .sdffe 1 true true true 0 [.net b.clk] [.net next] [.one] [.zero] [.net clash]⟩] ++
     (List.range 36).map fun n => choose (word.getD n 0) (unknown.getD n 0) clash (out.getD n 0)
 
+/-- Side B reads, and nothing writes. -/
+def fixed (a b : Side) : List Cell :=
+  [⟨"", .mem 36 512 0 9 [] [] [reader b.clk b.enable (b.addr.drop 5) (a.out ++ b.out)]⟩]
+
 end Memory
 
 namespace Text
@@ -87,14 +92,18 @@ def quiet (t : Text) (m s : Name) (side : Side) (tied : Wire → Option Bool) : 
     t.enum [m, n!".REGMODE_", s] n!"NOREG" == n!"NOREG" && direct (Name.join [n!"CE", s]) && direct (Name.join [n!"CLK", s]) &&
     [n!"0", n!"1", n!"2", n!"3"].all fun i => direct (Name.join [n!"AD", s, i])
 
+/-- This pin is always 0.  The text inverts it, or not. -/
+def low (t : Text) (m pin : Name) (w : Wire) (tied : Wire → Option Bool) : Bool :=
+  tied w == some (t.enum [m, n!".", pin, n!"MUX"] pin = n!"INV" : Bool)
+
 /-- **What the text of a block memory means.**  `m` is its name, and `i` the first wire for its inside. -/
 def memory (t : Text) (m : Name) (a b : Side) (tied : Wire → Option Bool) (i : Wire) : List Cell :=
   let mode := t.enum [m, n!".MODE"] n!"NONE"
   if mode = n!"DP16KD" ∧ t.quiet m n!"A" a tied ∧ (tied b.clk).isSome ∧ t.enum [m, n!".DP16KD.DATA_WIDTH_A"] n!"18" = n!"18" ∧
       t.enum [m, n!".DP16KD.WRITEMODE_A"] n!"" = n!"READBEFOREWRITE" ∧ t.enum [m, n!".WEAMUX"] n!"WEA" = n!"WEA" then
     Memory.one a i
-  else if mode = n!"PDPW16KD" ∧ t.quiet m n!"A" a tied ∧ t.quiet m n!"B" b tied ∧ t.enum [m, n!".PDPW16KD.DATA_WIDTH_R"] n!"" = n!"36" then
-    Memory.two a b i
+  else if mode = n!"PDPW16KD" ∧ t.quiet m n!"B" b tied ∧ t.enum [m, n!".PDPW16KD.DATA_WIDTH_R"] n!"" = n!"36" then
+    if t.low m n!"CEA" a.enable tied ∧ t.low m n!"RSTA" a.reset tied then Memory.fixed a b else if t.quiet m n!"A" a tied then Memory.two a b i else []
   else []
 
 end Text
