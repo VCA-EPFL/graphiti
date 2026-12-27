@@ -114,7 +114,7 @@ if __name__=='__main__':
         for q,r in N.snk[b]:
             if r in('CLK','CLKA','CLKB','WCK','LSR','CLKI'): continue
             t=N.target(q,r); d=N.dedicated(q,r)
-            ipin[q,r]=len(I); I.append((N.ids[q],opin[n,p],N.setup.get((q,r),-1),1 if d or t is None else 0,*(t[0] if t and not d else (-1,-1,'-')),t[1] if t and not d else '-',int(t[2]) if t and not d else 0))
+            ipin[q,r]=len(I); I.append((N.ids[q],opin[n,p],N.setup.get((q,r),0 if N.cells[q]['type']=='TRELLIS_FF' else -1),1 if d or t is None else 0,*(t[0] if t and not d else (-1,-1,'-')),t[1] if t and not d else '-',int(t[2]) if t and not d else 0))
     W('O',len(O)); [W(*o) for o in O]; W('I',len(I)); [W(*i) for i in I]
     A=[(ipin[n,a],opin[n,b],d) for n,l in N.arcs.items() for a,b,d in l if (n,a) in ipin and (n,b) in opin]
     W('A',len(A)); [W(*a) for a in A]

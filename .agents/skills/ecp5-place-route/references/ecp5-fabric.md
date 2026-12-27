@@ -33,10 +33,16 @@ The slowest hard block that you use is the ceiling. Everything else has to be fa
 | 32 bits, 1 / 2 operands | 288 / 279 |
 | two 32-bit sums, 4 operands (two instructions per cycle) | 242 |
 | the same with a register after the sum | 354 |
+| two units with logic, 5 operands of 8 choices, all selects and other inputs from registers | 192 |
+
+In the last one 0.68 of 5.29 ns is the wire to the pin `M` that `direct.py` removes; without it that path has 4.61 ns. It has only 3 other wires, and that is all that this loop can afford.
 
 ## Inside a tile
 
 - 4 slices; each has 2 tables of 4 inputs and 2 registers. A table with its register behind it is free (no wire). Use this: put a register behind each table that ends a stage.
+- A register behind a multiplexer needs no wire either: `OFX` leaves through the wire `F` of its place, and that is `DI` of the register there. nextpnr does not use this.
+- 8 tables make one of 7 inputs, with two levels of `L6MUX21`; both halves need all their multiplexers.
+- The input `C` of a carry cell is free in an adder: it takes the inversion for a subtraction.
 - 2 tables and a multiplexer make 5 inputs, 4 tables 6 inputs: a choice of 4 words is 2 tables for each bit, one level. The select goes to the pin `M`.
 - A carry chain has 2 bits for each slice, 8 for each tile, 28 ps for each bit, and goes to the next tile in the row. Its first bit costs 355 ps, and the way out 330.
 - 4 enables, 2 clocks and 2 resets for the whole tile. Registers with many different enables do not fit together.
@@ -61,6 +67,14 @@ From a register to a table, in ps: best / middle over all pins.
 | 6 tiles | 636 / 658 | 670 / 847 |
 | 9 tiles | 633 / 748 | |
 | 12 tiles | 855 / 874 | 925 / 1098 |
+
+**In a full design they are slower** (the processor, 8500 cells, routed; middle over all wires):
+
+| Tiles | 0 to 3 | 4 to 7 | 8 to 11 | 12 to 15 | 16 to 19 | 20 to 23 |
+|---|---|---|---|---|---|---|
+| 1 reader | 455 | 839 | 908 | 1154 | | |
+| 32 to 63 readers | 724 | 958 | 1088 | 1272 | 1624 | 2097 |
+| more | 750 | 970 | 1063 | 1322 | 1636 | 1866 |
 
 There are wires of 1, 2 and 6 tiles, and no diagonal ones. So 6 tiles along a row cost little more than 3: data goes along rows. Rows of block memories and multipliers are 12 rows apart.
 
@@ -96,7 +110,7 @@ Read this before the netlist exists. After it exists, place and route can win 10
 5. **Cut the stages where the geometry cuts**: at a row of memories, between the program side and the data side. A stage that only carries data is a good stage.
 6. **Fit the design to the ratio of the chip**: how many tiles are between two rows of memories, and does each lane fit there?
 7. Always use the output register of a block memory above 185 MHz. The cycle that it costs is there in any case.
-8. Check with `loops.py` at 500 ps for each wire before you place anything. A path that is too slow there stays too slow.
+8. Check with `paths.py` at 650 ps for each wire before you place anything. A path that is too slow there stays too slow; 500 ps was too optimistic.
 
 Sources: M. Langhammer, G. Baeckler, K. Bozman, *A 950 MHz SIMT Soft Processor*, arXiv 2504.07538 (2025); M. Langhammer, G. Constantinides, *A Statically and Dynamically Scalable Soft
 GPGPU*, arXiv 2401.04261, and *eGPU: A 750 MHz Class Soft GPGPU for FPGA*, arXiv 2307.08378. Points 3 to 6 are theirs, in other words.

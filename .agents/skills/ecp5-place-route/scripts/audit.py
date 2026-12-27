@@ -2,7 +2,7 @@
 import sys,collections,re
 import chipdb
 from netlist import Netlist,P
-def honest(js,sdf,as_np=False,show=False):
+def honest(js,sdf,as_np=False,show=False,full=False):
     chipdb.AS_NEXTPNR=as_np; N=Netlist(js,sdf,js); d={}
     for v in N.m['netnames'].values():
         r=v['attributes'].get('ROUTING'); b=v['bits'][0]
@@ -39,6 +39,7 @@ def honest(js,sdf,as_np=False,show=False):
                     if y>arr[o][0]: arr[o]=(y,a)
         return arr[o]
     T=max((A(src[i])[0]+d.get(i,0)+s,i) for i,s in N.setup.items() if i in src)
+    if full: return N,d,src,A
     if show:
         i=T[1]; sys.stdout.write(f"{T}\n")
         while i in src:

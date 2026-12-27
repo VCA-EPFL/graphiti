@@ -76,19 +76,38 @@ struct Placer {
     return x1 - x0 + y1 - y0;
   }
   double wires() const { double s = 0; for (size_t o = 0; o < d.outs.size(); o++) s += span(o); return s; }
-  double cost(const vector<int> &gs) {  // of all that these groups touch
-    stamp++; double s = 0;
-    auto in = [&](int i) { if (seenIn[i] != stamp) seenIn[i] = stamp, s += d.ins[i].weight * delay(i); };
-    auto net = [&](int o) { if (seenNet[o] != stamp) seenNet[o] = stamp, s += wireCost * span(o); };
+  // The cost of all that some groups touch: `touch` collects it and gives the cost now, `again` computes it after a move, `commit` keeps that.
+  struct Box { int x0, x1, y0, y1; };
+  vector<float> now, next; vector<Box> box, boxNext; vector<char> small; vector<int> ins_, nets_;
+  Box border(int o) const {
+    auto &l = d.sinks[o]; const Cell &a = cells[d.outs[o].cell]; Box b{a.x, a.x, a.y, a.y};
+    for (int i : l) { const Cell &c = cells[d.ins[i].cell]; if (c.kind == PAD) continue; b.x0 = min(b.x0, c.x); b.x1 = max(b.x1, c.x); b.y0 = min(b.y0, c.y); b.y1 = max(b.y1, c.y); }
+    return b;
+  }
+  void refresh() {
+    now.resize(d.ins.size()); next.resize(d.ins.size()); box.resize(d.outs.size()); boxNext.resize(d.outs.size()); small.resize(d.outs.size());
+    for (size_t i = 0; i < d.ins.size(); i++) now[i] = d.ins[i].weight * d.ins[i].delay;
+    for (size_t o = 0; o < d.outs.size(); o++) { small[o] = !d.sinks[o].empty() && d.sinks[o].size() <= 60 && cells[d.outs[o].cell].kind != PAD; if (small[o]) box[o] = border(o); }
+  }
+  double touch(const vector<int> &gs) {
+    stamp++; double s = 0; ins_.clear(); nets_.clear();
+    auto in = [&](int i) { if (seenIn[i] != stamp) { seenIn[i] = stamp; if (d.ins[i].weight > 1e-3f) ins_.push_back(i), s += now[i]; } };
+    auto net = [&](int o) { if (seenNet[o] != stamp) { seenNet[o] = stamp; if (small[o]) nets_.push_back(o), s += wireCost * (box[o].x1 - box[o].x0 + box[o].y1 - box[o].y0); } };
     for (int g : gs) for (int c : groups[g]) { for (int i : inputsOf[c]) in(i), net(d.ins[i].net); for (int o : outputsOf[c]) { for (int i : d.sinks[o]) in(i); net(o); } }
     return s;
   }
+  double again() {
+    double s = 0; for (int i : ins_) next[i] = d.ins[i].weight * delay(i), s += next[i];
+    for (int o : nets_) { auto b = boxNext[o] = border(o); s += wireCost * (b.x1 - b.x0 + b.y1 - b.y0); }
+    return s;
+  }
+  void commit() { for (int i : ins_) now[i] = next[i]; for (int o : nets_) box[o] = boxNext[o]; }
   float timing(double scale) {  // the longest path; what is much shorter counts less
     for (size_t i = 0; i < d.ins.size(); i++) d.ins[i].delay = delay(i);
     float t = d.longest(); hot.clear();
     for (size_t i = 0; i < d.ins.size(); i++) { auto &p = d.ins[i]; float w = d.through(i); p.weight = 0.6 * p.weight + 0.4 * (w < 0 ? 0 : exp((w - t) / scale));
       if (!p.fixed && p.weight > 0.02 && cells[p.cell].kind != PAD && cells[d.outs[p.net].cell].kind != PAD) hot.push_back(i); }
-    return t;
+    refresh(); return t;
   }
 
   // ---- places
@@ -110,9 +129,9 @@ struct Placer {
   bool moveBlock(int g, double temperature) {
     Cell &c = cells[groups[g][0]]; auto &s = d.sites[below(d.sites.size())]; if (abs(s[0] - c.x) + abs(s[1] - c.y) > 60 || (s[0] == c.x && s[1] == c.y)) return false;
     int h = siteOf[s[0]][s[1]]; vector<int> gs = {g}; if (h >= 0) gs.push_back(h);
-    double before = cost(gs); Cell old = c, dummy; Cell &e = h >= 0 ? cells[groups[h][0]] : dummy, oldE = e;
+    double before = touch(gs); Cell old = c, dummy; Cell &e = h >= 0 ? cells[groups[h][0]] : dummy, oldE = e;
     auto to = [](Cell &c, int x, int y, int z) { c.x = x; c.y = y; c.z = z; }; to(c, s[0], s[1], s[2]); to(e, old.x, old.y, old.z);
-    if (accept(cost(gs) - before, temperature)) { siteOf[s[0]][s[1]] = g; siteOf[old.x][old.y] = h; return true; }
+    if (accept(again() - before, temperature)) { commit(); siteOf[s[0]][s[1]] = g; siteOf[old.x][old.y] = h; return true; }
     c = old; e = oldE; return false;
   }
   bool move(double temperature, double range) {
@@ -130,11 +149,11 @@ struct Placer {
       int o = at[x][y][q.kind][z]; if (o < 0) continue; int h = cells[o].group; if (find(gs.begin(), gs.end(), h) != gs.end()) continue;
       if (gs.size() > 8 || (dz && (!step[h] || dz % step[h]))) return false;
       gs.push_back(h); }
-    double before = cost(gs) + crowd; for (int h : gs) lift(h);
+    double before = touch(gs) + crowd; for (int h : gs) lift(h);
     size_t done = 0; bool ok = true;
     for (; done < gs.size() && ok; done++) { int s = done ? -1 : 1; shift(gs[done], s * dx, s * dy, s * dz); ok = free(gs[done]); if (ok) set(gs[done]); else shift(gs[done--], -s * dx, -s * dy, -s * dz); }
     for (int h : gs) if (ok) for (int c : groups[h]) ok = ok && legal(cells[c].x, cells[c].y);
-    if (ok && accept(cost(gs) + crowd - before, temperature)) return true;
+    if (ok && accept(again() + crowd - before, temperature)) { commit(); return true; }
     for (size_t j = 0; j < done; j++) lift(gs[j]);
     for (size_t j = 0; j < done; j++) { int s = j ? 1 : -1; shift(gs[j], s * dx, s * dy, s * dz); }
     for (int h : gs) set(h);

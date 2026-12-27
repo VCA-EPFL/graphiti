@@ -8,17 +8,20 @@ description: Fast designs for a Lattice ECP5 (LFE5U-85F), made for the chip from
 You decide what a cycle does and where its parts go; small programs do the exact work (legal places, wires, delays), and Lean says whether the result is still right. Nothing here has to
 be trusted for correctness. Lean does not say how fast the chip is: that comes from the delays of Project Trellis.
 
-**First read `references/ecp5-fabric.md`**: what a slice can do, what it reaches, what fits in one cycle, and how to design for a clock. The clock is decided there. Place and route then
-win 10 to 20 %.
+**First read `.agents/skills/fpga-layout-first/SKILL.md`**, the order of work for any FPGA, and `references/ecp5-fabric.md`: what a slice can do, what it reaches, and what fits in one cycle.
+The clock is decided there. Place and route then win 10 to 20 %.
 
 ## Find the bottleneck
 
+0. **Before anything is placed**: `run.sh paths DIR NAMES.json MHZ 650` lists the slow paths of a mapped design in a second. Change, map, look: a minute for each round. Look at the number
+   of wires, not only at the time. For 200 MHz: 4 wires of 5 tiles, or 5 wires of 2 or 3 tiles.
 1. `run.sh loops DIR first NAMES.json MHZ`: the paths that are too slow even with 500 ps for each wire. **These need another netlist.** With 330 ps: the best that can be hoped for.
 2. If this list is empty and the clock is still too low, it is the placement: `run.sh plan` shows the slowest paths by name.
 3. For each group of paths, read "Design for a clock", point 3, and write down the choices. If one of them costs cycles, **count them on real programs first**: a small model of the pipeline
    over the instructions that were run is enough, such as
    `measure/cycles.py`. Compare it with a known design first.
-4. Compare by time (cycles / clock), not by clock.
+4. After `finish`: `run.sh missed DIR NAME 5000 NAMES.json` says how much of the slow paths is gates, distance and detour, and which words they connect.
+5. Compare by time (cycles / clock), not by clock.
 
 An example, for the processor with two instructions per cycle at 150.6 MHz: for 200 MHz, 63 of 1476 pairs of registers are too slow. They are five loops:
 
@@ -37,6 +40,9 @@ win nothing.
 
 1. **Synthesis.** `.agents/skills/lower-actions-to-rtlil/SKILL.md`, "Down to the parts of an ECP5".
 2. `run.sh prepare DIR MAPPED.json`: tables of the chip, and nextpnr's placement. Only its packing and its pads are used later.
+   nextpnr feeds a register behind a wide multiplexer over the pin `M`, a wire of about 0.5 ns. `direct.py` puts it into the slice of the multiplexer, without a wire: about 500 registers of
+   the processor. `run.sh check` accepts such a chip. It helps when these registers end the slowest paths: the proved processor did not get faster (149.8 MHz against 150.6), a circuit with only
+   the two adders and their operands has 0.68 ns of its 5.29 ns there.
 3. **The floorplan** (below): `run.sh plan DIR NAME PLAN.py NAMES.json`. Read its picture and its slowest paths, correct the plan, repeat. One round takes a minute.
 4. `run.sh improve DIR NAME BETTER 600 SEED`: exchanges neighbours. Try some seeds and heats (30 to 80) at the same time; keep those with a short longest path *and* few wires.
 5. `run.sh route DIR BETTER 1.15`: also with 1.07, 1.1 and 1.2. The same placement gives clocks that differ by 5 %.
