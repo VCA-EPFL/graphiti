@@ -57,8 +57,8 @@ An argument that starts with a single `-` and is longer than two characters is s
    original names are kept in a separate mapping.
 3. Keep only the first word of each node type, then number every node type uniquely with `to_typed_exprhigh`.
 4. Unless `--parse-only` is given, rewrite:
-   - without `--fast`, run `rewriteGraph` once for every node of type `initBool`,
-   - with `--fast`, run `rewriteGraphAbs` once on the whole graph,
+   - without `--fast`, normalise all loops and run `rewriteGraph` once for every node of type `initBool`,
+   - with `--fast`, run `rewriteGraphAbs` once on the whole graph, which does not support `while` loops,
    - then, unless `--no-reverse` is given, run `reverseRewrites`.
 5. Write the log if `--log` or `--log-stdout` is given.
 6. Restore the original node names, following the renames recorded in the log.
@@ -75,17 +75,23 @@ Without `--output`, standard output receives the result of stage 8 even in the d
 ## Progress output
 
 Each rewriting stage prints a numbered heading, then a count of the rewrites it applied and its run time. Without
-`--fast`, one section runs per loop:
+`--fast`, the section `Rewriting the main loop` runs once per loop:
 
 ```text
-1. Rewriting the main loop
-  1.1. Normalising IO ports for the loop | ...
-  1.2. Generating a pure node for the loop body | ...
-  1.3. Applying the loop rewrite | ...
-2. Reconstructing graph from pure
+1. Normalising the loops
+2. Rewriting the main loop
+  2.1. Generating pure nodes for the conditionals in the loop | ...
+  2.2. Generating a pure node for the loop body | ...
+  2.3. Applying the loop rewrite | ...
+3. Reconstructing graph from pure
 ```
 
-The run ends with a `Total:` line and the total time.
+A `while` loop has another subsection, `Generating a pure node for the back edge`. The run ends with a `Total:` line and
+the total time.
+
+If a loop cannot be rewritten, for example because its body has an inner loop, there is a warning on standard error with
+the name of its `Init` node. The output then has this loop with its `Init` and `Mux` nodes, so it still executes in order,
+and the exit status is 0.
 
 ## Exit status
 

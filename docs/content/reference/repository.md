@@ -17,7 +17,7 @@ weight = 90
 | `Graphiti/Projects/` | One file or directory per research effort. |
 | `Graphiti/Experimental/` | Work in progress. Not part of any Lake target and not guaranteed to build. |
 | `GraphitiTest/` | `#guard_msgs` tests. |
-| `scripts/` | Python conversion between Dynamatic and Graphiti DOT files. |
+| `scripts/` | Python conversion between Dynamatic and Graphiti DOT files, and a simulator for them. |
 | `benchmarks/dynamatic/` | Dynamatic circuits, their JSON settings and a Makefile that runs Graphiti on them. |
 | `tests/` | Sample DOT graphs. No target uses them. |
 | `examples/` | A Bluespec simulation comparing a static and a dynamic arbiter. |
@@ -100,5 +100,6 @@ for `ExprHigh`. The directory `README.md` says the files are not guaranteed to b
 | `dynamatic-to-graphiti.py` | Prepares a Dynamatic graph for Graphiti. Options `--output` and `--mux-ids`. |
 | `graphiti-to-dynamatic.py` | Converts a Graphiti graph back for Dynamatic. Options `--output` and `--tags`. |
 | `graphiti_conv.py` | Shared helpers for reading and writing DOT with `pydot` and `networkx`. |
+| `simulate-dot.py` | Runs a circuit in DOT, before or after `graphiti`, on a stream of calls. It only needs the standard library. See `--help`. |
 | `dynamatic-to-graphiti.md` | Manual checklist of the changes the first script makes. |
 | `notes.org` | Notes on benchmarks that did not convert. |

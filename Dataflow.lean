@@ -266,57 +266,86 @@ def runRewriter' {α} (parsed : CmdArgs) (st : RewriteState String (String × Na
     writeLogFile parsed st'
     IO.Process.exit 1
 
+/-- The reason why a region cannot be reduced to a single pure node, if there is one.  It must only have `pure`, `split` and `join` nodes. -/
+def impureRegion (p : Pattern String (String × Nat) 0) (g : ExprHigh String (String × Nat)) : Option String :=
+  match p g with
+  | .ok (region, _) =>
+    let types := region.filterMap (g.modules.find? · |>.map (·.2.1)) |>.eraseDups |>.removeAll ["pure", "split", "join"]
+    if types.isEmpty then none else some s!"it still has nodes that are not pure ({", ".intercalate types})"
+  | .error _ => some "it has other inputs or outputs, or an inner loop"
+
+/--
+Reduce a region to a single pure node with the help of the oracle.  The pattern `ends` has to match until there is only one
+node left.  If the region cannot be reduced, there is a warning and the loop is not going to match the loop rewrite.
+-/
+def reduceRegion (parsed : CmdArgs) (region ends : Pattern String (String × Nat) 0)
+    (g : ExprHigh String (String × Nat)) (st : RewriteState String (String × Nat))
+    : IO (ExprHigh String (String × Nat) × RewriteState String (String × Nat)) := do
+  match impureRegion region g with
+  | none => eggPureGenerator 100 parsed ends g st
+  | some reason =>
+    IO.eprintln s!"\nwarning: cannot reduce the body of the loop: {reason}"
+    return (g, st)
+
+/--
+Rewrite the loop of an `Init` node, which has to be normalised, into a loop that executes iterations out of order.  The loop
+stays as it is if its body cannot be reduced to pure nodes.
+-/
 def rewriteGraph (parsed : CmdArgs) (g : ExprHigh String (String × Nat)) (st : RewriteState String (String × Nat))
     (initNode : String)
-    : IO ((ExprHigh String (String × Nat) × RewriteState String (String × Nat)) × RewriteState String (String × Nat)) := do
-  let (rewrittenExprHigh, st) ← new_subsection "Normalising IO ports for the loop" st <| runRewriter parsed g st do
-    let rewrittenExprHigh ← normaliseLoop g
-    withUndo <| do
-      -- let l ← errorIfDone "could not match if-statement" <| BranchPureMuxLeft.matchAllNodes rewrittenExprHigh
-      -- addRuntimeEntry <| {RuntimeEntry.debugEntry (toString (repr l)) with input_graph := rewrittenExprHigh, name := "debug1"}
-      let rewrittenExprHigh ← pureGeneration rewrittenExprHigh <| BranchPureMuxLeft.matchAllNodes.map (List.drop 3)
-      -- addRuntimeEntry <| {RuntimeEntry.debugEntry (toString rewrittenExprHigh) with name := "debug2"}
-      -- let l ← errorIfDone "could not match if-statement 2" <| BranchPureMuxRight.matchAllNodes rewrittenExprHigh
+    : IO (ExprHigh String (String × Nat) × RewriteState String (String × Nat)) := do
+  let (rewrittenExprHigh, st) ← new_subsection "Generating pure nodes for the conditionals in the loop" st <|
+    runRewriter parsed g st <| withUndo do
+      let rewrittenExprHigh ← pureGeneration g <| BranchPureMuxLeft.matchAllNodes.map (List.drop 3)
       let rewrittenExprHigh ← pureGeneration rewrittenExprHigh <| BranchPureMuxRight.matchAllNodes.map (List.drop 3)
-      -- addRuntimeEntry <| {RuntimeEntry.debugEntry "" with input_graph := rewrittenExprHigh, name := "debug2"}
-      -- let l ← errorIfDone "could not match the loop" <| (nonPureMatcher (toPattern LoopMatchers.boxLoopBody)) rewrittenExprHigh
-      -- addRuntimeEntry <| {RuntimeEntry.debugEntry (toString (repr l)) with name := "debug3"}
-      -- addRuntimeEntry <| {RuntimeEntry.debugEntry (toString rewrittenExprHigh) with name := "debug4"}
-      -- pureGeneration rewrittenExprHigh <| toPattern LoopMatchers.boxLoopBody
       return rewrittenExprHigh
   let (rewrittenExprHigh, st) ← new_subsection "Generating a pure node for the loop body" st do
     let (rewrittenExprHigh, st) ← eggPureGenerator 100 parsed BranchPureMuxLeft.matchPreAndPost rewrittenExprHigh st
-    let (_, st) ← runRewriter' parsed st <| addRuntimeEntry <|
-      {RuntimeEntry.debugEntry (toString rewrittenExprHigh) with name := "debug5"}
     let (rewrittenExprHigh, st) ← eggPureGenerator 100 parsed BranchPureMuxRight.matchPreAndPost rewrittenExprHigh st
     let (rewrittenExprHigh, st) ← runRewriter parsed rewrittenExprHigh st <| withUndo <|
       rewrite_loop [BranchPureMuxLeft.rewrite, BranchPureMuxRight.rewrite, BranchMuxToPure.rewrite] rewrittenExprHigh
-    /- let graph ← IO.ofExcept (toPattern (n := 0) LoopMatchers.boxLoopBody rewrittenExprHigh)
-     - IO.print graph.1 -/
+    let region := toPattern fun g => Prod.fst <$> LoopMatchers.boxLoopBody initNode g
     let (rewrittenExprHigh, st) ← runRewriter parsed rewrittenExprHigh st <| withUndo <|
-      pureGeneration rewrittenExprHigh <| toPattern <| fun g => Prod.fst <$> (LoopMatchers.boxLoopBody initNode g)
-    eggPureGenerator 100 parsed (LoopMatchers.boxLoopBodyOther initNode) rewrittenExprHigh st
+      pureGeneration rewrittenExprHigh region
+    reduceRegion parsed region (LoopMatchers.boxLoopBodyOther initNode) rewrittenExprHigh st
+  -- A `while` loop only has its condition in front of the branch, and the rest of its body on the way back to the mux.
+  let isWhile := (LoopMatchers.backEdge initNode rewrittenExprHigh).isOk
+  let (rewrittenExprHigh, st) ← if !isWhile then pure (rewrittenExprHigh, st) else
+    new_subsection "Generating a pure node for the back edge" st do
+      let region := LoopMatchers.boxBackEdge initNode
+      let (rewrittenExprHigh, st) ← runRewriter parsed rewrittenExprHigh st <| withUndo <|
+        pureGeneration rewrittenExprHigh region
+      reduceRegion parsed region (LoopMatchers.boxBackEdgeOther initNode) rewrittenExprHigh st
+  let loopRewrite := if isWhile then WhileLoopRewrite.rewrite initNode else LoopRewrite2.rewrite initNode
   let (rewrittenExprHigh, st) ← new_subsection "Applying the loop rewrite" st <|
-    runRewriter parsed rewrittenExprHigh st ((LoopRewrite2.rewrite initNode).run rewrittenExprHigh)
-  return ((rewrittenExprHigh, st), st)
+    runRewriter parsed rewrittenExprHigh st (loopRewrite.run rewrittenExprHigh)
+  return (rewrittenExprHigh, st)
 
+/--
+Rewrite all loops one after the other.  They are all normalised first, because the normalisation is not undone: it must not
+change the pure nodes, splits and joins of a loop that is already rewritten.
+-/
 def rewriteGraphAll (parsed : CmdArgs) (g : ExprHigh String (String × Nat)) (st : RewriteState String (String × Nat))
-    : IO ((ExprHigh String (String × Nat) × RewriteState String (String × Nat)) × RewriteState String (String × Nat)) := do
-  g.modules.filter (λ _ (_, (b, _)) => b == "initBool") |>.foldlM (λ ((g, st), _) k v =>
-      new_section "Rewriting the main loop" st <| rewriteGraph parsed g st k
-    ) ((g, st), st)
+    : IO (ExprHigh String (String × Nat) × RewriteState String (String × Nat)) := do
+  unless g.modules.any (λ _ (_, (b, _)) => b == "initBool") do return (g, st)
+  let (g, st) ← new_section "Normalising the loops" st <| runRewriter parsed g st (normaliseLoop g)
+  let loops := g.modules.filter λ _ (_, (b, _)) => b == "initBool"
+  loops.foldlM (λ (g, st) k _ =>
+      new_section s!"Rewriting loop {k}" st <| rewriteGraph parsed g st k
+    ) (g, st)
 
 def rewriteGraphAbs (parsed : CmdArgs) (g : ExprHigh String (String × Nat)) (st : RewriteState String (String × Nat))
-    : IO ((ExprHigh String (String × Nat) × RewriteState String (String × Nat)) × RewriteState String (String × Nat)) := do
+    : IO (ExprHigh String (String × Nat) × RewriteState String (String × Nat)) := do
   let (g, st) ← runRewriter parsed g st (normaliseLoop g)
+  if (LoopMatchers.backEdge .none g).isOk then
+    IO.eprintln "warning: --fast does not support loops that have a part of their body after the branch"
+    return (g, st)
 
   let a : Abstraction String (String × Nat) :=
     ⟨λ g => LoopMatchers.boxLoopBody .none g >>= λ (a, _b) => pure (a, #v[]), ("M", 0)⟩
   let ((bigg, concr), st) ← runRewriter' parsed st <| a.run g
   let .some g := concr.expr |> ExprLow.higher_correct PortMapping.hashPortMapping
     | throw <| .userError s!"{decl_name%}: failed to higher expr"
-  -- IO.print <| bigg
-  let st_final := st
 
   let (g, st) ← runRewriter parsed g st <| pureGeneration g <| toPattern <|
     fun g => Prod.fst <$> (LoopMatchers.boxLoopBody .none g)
@@ -334,7 +363,7 @@ def rewriteGraphAbs (parsed : CmdArgs) (g : ExprHigh String (String × Nat)) (st
   let newConcr' : Concretisation String (String × Nat) := ⟨concr.1, typ⟩
   let (g, st) ← runRewriter parsed g st <| newConcr'.run g
 
-  return ((g, st_final), st)
+  return (g, st)
 
 public def main (args : List String) : IO Unit := timeit "Total: " do
   let graphiti_dir ← IO.getEnv "GRAPHITI_REPO" |>.map (·.getD ".")
@@ -378,7 +407,7 @@ public def main (args : List String) : IO Unit := timeit "Total: " do
     {(default : RewriteState String (String × Nat)) with fresh_type := ("", m)}
 
   if !parsed.parseOnly then
-    let ((g', _), st') ←
+    let (g', st') ←
       (if !parsed.fast then rewriteGraphAll else rewriteGraphAbs) parsed rewrittenExprHigh st
     let (g', st') ← new_section "Reconstructing graph from pure" st' <|
       if parsed.reverse then runRewriter parsed g' st' <| reverseRewrites g' else pure (g', st')
@@ -390,6 +419,11 @@ public def main (args : List String) : IO Unit := timeit "Total: " do
   let .some g' := rewrittenExprHigh.renameModules name_mapping' |>.normaliseNames_fast
     | throw <| .userError s!"{decl_name%}: failed to undo name_mapping"
   rewrittenExprHigh := g'
+
+  if !parsed.parseOnly then
+    for (name, _, typ, _) in rewrittenExprHigh.modules.toList do
+      if typ == "initBool" then
+        IO.eprintln s!"warning: the loop of the Init node '{name}' could not be rewritten and still executes in order"
 
   let uf ← IO.ofExcept <| rewrittenExprHigh.infer_equalities ⟨∅, ∅⟩
 
