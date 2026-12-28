@@ -178,6 +178,10 @@ structure Rewrite where
   name : Option String := .none
 
 variable {Ident Typ}
+
+/-- Use another pattern for a rewrite. -/
+def Rewrite.withPattern (rw : Rewrite Ident Typ) (pattern : Pattern Ident Typ rw.params) : Rewrite Ident Typ :=
+  { rw with pattern }
 variable [Inhabited Ident]
 variable [Inhabited Typ]
 

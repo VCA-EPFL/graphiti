@@ -213,10 +213,9 @@ def forkToPure : RWTree (RewriteHigh String DFGandCFG) :=
   .fix (.base DFGandCFG.ForkToPure.rewrite)
 
 def preprocessRewrites (g : ExprHigh String DFGandCFG) (slice : GraphSlice) : RWTree (Rewrite String DFGandCFG) :=
-  (fun r => let r := r.lower; {r with pattern :=
-    (fun g =>
+  (fun r => let r := r.lower; r.withPattern fun g =>
       let nodes := (regionToNodes g slice |>.getD [])
-      ofOption' (.error "could not extract nodes") (g.extract nodes) >>= fun x => r.pattern x.1)})
+      ofOption' (.error "could not extract nodes") (g.extract nodes) >>= fun x => r.pattern x.1)
   <$> .seq nodesToPure (.seq moveForkUp forkToPure)
 
 end Graphiti.CFG

@@ -593,63 +593,45 @@ end Fork
 
 -- TODO: do not pass the pattern, instead just precompute the pattern.
 def specialisedPureRewrites {n} (p : Pattern String (String × Nat) n) :=
-  [ { Constant.rewrite with
-        pattern := fun g => do
-          let (s :: _, t) ← p g | throw RewriteError.done
-          Constant.match_node s g
-    }
-  , { ConstantNat.rewrite with
-        pattern := fun g => do
-          let (s :: _, t) ← p g | throw RewriteError.done
-          ConstantNat.match_node s g
-    }
-  , { ConstantBool.rewrite with
-        pattern := fun g => do
-          let (s :: _, t) ← p g | throw RewriteError.done
-          ConstantBool.match_node s g
-    }
-  , { Operator1.rewrite with
-        pattern := fun g => do
-          let (s :: _, t) ← p g | throw RewriteError.done
-          Operator1.match_node s g
-    }
-  , { Operator2.rewrite with
-        pattern := fun g => do
-          let (s :: _, t) ← p g | throw RewriteError.done
-          Operator2.match_node s g
-    }
-  , { Operator3.rewrite with
-        pattern := fun g => do
-          let (s :: _, t) ← p g | throw RewriteError.done
-          Operator3.match_node s g
-    }
-  , { CondOperator1.rewrite with
-        pattern := fun g => do
-          let (s :: _, t) ← p g | throw RewriteError.done
-          CondOperator1.match_node s g
-    }
-  , { CondOperator2.rewrite with
-        pattern := fun g => do
-          let (s :: _, t) ← p g | throw RewriteError.done
-          CondOperator2.match_node s g
-    }
-  , { Fork.rewrite with
-        pattern := fun g => do
-          let (s :: _, t) ← p g | throw RewriteError.done
-          Fork.match_node s g
-    }
+  [ Constant.rewrite.withPattern fun g => do
+      let (s :: _, t) ← p g | throw RewriteError.done
+      Constant.match_node s g
+  , ConstantNat.rewrite.withPattern fun g => do
+      let (s :: _, t) ← p g | throw RewriteError.done
+      ConstantNat.match_node s g
+  , ConstantBool.rewrite.withPattern fun g => do
+      let (s :: _, t) ← p g | throw RewriteError.done
+      ConstantBool.match_node s g
+  , Operator1.rewrite.withPattern fun g => do
+      let (s :: _, t) ← p g | throw RewriteError.done
+      Operator1.match_node s g
+  , Operator2.rewrite.withPattern fun g => do
+      let (s :: _, t) ← p g | throw RewriteError.done
+      Operator2.match_node s g
+  , Operator3.rewrite.withPattern fun g => do
+      let (s :: _, t) ← p g | throw RewriteError.done
+      Operator3.match_node s g
+  , CondOperator1.rewrite.withPattern fun g => do
+      let (s :: _, t) ← p g | throw RewriteError.done
+      CondOperator1.match_node s g
+  , CondOperator2.rewrite.withPattern fun g => do
+      let (s :: _, t) ← p g | throw RewriteError.done
+      CondOperator2.match_node s g
+  , Fork.rewrite.withPattern fun g => do
+      let (s :: _, t) ← p g | throw RewriteError.done
+      Fork.match_node s g
   ]
 
 def singleNodePureRewrites (s : String) :=
-  [ { Constant.rewrite with pattern := Constant.match_node s }
-  , { ConstantNat.rewrite with pattern := ConstantNat.match_node s }
-  , { ConstantBool.rewrite with pattern := ConstantBool.match_node s }
-  , { Operator1.rewrite with pattern := Operator1.match_node s }
-  , { Operator2.rewrite with pattern := Operator2.match_node s }
-  , { Operator3.rewrite with pattern := Operator3.match_node s }
-  , { CondOperator1.rewrite with pattern := Operator1.match_node s }
-  , { CondOperator2.rewrite with pattern := Operator2.match_node s }
-  , { Fork.rewrite with pattern := Fork.match_node s }
+  [ Constant.rewrite.withPattern (Constant.match_node s)
+  , ConstantNat.rewrite.withPattern (ConstantNat.match_node s)
+  , ConstantBool.rewrite.withPattern (ConstantBool.match_node s)
+  , Operator1.rewrite.withPattern (Operator1.match_node s)
+  , Operator2.rewrite.withPattern (Operator2.match_node s)
+  , Operator3.rewrite.withPattern (Operator3.match_node s)
+  , CondOperator1.rewrite.withPattern (Operator1.match_node s)
+  , CondOperator2.rewrite.withPattern (Operator2.match_node s)
+  , Fork.rewrite.withPattern (Fork.match_node s)
   ]
 
 def chainPureRewrites (l : List String) :=

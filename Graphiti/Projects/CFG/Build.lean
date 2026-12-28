@@ -33,24 +33,22 @@ def connectCCCFG (graph : CCCFG) (out inp : Port) : CCCFG :=
   | none =>
     {graph with connections := ⟨out, inp⟩ :: graph.connections}
 
-def instrToCCCFG (g : CCCFG) (label : String) : Instruction → CCCFG
+def instrToCCCFG (g : CCCFG) (label : String) : Instruction → Except String CCCFG
 | op@(.Inop next) =>
-  connectCCCFG {g with modules := g.modules.cons s!"{label}" (PortMapping.generate s!"{label}" 1 1, .cfg op)}
-  ⟨.internal s!"{label}", "out1"⟩ ⟨.internal s!"{next}", "in1"⟩
-| op@(.Iop operation regs dest next) =>
-  connectCCCFG {g with modules := g.modules.cons s!"{label}" (PortMapping.generate s!"{label}" 1 1, .cfg op)}
-  ⟨.internal s!"{label}", "out1"⟩ ⟨.internal s!"{next}", "in1"⟩
-| op@(.Icond cond regs true_next false_next) =>
-  {g with modules := g.modules.cons s!"{label}" (PortMapping.generate s!"{label}" 1 2, .cfg op)}
-  |> (connectCCCFG · ⟨.internal s!"{label}", "out1"⟩ ⟨.internal s!"{true_next}", "in1"⟩)
-  |> (connectCCCFG · ⟨.internal s!"{label}", "out2"⟩ ⟨.internal s!"{false_next}", "in1"⟩)
-| op@(.Ireturn (.some reg)) =>
-  {g with modules := g.modules.cons s!"{label}" (PortMapping.generate s!"{label}" 1 0, .cfg op)}
-| op@(.Ireturn .none) =>
-  {g with modules := g.modules.cons s!"{label}" (PortMapping.generate s!"{label}" 1 0, .cfg op)}
-| _ => panic! "<not implemented>"
+  return connectCCCFG {g with modules := g.modules.cons s!"{label}" (PortMapping.generate s!"{label}" 1 1, .cfg op)}
+    ⟨.internal s!"{label}", "out1"⟩ ⟨.internal s!"{next}", "in1"⟩
+| op@(.Iop _ _ _ next) =>
+  return connectCCCFG {g with modules := g.modules.cons s!"{label}" (PortMapping.generate s!"{label}" 1 1, .cfg op)}
+    ⟨.internal s!"{label}", "out1"⟩ ⟨.internal s!"{next}", "in1"⟩
+| op@(.Icond _ _ true_next false_next) =>
+  return {g with modules := g.modules.cons s!"{label}" (PortMapping.generate s!"{label}" 1 2, .cfg op)}
+    |> (connectCCCFG · ⟨.internal s!"{label}", "out1"⟩ ⟨.internal s!"{true_next}", "in1"⟩)
+    |> (connectCCCFG · ⟨.internal s!"{label}", "out2"⟩ ⟨.internal s!"{false_next}", "in1"⟩)
+| op@(.Ireturn _) =>
+  return {g with modules := g.modules.cons s!"{label}" (PortMapping.generate s!"{label}" 1 0, .cfg op)}
+| op => throw s!"node {label}: unsupported instruction: {repr op}"
 
-def codeToCCCFG (code : Code) : ExprHigh String DFGandCFG :=
-  code.foldl instrToCCCFG ⟨∅, ∅⟩
+def codeToCCCFG (code : Code) : Except String CCCFG :=
+  code.foldlM instrToCCCFG ⟨∅, ∅⟩
 
 end Graphiti.CFG

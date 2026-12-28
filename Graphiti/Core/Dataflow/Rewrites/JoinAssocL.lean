@@ -100,6 +100,6 @@ def rewrite : Rewrite String (String × Nat) :=
   }
 
 def targetedRewrite (s : String) :=
-  { rewrite with pattern := identMatcher s }
+  rewrite.withPattern (identMatcher s)
 
 end Graphiti.JoinAssocL

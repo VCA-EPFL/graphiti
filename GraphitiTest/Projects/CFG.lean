@@ -50,7 +50,7 @@ def random := "
 
 def prog : Function := (Lean.Json.parse random >>= Lean.fromJson? (α := Program)).toOption.get! |> (·.get! "f")
 
-def cccfg' := (codeToCCCFG prog.code).standardiseNames |>.get!
+def cccfg' := ((codeToCCCFG prog.code).toOption.get!).standardiseNames |>.get!
 
 /-! ### The front-end -/
 

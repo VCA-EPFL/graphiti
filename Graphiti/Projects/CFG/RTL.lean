@@ -10,10 +10,11 @@ public import Lean.Data.Json
 public import Graphiti.Core.Types
 
 /-!
-# CompCert RTL syntax and JSON codecs
+# CompCert RTL syntax, arities, and JSON codecs
 
 Defines the CompCert RTL instruction set (`Comparison`, `Condition`, `Operation`, `MemoryChunk`, `Addressing`,
-`Instruction`, `Code`, `Function`, `Program`) and their `ToString`/`ToJson`/`FromJson` instances.
+`Instruction`, `Code`, `Function`, `Program`), their `ToString`/`ToJson`/`FromJson` instances, and pure syntactic
+queries (`arity`, `successors`, `wellFormed`, `supported`, `Function.instr`).
 -/
 
 @[expose] public section
@@ -67,6 +68,11 @@ instance : ToString Condition where
   | .Ccompimm comp _ => s!"Ccomp {comp}"
   | .Ccompuimm comp _ => s!"Ccompu {comp}"
   | _ => panic! "<not implemented>"
+
+/-- The number of registers a condition reads. -/
+def Condition.arity : Condition → Nat
+  | .Ccompimm .. | .Ccompuimm .. | .Ccomplimm .. | .Ccompluimm .. => 1
+  | _ => 2
 
 inductive Operation : Type where
 | Omove
@@ -171,6 +177,18 @@ instance : ToString Operation where
   | .Omod => "Omod"
   | _ => panic! "<not implemented>"
 
+/-- The number of registers an operation reads. -/
+def Operation.arity : Operation → Nat
+  | .Ointconst _ | .Olongconst _ | .Ofloatconst _ | .Osingleconst _ | .Oaddrsymbol .. | .Oaddrstack _ => 0
+  | .Oadd | .Osub | .Omul | .Omulhs | .Omulhu | .Odiv | .Odivu | .Omod | .Omodu | .Oand | .Oor | .Oxor
+  | .Oshl | .Oshr | .Oshru | .Omakelong
+  | .Oaddl | .Osubl | .Omull | .Omullhs | .Omullhu | .Odivl | .Odivlu | .Omodl | .Omodlu | .Oandl | .Oorl | .Oxorl
+  | .Oshll | .Oshrl | .Oshrlu
+  | .Oaddf | .Osubf | .Omulf | .Odivf | .Oaddfs | .Osubfs | .Omulfs | .Odivfs => 2
+  | .Ocmp c => c.arity
+  | .Osel c => c.arity + 2
+  | _ => 1
+
 inductive MemoryChunk : Type where
 | Mbool
 | Mint8signed
@@ -236,6 +254,23 @@ instance : ToString Instruction where
   | .Ijumptable r _ => s!"Ijumptable ({r})"
   | .Ireturn r => s!"Ireturn {r}"
 
+def Instruction.successors : Instruction → List Node
+  | .Inop n | .Iop _ _ _ n | .Iload _ _ _ _ n | .Istore _ _ _ _ n | .Icall _ _ _ n => [n]
+  | .Icond _ _ n₁ n₂ => [n₁, n₂]
+  | .Ijumptable _ tbl => tbl
+  | .Ireturn _ => []
+
+/-- An instruction whose operation or condition has the right number of arguments. -/
+def Instruction.wellFormed : Instruction → Bool
+  | .Iop o args _ _ => args.length = o.arity
+  | .Icond c args _ _ => args.length = c.arity
+  | _ => true
+
+/-- `codeToCCCFG` is defined for these instructions. -/
+def Instruction.supported : Instruction → Bool
+  | .Inop _ | .Iop .. | .Icond .. | .Ireturn _ => true
+  | .Iload .. | .Istore .. | .Icall .. | .Ijumptable .. => false
+
 def Code : Type := Std.TreeMap String Instruction
 deriving Repr, Lean.ToJson, Lean.FromJson, Inhabited
 
@@ -245,6 +280,9 @@ structure Function : Type where
   code : Code
   entrypoint : Node
 deriving Repr, Lean.ToJson, Lean.FromJson, Inhabited
+
+/-- The instruction at a program counter. -/
+def Function.instr (f : Function) (pc : Node) : Option Instruction := Std.TreeMap.get? f.code (toString pc)
 
 def Program : Type := Std.TreeMap String Function
 deriving Repr, Lean.ToJson, Lean.FromJson, Inhabited

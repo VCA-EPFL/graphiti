@@ -88,6 +88,6 @@ def rewrite : Rewrite String (String × Nat) :=
     fresh_types := fun x => (x.1, x.2+1)
   }
 
-def targetedRewrite (s : String) := { rewrite with pattern := identMatcher s }
+def targetedRewrite (s : String) := rewrite.withPattern (identMatcher s)
 
 end Graphiti.JoinSplitElim

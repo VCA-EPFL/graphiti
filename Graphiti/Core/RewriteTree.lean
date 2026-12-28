@@ -102,4 +102,9 @@ def _root_.List.toRWTreeFix {α} (l : List α) : Option (RWTree α) :=
   | x :: xs =>
     .some <| xs.map (RWTree.fix <| .base ·) |>.foldl (· ++ ·) (.fix <| .base x)
 
+/-- The rewrite has to match. -/
+def ofMatch {β γ δ} (msg : String) : δ ⊕ δ → RewriteResult β γ δ
+| .inl g => pure g
+| .inr _ => throw (.error msg)
+
 end Graphiti

@@ -122,4 +122,9 @@ structure RewriteHigh (Ident Typ : Type _) where
 def RewriteHigh.lower {Typ} [Inhabited Typ] [FuzzyCompare Typ] (rw : RewriteHigh String Typ) : Rewrite String Typ :=
   create_rewrite rw.name rw.lhs rw.rhs rw.predicate FuzzyCompare.cmp rw.well_formed
 
+/-- Only apply a rewrite to nodes that also satisfy `p`. -/
+def RewriteHigh.restrict {Ident Typ} (rw : RewriteHigh Ident Typ)
+    (p : Vector (Node Ident Typ) rw.params → Bool) : RewriteHigh Ident Typ :=
+  { rw with predicate := fun v => p v && rw.predicate v }
+
 end Graphiti
