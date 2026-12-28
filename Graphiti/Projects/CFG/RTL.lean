@@ -1,0 +1,252 @@
+/-
+Copyright (c) 2025-2026 VCA Lab, EPFL. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Yann Herklotz
+-/
+
+module
+
+public import Lean.Data.Json
+public import Graphiti.Core.Types
+
+/-!
+# CompCert RTL syntax and JSON codecs
+
+Defines the CompCert RTL instruction set (`Comparison`, `Condition`, `Operation`, `MemoryChunk`, `Addressing`,
+`Instruction`, `Code`, `Function`, `Program`) and their `ToString`/`ToJson`/`FromJson` instances.
+-/
+
+@[expose] public section
+
+namespace Graphiti.CFG
+
+@[simp] abbrev Reg := Nat
+@[simp] abbrev Ptrofs := Int
+@[simp] abbrev Node := Nat
+@[simp] abbrev Ident := Nat
+
+abbrev Port := InternalPort String
+
+inductive Comparison : Type where
+| Ceq : Comparison
+| Cne : Comparison
+| Clt : Comparison
+| Cle : Comparison
+| Cgt : Comparison
+| Cge : Comparison
+deriving Repr, DecidableEq, Lean.ToJson, Lean.FromJson, Inhabited
+
+instance : ToString Comparison where
+  toString
+  | .Ceq => "Ceq"
+  | .Cne => "Cne"
+  | .Clt => "Clt"
+  | .Cle => "Cle"
+  | .Cgt => "Cgt"
+  | .Cge => "Cge"
+
+inductive Condition : Type where
+| Ccomp (comp : Comparison)
+| Ccompu (comp : Comparison)
+| Ccompimm (comp : Comparison) (imm : Int)
+| Ccompuimm (comp : Comparison) (imm : Int)
+| Ccompl (comp : Comparison)
+| Ccomplu (comp : Comparison)
+| Ccomplimm (comp : Comparison) (imm : Int)
+| Ccompluimm (comp : Comparison) (imm : Int)
+| Ccompf (comp : Comparison)
+| Cnotcompf (comp : Comparison)
+| Ccompfs (comp : Comparison)
+| Cnotcompfs (comp : Comparison)
+deriving Repr, DecidableEq, Lean.ToJson, Lean.FromJson, Inhabited
+
+instance : ToString Condition where
+  toString
+  | .Ccomp comp => s!"Ccomp {comp}"
+  | .Ccompu comp => s!"Ccompu {comp}"
+  | .Ccompimm comp _ => s!"Ccomp {comp}"
+  | .Ccompuimm comp _ => s!"Ccompu {comp}"
+  | _ => panic! "<not implemented>"
+
+inductive Operation : Type where
+| Omove
+| Ointconst (imm : Int)
+| Olongconst (imm : Int)
+| Ofloatconst (imm : Int)
+| Osingleconst (imm : Int)
+| Oaddrsymbol (id : Ident) (ofs : Ptrofs)
+| Oaddrstack (ofs : Ptrofs)
+| Ocast8signed
+| Ocast16signed
+| Oadd
+| Oaddimm (imm : Int)
+| Oneg
+| Osub
+| Omul
+| Omulhs
+| Omulhu
+| Odiv
+| Odivu
+| Omod
+| Omodu
+| Oand
+| Oandimm (imm : Int)
+| Oor
+| Oorimm (imm : Int)
+| Oxor
+| Oxorimm (imm : Int)
+| Oshl
+| Oshlimm (imm : Int)
+| Oshr
+| Oshrimm (imm : Int)
+| Oshru
+| Oshruimm (imm : Int)
+| Oshrximm (imm : Int)
+| Omakelong
+| Olowlong
+| Ohighlong
+| Ocast32signed
+| Ocast32unsigned
+| Oaddl
+| Oaddlimm (imm : Int)
+| Onegl
+| Osubl
+| Omull
+| Omullhs
+| Omullhu
+| Odivl
+| Odivlu
+| Omodl
+| Omodlu
+| Oandl
+| Oandlimm (imm : Int)
+| Oorl
+| Oorlimm (imm : Int)
+| Oxorl
+| Oxorlimm (imm : Int)
+| Oshll
+| Oshllimm (imm : Int)
+| Oshrl
+| Oshrlimm (imm : Int)
+| Oshrlu
+| Oshrluimm (imm : Int)
+| Oshrxlimm (imm : Int)
+| Onegf
+| Oabsf
+| Oaddf
+| Osubf
+| Omulf
+| Odivf
+| Onegfs
+| Oabsfs
+| Oaddfs
+| Osubfs
+| Omulfs
+| Odivfs
+| Osingleoffloat
+| Ofloatofsingle
+| Ointoffloat
+| Ointuoffloat
+| Ofloatofint
+| Ofloatofintu
+| Ointofsingle
+| Ointuofsingle
+| Osingleofint
+| Osingleofintu
+| Olongoffloat
+| Olonguoffloat
+| Ofloatoflong
+| Ofloatoflongu
+| Olongofsingle
+| Olonguofsingle
+| Osingleoflong
+| Osingleoflongu
+| Ocmp (cond : Condition)
+| Osel (cond : Condition)
+deriving Repr, Lean.ToJson, Lean.FromJson, Inhabited, DecidableEq
+
+instance : ToString Operation where
+  toString
+  | .Omove => "Omove"
+  | .Omod => "Omod"
+  | _ => panic! "<not implemented>"
+
+inductive MemoryChunk : Type where
+| Mbool
+| Mint8signed
+| Mint8unsigned
+| Mint16signed
+| Mint16unsigned
+| Mint32
+| Mint64
+| Mfloat32
+| Mfloat64
+| Many32
+| Many64
+deriving Repr, DecidableEq, Lean.ToJson, Lean.FromJson, Inhabited
+
+instance : ToString MemoryChunk where
+  toString
+  | .Mbool => "bool"
+  | .Mint8signed => "int8signed"
+  | .Mint8unsigned => "int8unsigned"
+  | .Mint16signed => "int16signed"
+  | .Mint16unsigned => "int16unsigned"
+  | .Mint32 => "int32"
+  | .Mint64 => "int64"
+  | .Mfloat32 => "float32"
+  | .Mfloat64 => "float64"
+  | .Many32 => "any32"
+  | .Many64 => "any64"
+
+inductive Addressing : Type where
+| Aindexed (ofs : Ptrofs)
+| Aglobal (id : Ident) (ofs : Ptrofs)
+| Ainstack (ofs : Ptrofs)
+deriving Repr, DecidableEq, Lean.ToJson, Lean.FromJson, Inhabited
+
+instance : ToString Addressing where
+  toString
+  | .Aindexed ofs => s!"Aindexed {ofs}"
+  | .Aglobal id ofs => s!"Aindexed {id} {ofs}"
+  | .Ainstack ofs => s!"Ainstack {ofs}"
+
+deriving instance Lean.ToJson for Sum
+deriving instance Lean.FromJson for Sum
+
+inductive Instruction : Type where
+| Inop (next : Node)
+| Iop (operation : Operation) (regs : List Reg) (dest : Reg) (next : Node)
+| Iload (chunk : MemoryChunk) (addr : Addressing) (regs : List Reg) (dest : Reg) (next : Node)
+| Istore (chunk : MemoryChunk) (addr : Addressing) (regs : List Reg) (source : Reg) (next : Node)
+| Icall (dest : Reg) (function : Sum Reg String) (args : List Reg) (next : Node)
+| Icond (cond : Condition) (regs : List Reg) (true_next : Node) (false_next : Node)
+| Ijumptable (reg : Reg) (table : List Node)
+| Ireturn (reg : Option Reg)
+deriving Repr, Lean.ToJson, Lean.FromJson, Inhabited, DecidableEq
+
+instance : ToString Instruction where
+  toString
+  | .Inop _ => "Inop"
+  | .Iop op r d _ => s!"Iop ({op}, {r}, {d})"
+  | .Iload chk addr r d _ => s!"Iop ({chk}, {addr}, {r}, {d})"
+  | .Istore chk addr r s _ => s!"Iop ({chk}, {addr}, {r}, {s})"
+  | .Icall d f a _ => "Icall"
+  | .Icond c r _ _ => s!"Icond ({c}, {r})"
+  | .Ijumptable r _ => s!"Ijumptable ({r})"
+  | .Ireturn r => s!"Ireturn {r}"
+
+def Code : Type := Std.TreeMap String Instruction
+deriving Repr, Lean.ToJson, Lean.FromJson, Inhabited
+
+structure Function : Type where
+  params : List Reg
+  stacksize : Nat
+  code : Code
+  entrypoint : Node
+deriving Repr, Lean.ToJson, Lean.FromJson, Inhabited
+
+def Program : Type := Std.TreeMap String Function
+deriving Repr, Lean.ToJson, Lean.FromJson, Inhabited
+
+end Graphiti.CFG

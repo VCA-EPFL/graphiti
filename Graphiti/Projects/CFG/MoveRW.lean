@@ -6,7 +6,9 @@ Authors: Yann Herklotz
 
 module
 
-public import Graphiti.Projects.CFG.Basic
+public import Graphiti.Projects.CFG.IR
+public import Graphiti.Core.Graph.ExprHighElaborator
+public import Graphiti.Core.RewriteTree
 
 @[expose] public section
 

@@ -6,6 +6,7 @@ Authors: Yann Herklotz
 
 module
 
+public import Graphiti.Core.Graph.Analysis
 public import Graphiti.Core.Graph.Environment
 public import Graphiti.Core.Graph.ExprHighElaborator
 public import Graphiti.Core.Graph.ExprHigh
@@ -15,4 +16,5 @@ public import Graphiti.Core.Graph.ExprLowLemmas
 public import Graphiti.Core.Graph.Module
 public import Graphiti.Core.Graph.ModuleLemmas
 public import Graphiti.Core.Graph.ModuleReduction
+public import Graphiti.Core.Graph.Region
 public import Graphiti.Core.Graph.WellTyped

@@ -13,6 +13,7 @@ public import Graphiti.Core.Dataflow.DynamaticPrinter
 public import Graphiti.Core.Dataflow.DynamaticTypes
 public import Graphiti.Core.Dataflow.InferTypes
 public import Graphiti.Core.Dataflow.JSLang
-public import Graphiti.Core.Dataflow.Rewrites
+public import Graphiti.Core.Dataflow.LoopMatchers
+public import Graphiti.Core.Dataflow.NonPureMatchers
 public import Graphiti.Core.Dataflow.Rewrites
 public import Graphiti.Core.Dataflow.TypeExpr

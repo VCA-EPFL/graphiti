@@ -7,6 +7,7 @@ Authors: Yann Herklotz
 module
 
 public import Graphiti.Core.Rewriter
+public import Graphiti.Core.Dataflow.NonPureMatchers
 public import Graphiti.Core.Graph.ExprHighElaborator
 public import Graphiti.Core.Dataflow.Component
 

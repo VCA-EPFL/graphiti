@@ -521,4 +521,23 @@ def updateConnMaps {α} [Inhabited α] (maps : InstMaps α) (conns : List (Conne
     instTypeMap := updatePortMappingInput instTypeMap aInst.snd outPort' bInst.snd inPort'
   return (⟨maps.instMap, instTypeMap⟩, conns)
 
+def isInputConnected? {β} (graph : ExprHigh String β) (inp : InternalPort String) : Option (InternalPort String) :=
+  graph.connections.filter (·.input == inp) |>.head? |>.map (·.output)
+
+def PortMap.generate (name label : String) (n : Nat) : PortMap String (InternalPort String) :=
+  List.range n
+  |>.map (fun i => (⟨.top, label ++ toString (i+1)⟩, ⟨.internal name, label ++ toString (i+1)⟩))
+  |>.toAssocList
+
+def PortMapping.generate (name : String) (inp out : Nat) : PortMapping String :=
+  ⟨PortMap.generate name "in" inp, PortMap.generate name "out" out⟩
+
+def PortMap.generateTop (name label : String) (n : Nat) : PortMap String (InternalPort String) :=
+  List.range n
+  |>.map (fun i => (⟨.top, label ++ toString (i+1)⟩, ⟨.top, name ++ toString (i+1)⟩))
+  |>.toAssocList
+
+def PortMapping.generateTop (inp out : Nat) : PortMapping String :=
+  ⟨PortMap.generateTop "i" "in" inp, PortMap.generateTop "o" "out" out⟩
+
 end Graphiti

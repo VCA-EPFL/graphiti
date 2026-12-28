@@ -8,7 +8,8 @@ module
 
 import Graphiti.Core.Graph.ExprHigh
 import Graphiti.Core.Dataflow.DotParser
-import Graphiti.Core.Dataflow.Rewrites.LoopRewrite
+import Graphiti.Core.Dataflow.LoopMatchers
+import Graphiti.Core.Dataflow.NonPureMatchers
 import Graphiti.Core.Rewriter
 import Graphiti.Core.Dataflow.DynamaticPrinter
 import Graphiti.Core.Dataflow.Rewrites
@@ -286,10 +287,10 @@ def rewriteGraph (parsed : CmdArgs) (g : ExprHigh String (String × Nat)) (st : 
       -- let l ← errorIfDone "could not match if-statement 2" <| BranchPureMuxRight.matchAllNodes rewrittenExprHigh
       let rewrittenExprHigh ← pureGeneration rewrittenExprHigh <| BranchPureMuxRight.matchAllNodes.map (List.drop 3)
       -- addRuntimeEntry <| {RuntimeEntry.debugEntry "" with input_graph := rewrittenExprHigh, name := "debug2"}
-      -- let l ← errorIfDone "could not match the loop" <| (nonPureMatcher (toPattern LoopRewrite.boxLoopBody)) rewrittenExprHigh
+      -- let l ← errorIfDone "could not match the loop" <| (nonPureMatcher (toPattern LoopMatchers.boxLoopBody)) rewrittenExprHigh
       -- addRuntimeEntry <| {RuntimeEntry.debugEntry (toString (repr l)) with name := "debug3"}
       -- addRuntimeEntry <| {RuntimeEntry.debugEntry (toString rewrittenExprHigh) with name := "debug4"}
-      -- pureGeneration rewrittenExprHigh <| toPattern LoopRewrite.boxLoopBody
+      -- pureGeneration rewrittenExprHigh <| toPattern LoopMatchers.boxLoopBody
       return rewrittenExprHigh
   let (rewrittenExprHigh, st) ← new_subsection "Generating a pure node for the loop body" st do
     let (rewrittenExprHigh, st) ← eggPureGenerator 100 parsed BranchPureMuxLeft.matchPreAndPost rewrittenExprHigh st
@@ -298,11 +299,11 @@ def rewriteGraph (parsed : CmdArgs) (g : ExprHigh String (String × Nat)) (st : 
     let (rewrittenExprHigh, st) ← eggPureGenerator 100 parsed BranchPureMuxRight.matchPreAndPost rewrittenExprHigh st
     let (rewrittenExprHigh, st) ← runRewriter parsed rewrittenExprHigh st <| withUndo <|
       rewrite_loop [BranchPureMuxLeft.rewrite, BranchPureMuxRight.rewrite, BranchMuxToPure.rewrite] rewrittenExprHigh
-    /- let graph ← IO.ofExcept (toPattern (n := 0) LoopRewrite.boxLoopBody rewrittenExprHigh)
+    /- let graph ← IO.ofExcept (toPattern (n := 0) LoopMatchers.boxLoopBody rewrittenExprHigh)
      - IO.print graph.1 -/
     let (rewrittenExprHigh, st) ← runRewriter parsed rewrittenExprHigh st <| withUndo <|
-      pureGeneration rewrittenExprHigh <| toPattern <| fun g => Prod.fst <$> (LoopRewrite.boxLoopBody initNode g)
-    eggPureGenerator 100 parsed (LoopRewrite.boxLoopBodyOther initNode) rewrittenExprHigh st
+      pureGeneration rewrittenExprHigh <| toPattern <| fun g => Prod.fst <$> (LoopMatchers.boxLoopBody initNode g)
+    eggPureGenerator 100 parsed (LoopMatchers.boxLoopBodyOther initNode) rewrittenExprHigh st
   let (rewrittenExprHigh, st) ← new_subsection "Applying the loop rewrite" st <|
     runRewriter parsed rewrittenExprHigh st ((LoopRewrite2.rewrite initNode).run rewrittenExprHigh)
   return ((rewrittenExprHigh, st), st)
@@ -318,7 +319,7 @@ def rewriteGraphAbs (parsed : CmdArgs) (g : ExprHigh String (String × Nat)) (st
   let (g, st) ← runRewriter parsed g st (normaliseLoop g)
 
   let a : Abstraction String (String × Nat) :=
-    ⟨λ g => LoopRewrite.boxLoopBody .none g >>= λ (a, _b) => pure (a, #v[]), ("M", 0)⟩
+    ⟨λ g => LoopMatchers.boxLoopBody .none g >>= λ (a, _b) => pure (a, #v[]), ("M", 0)⟩
   let ((bigg, concr), st) ← runRewriter' parsed st <| a.run g
   let .some g := concr.expr |> ExprLow.higher_correct PortMapping.hashPortMapping
     | throw <| .userError s!"{decl_name%}: failed to higher expr"
@@ -326,9 +327,9 @@ def rewriteGraphAbs (parsed : CmdArgs) (g : ExprHigh String (String × Nat)) (st
   let st_final := st
 
   let (g, st) ← runRewriter parsed g st <| pureGeneration g <| toPattern <|
-    fun g => Prod.fst <$> (LoopRewrite.boxLoopBody .none g)
+    fun g => Prod.fst <$> (LoopMatchers.boxLoopBody .none g)
 
-  let (g, st) ← eggPureGenerator 100 parsed LoopRewrite.boxLoopBodyOther' g st
+  let (g, st) ← eggPureGenerator 100 parsed LoopMatchers.boxLoopBodyOther' g st
 
   let .some subexpr@(.base pmap typ) := g.lower | throw <| .userError s!"{decl_name%}: failed to lower graph"
 
