@@ -16,6 +16,7 @@ public import Graphiti.Core.Dataflow.Rewrites.PureRewrites
 public import Graphiti.Core.Dataflow.Rewrites.LoadRewrite
 public import Graphiti.Core.Dataflow.Rewrites.JoinQueueLeftRewrite
 public import Graphiti.Core.Dataflow.Rewrites.JoinQueueRightRewrite
+public import Graphiti.Core.Dataflow.Rewrites.MuxQueueLeftRewrite
 public import Graphiti.Core.Dataflow.Rewrites.MuxQueueRightRewrite
 public import Graphiti.Core.Dataflow.Rewrites.PureSink
 public import Graphiti.Core.Dataflow.Rewrites.SplitSinkLeft
@@ -67,6 +68,7 @@ def rewrite_index :=
     , LoadRewrite.rewrite
     , JoinQueueLeftRewrite.rewrite
     , JoinQueueRightRewrite.rewrite
+    , MuxQueueLeftRewrite.rewrite
     , MuxQueueRightRewrite.rewrite
     , PureSink.rewrite
     , SplitSinkLeft.rewrite

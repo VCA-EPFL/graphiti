@@ -23,6 +23,7 @@ Each rewrite lives in its own file under `Graphiti/Core/Dataflow/Rewrites/` and 
 | `reduce-split-join` | `ReduceSplitJoin` | `split`, `join` | `queue` |
 | `join-queue-left` | `JoinQueueLeftRewrite` | `queue`, `join` | `join` |
 | `join-queue-right` | `JoinQueueRightRewrite` | `queue`, `join` | `join` |
+| `mux-queue-left` | `MuxQueueLeftRewrite` | `queue`, `mux` | `mux` |
 | `mux-queue-right` | `MuxQueueRightRewrite` | `queue`, `mux` | `mux` |
 | `split-sink-left` | `SplitSinkLeft` | `split`, `sink` | `pure` |
 | `split-sink-right` | `SplitSinkRight` | `split`, `sink` | `pure` |
@@ -75,7 +76,7 @@ matcher. Use `targetedRewrite s`, which matches the node named `s`. The oracle p
 | `forkRewrites` | `fork-10` down to `fork-3` |
 | `combineRewrites` | `combine-mux`, `combine-branch`, `join-split-loop-cond`, `join-split-loop-cond-alt` |
 | `loadRewrite` | `load-rewrite` |
-| `reduceRewrites` | `reduce-split-join`, `join-queue-left`, `join-queue-right`, `mux-queue-right` |
+| `reduceRewrites` | `reduce-split-join`, `join-queue-left`, `join-queue-right`, `mux-queue-left`, `mux-queue-right` |
 | `reduceSink` | `split-sink-right`, `split-sink-left`, `pure-sink` |
 | `movePureJoin` | `pure-join-left`, `pure-join-right`, `pure-split-right`, `pure-split-left` |
 
