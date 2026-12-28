@@ -97,8 +97,8 @@ Check each drawing against the netlist (same registers, same function) before yo
 
 ## What nextpnr gets wrong
 
-- **After it reads a design again, its clock is too low.** It counts the carry of each slice twice (56 ps for each slice; the database has it for the whole slice, and so does nextpnr in
-  its first run). With a long carry chain that is 10 % of the clock. `audit.py` counts it once, and gives the clock of a first run within 0.7 MHz.
+- **After it reads a design again, its clock is too low.** It counts the carry of each slice twice (56 ps for each slice, at grade 8; the database has it for the whole slice, and so does nextpnr in
+  its first run). The cause is in `ecp5/arch.cc`: `constr_z` says which half of the slice a cell is (the second one passes the carry on in 0 ps). Packing sets it, the JSON file does not keep it, so every cell counts as a first half. With a long carry chain that is 10 % of the clock. `audit.py` counts it once, and gives the clock of a first run within 0.7 MHz.
 - **Wires that leave through `F5` have no delay in it.** `audit.py` shows both figures. Compare designs by the second one.
 - **After it reads a design again, it forgets the constants on unconnected inputs of block memories.** The chip would be wrong. `ties.py` puts them back; the proof found this.
 

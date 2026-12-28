@@ -113,7 +113,7 @@ theorem Lost.run {a : Word} {n : Nat} {l} (hr : Run (generalized dev) s l s'')
 
 /-- **C.**  After a store `q`, the memory has to answer every request up to the store before
 the core can load that address.  So a load sent before the store is never used. -/
-theorem case_C (hs : store dev s s') : ∃ q, s'.dbuf.out = s.dbuf.out ++ [q] ∧ q.we = true ∧
+theorem case_C (hs : store dev id s s') : ∃ q, s'.dbuf.out = s.dbuf.out ++ [q] ∧ q.we = true ∧
     ∀ l s'' w, Run (generalized dev) s' l s'' → answers l ≤ s'.dbuf.due.length →
       (q.addr, w) ∉ s''.dbuf.kept := by
   obtain ⟨q, _, _, _, -, hq, -, -, rfl⟩ := hs
@@ -242,7 +242,7 @@ theorem Run.store {dec q p} (hd : decodeRV32I i = some dec)
       (db.forget q.addr).ask q none⟩ l s) :
     Run (generalized dev) ⟨⟨⟨pc, regs⟩, .exec i⟩, ib, db⟩ l s := by
   obtain ⟨c, h₁, h₂⟩ := mem_spec hd ha
-  exact .rule (r := Generalized.store dev) (by simp [generalized])
+  exact .rule (r := Generalized.store dev id) (by simp [generalized])
     ⟨_, _, _, _, h₁, hq, hdev, h₂ 0, rfl⟩ h
 
 end Steps

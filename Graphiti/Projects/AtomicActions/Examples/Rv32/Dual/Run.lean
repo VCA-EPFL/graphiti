@@ -196,7 +196,7 @@ theorem stores (k : (pc, w) ∈ ik) (legal : is isLegal w) (mem : is isSt w) (ar
       simp [mem]
     simp [put, this]
   rw [same]
-  exact ⟨_, .andThen (.andThen (fetches k) (rule (r := Generalized.store dev) (by simp [generalized])
+  exact ⟨_, .andThen (.andThen (fetches k) (rule (r := Generalized.store dev id) (by simp [generalized])
     ⟨q, 0#32, _, _, hs, hq.we.trans mem, by rw [hq.addr]; exact dev_align.trans far, h 0#32, rfl⟩)) dbus_send⟩
 
 /-- **A device** gets the request when the program is there, and the program waits for the answer. -/

@@ -292,9 +292,9 @@ theorem Rel.store {p ib db mm x d e q r m ms rs v}
     obtain ⟨next, ⟨i, hi', hr, ht⟩, hf⟩ := hf
     obtain ⟨hm, s, h₁, h₂⟩ := ht.mem
     have h0 : m.1 = 0#5 := hr.trans (ht.store hwe)
-    refine ⟨_, existSR_transitive _ _ _ _ (free_fetch hi') (.step _ _ _ (Generalized.store dev)
+    refine ⟨_, existSR_transitive _ _ _ _ (free_fetch hi') (.step _ _ _ (Generalized.store dev id)
       (by simp [generalized]) ⟨_, 0#32, _, _, h₁, hwe, hdev, hr ▸ h₂ _, rfl⟩ (.done _)), ?_⟩
-    simp only [LoadBuffer.forget, LoadBuffer.ask, hq, h0, writeReg_zero, Dest.send_addr]
+    simp only [LoadBuffer.forget, Option.map_id_fun, id_eq, LoadBuffer.ask, hq, h0, writeReg_zero, Dest.send_addr]
     refine .mk hi ?_ ?_ (List.rel_append hu (.cons (.inl rfl) .nil)) (by simp [hl]) (by grind) hp.of_cons
     · simpa [h0] using hd.pop v
     · simpa [h0] using At.idle (dev := dev) (hf 0#32)

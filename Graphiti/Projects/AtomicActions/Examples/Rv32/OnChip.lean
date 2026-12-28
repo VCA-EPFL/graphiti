@@ -58,19 +58,19 @@ theorem Handshake.runs {h : Handshake} (c : ∀ c ∈ h.cells clk n, c.Holds env
   cases evalBit env t h.valid <;> cases evalBit env t h.respValid <;> cases evalBit env t h.respReady <;> decide
 
 /-- **What a memory with one register does**: `A` are the answers that it shows, and `M` are its contents. -/
-theorem serves_of {Q : Type} [Request Q] {init : Mem} {has : Word → Bool} {h : Handshake} (c : ∀ c ∈ h.cells clk n, c.Holds env)
+theorem serves_of {Q : Type} [Request Q] {init : Mem} {has : Word → Bool} {cut : Word → Word} {h : Handshake} (c : ∀ c ∈ h.cells clk n, c.Holds env)
     {M : Nat → Mem} {A : Nat → List Word} {q : Nat → List Q} (start : M 0 = init)
-    (take : ∀ t, env t n = true → (memory Q init "mem" has).evFires (exchange [] (q t)) (M t, []) (M (t + 1), A (t + 1)))
+    (take : ∀ t, env t n = true → (memory Q init "mem" has cut).evFires (exchange [] (q t)) (M t, []) (M (t + 1), A (t + 1)))
     (keep : ∀ t, env t n = false → M (t + 1) = M t ∧ A (t + 1) = A t) :
     Serves init (fun t => if evalBit env t h.valid && evalBit env t h.ready then q t else [])
-      (fun t => if evalBit env t h.respValid && evalBit env t h.respReady then A t else []) has := by
+      (fun t => if evalBit env t h.respValid && evalBit env t h.respReady then A t else []) has cut := by
   obtain ⟨z, r⟩ := Handshake.runs c
   refine ⟨fun t => (M t, if evalBit env t h.respValid then A t else []), ⟨?_, fun t => ?_⟩⟩
   · dsimp only
     rw [z, start]
     rfl
   obtain ⟨g, rd, s⟩ := r t
-  have gives : ∀ (l : List Word) m, (memory Q init "mem" has).evFires (l.map (.out (port "mem" "resp") ⟨Word, ·⟩)) (m, l) (m, []) := fun l m => by
+  have gives : ∀ (l : List Word) m, (memory Q init "mem" has cut).evFires (l.map (.out (port "mem" "resp") ⟨Word, ·⟩)) (m, l) (m, []) := fun l m => by
     induction l with
     | nil => rfl
     | cons w l ih => simpa [mem_gives] using ih
@@ -172,9 +172,9 @@ def dataMemory (init : Mem) (clk : Bit) (addr wdata sel rdata : List Bit) (take 
 theorem getD_range {α : Type} {f : Nat → α} {n k : Nat} {d : α} (h : k < n) : ((List.range n).map f).getD k d = f k := by
   simp [h]
 
-theorem write_bit {m : Mem} {q : DMemReq} {a : Word} {k : Nat} (h : k < 32) : (Request.write m q a).getLsbD k =
-    if q.we = true ∧ a = q.addr ∧ q.sel.getLsbD (k / 8) = true then q.wdata.getLsbD k else (m a).getLsbD k := by
-  by_cases we : q.we = true <;> by_cases ad : a = q.addr <;> by_cases se : q.sel.getLsbD (k / 8) = true <;>
+theorem write_bit {m : Mem} {q : DMemReq} {a : Word} {cut : Word → Word} {k : Nat} (h : k < 32) : (Request.write m q cut a).getLsbD k =
+    if q.we = true ∧ a = cut q.addr ∧ q.sel.getLsbD (k / 8) = true then q.wdata.getLsbD k else (m a).getLsbD k := by
+  by_cases we : q.we = true <;> by_cases ad : a = cut q.addr <;> by_cases se : q.sel.getLsbD (k / 8) = true <;>
     simp [Request.write, writeWord, we, ad, se, maskBytes_bit h, h, show k / 8 < 4 by omega, -BitVec.getLsbD_eq_getElem]
 
 theorem lut_tables : ∀ a b c d, lut 1 a b c d = (!a && !b && !c && !d) ∧ lut 0x8000 a b c d = (a && b && c && d) ∧
@@ -209,15 +209,17 @@ theorem writeGate_runs {addr : List Bit} {we : Bit} (c : ∀ c ∈ writeGate add
     simp (discharger := decide) only [w, h]
     simp
 
-theorem dataMemory_serves {init : Mem} {h : Handshake} {addr wdata sel rdata : List Bit} {we : Bit} (c : ∀ c ∈ h.cells clk n, c.Holds env)
-    (g : ∀ c ∈ writeGate addr we (n + 2), c.Holds env)
-    (b : ∀ b ∈ dataMemory init clk addr wdata sel rdata (.net n) (.net (n + 8)) (n + 10), b.Holds env) :
+/-- The memories in general.  `on` enables the write: only for a place that they have. -/
+theorem dataMemory_places {init : Mem} {h : Handshake} {addr wdata sel rdata : List Bit} {we on : Bit} {m : Nat} {has : Word → Bool} {cut : Word → Word}
+    (c : ∀ c ∈ h.cells clk n, c.Holds env) (g : ∀ t, evalBit env t on = (evalBit env t we && inside (cut (evalBitsW env t 32 addr))))
+    (same : ∀ a, inside (cut a) = true → a.toNat / 4 % 1024 = (cut a).toNat / 4) (real : ∀ a, has a = true → inside (cut a) = true)
+    (b : ∀ b ∈ dataMemory init clk addr wdata sel rdata (.net n) on m, b.Holds env) :
     let q := fun t => (⟨evalBitsW env t 32 addr, evalBitsW env t 32 wdata, evalBitsW env t 4 sel, evalBit env t we⟩ : DMemReq)
     Serves init (fun t => if evalBit env t h.valid && evalBit env t h.ready then [q t] else [])
-      (fun t => if evalBit env t h.respValid && evalBit env t h.respReady then [evalBitsW env t 32 rdata] else []) inside := by
+      (fun t => if evalBit env t h.respValid && evalBit env t h.respReady then [evalBitsW env t 32 rdata] else []) has cut := by
   intro q
-  let M : Nat → Mem := fun t => t.rec init fun t m => if env t n then Request.write m (q t) else m
-  have next : ∀ t, M (t + 1) = if env t n then Request.write (M t) (q t) else M t := fun t => rfl
+  let M : Nat → Mem := fun t => t.rec init fun t m => if env t n then Request.write m (q t) cut else m
+  have next : ∀ t, M (t + 1) = if env t n then Request.write (M t) (q t) cut else M t := fun t => rfl
   have split : ∀ k < 32, ∃ h < 2, ∃ i < 18, i % 9 < 8 ∧ k = 16 * h + 8 * (i / 9) + i % 9 ∧ k / 8 = 2 * h + i / 9 := fun k hk =>
     ⟨k / 16, by omega, 9 * (k / 8 % 2) + k % 8, by omega, by omega, by omega, by omega⟩
   -- the memory `h` has its part of each word, and shows it
@@ -227,7 +229,7 @@ theorem dataMemory_serves {init : Mem} {h : Handshake} {addr wdata sel rdata : L
         if env t n then m t ((q t).addr.toNat / 4 % 1024) i else evalBit env t (rdata.getD (16 * h + 8 * (i / 9) + i % 9) .zero) := by
     intro h hh
     obtain ⟨m, start, step⟩ := b _ (List.mem_map_of_mem (a := h) (by grind))
-    simp only [number_part (show 2 + 10 ≤ 32 by omega), List.length_map, List.length_range, on_net, writeGate_runs g] at step
+    simp only [number_part (show 2 + 10 ≤ 32 by omega), List.length_map, List.length_range, on_net, g] at step
     refine ⟨m, fun t => ?_, fun t i hi lo => ?_⟩
     · induction t with
       | zero =>
@@ -241,9 +243,10 @@ theorem dataMemory_serves {init : Mem} {h : Handshake} {addr wdata sel rdata : L
       | succ t ih =>
         intro a ha i hi lo
         rw [(step t).1 _ i hi, getD_range (by omega), getD_range hi, if_pos lo, ih a ha i hi lo, next]
-        have same : (inside (q t).addr = true ∧ (q t).addr.toNat / 4 % 1024 = a.toNat / 4) ↔ a = (q t).addr := by
+        have place : (inside (cut (q t).addr) = true ∧ (q t).addr.toNat / 4 % 1024 = a.toNat / 4) ↔ a = cut (q t).addr := by
+          have := same (q t).addr
           rw [← BitVec.toNat_inj]
-          simp only [inside, decide_eq_true_eq] at ha ⊢
+          simp only [inside, decide_eq_true_eq] at ha this ⊢
           omega
         have byte : (16 * h + 8 * (i / 9) + i % 9) / 8 = 2 * h + i / 9 := by omega
         split
@@ -252,7 +255,7 @@ theorem dataMemory_serves {init : Mem} {h : Handshake} {addr wdata sel rdata : L
     · have := (step t).2 i hi
       rwa [getD_range hi, if_pos lo] at this
   refine serves_of (M := M) (A := fun t => [evalBitsW env t 32 rdata]) (q := fun t => [q t]) c rfl (fun t ht => ?_) fun t ht => ?_
-  · refine ⟨_, mem_takes.mpr ⟨q t, evalBitsW env (t + 1) 32 rdata, rfl, fun a ha has => ?_, rfl⟩, by simp [next, ht]⟩
+  · refine ⟨_, mem_takes.mpr ⟨q t, evalBitsW env (t + 1) 32 rdata, rfl, fun a ha yes => ?_, rfl⟩, by simp [next, ht]⟩
     have e : a = (q t).addr := by
       simp only [Request.loads] at ha
       split at ha <;> simp_all
@@ -261,10 +264,7 @@ theorem dataMemory_serves {init : Mem} {h : Handshake} {addr wdata sel rdata : L
     intro k hk
     obtain ⟨h, hh, i, hi, lo, e, -⟩ := split k hk
     obtain ⟨m, s, r⟩ := inv h hh
-    rw [word_bit hk, e, r t i hi lo, if_pos ht, ← s t _ has i hi lo]
-    simp only [inside, decide_eq_true_eq] at has
-    congr 1
-    omega
+    rw [word_bit hk, e, r t i hi lo, if_pos ht, ← s t _ (real _ yes) i hi lo, same _ (real _ yes)]
   · refine ⟨by simp [next, ht], ?_⟩
     congr 1
     apply BitVec.eq_of_getLsbD_eq
@@ -274,9 +274,34 @@ theorem dataMemory_serves {init : Mem} {h : Handshake} {addr wdata sel rdata : L
     rw [word_bit hk, word_bit hk, e, r t i hi lo, ht]
     rfl
 
+/-- The memory of the first 4 KB. -/
+theorem dataMemory_serves {init : Mem} {h : Handshake} {addr wdata sel rdata : List Bit} {we : Bit} (c : ∀ c ∈ h.cells clk n, c.Holds env)
+    (g : ∀ c ∈ writeGate addr we (n + 2), c.Holds env)
+    (b : ∀ b ∈ dataMemory init clk addr wdata sel rdata (.net n) (.net (n + 8)) (n + 10), b.Holds env) :
+    let q := fun t => (⟨evalBitsW env t 32 addr, evalBitsW env t 32 wdata, evalBitsW env t 4 sel, evalBit env t we⟩ : DMemReq)
+    Serves init (fun t => if evalBit env t h.valid && evalBit env t h.ready then [q t] else [])
+      (fun t => if evalBit env t h.respValid && evalBit env t h.respReady then [evalBitsW env t 32 rdata] else []) inside :=
+  dataMemory_places (on := .net (n + 8)) c (fun t => by simpa using writeGate_runs g t) (fun a ha => by simp [inside] at ha ⊢; omega) (fun _ => id) b
+
+/-- The place of an address in a memory that repeats every 4 KB. -/
+def around (a : Word) : Word := BitVec.ofNat 32 (4 * (a.toNat / 4 % 1024))
+
+theorem around_inside {a : Word} : inside (around a) = true ∧ a.toNat / 4 % 1024 = (around a).toNat / 4 := by
+  simp only [inside, around, BitVec.toNat_ofNat, decide_eq_true_eq]
+  omega
+
+/-- **Without a check of the address, the memory repeats every 4 KB**, and all loads are exact. -/
+theorem dataMemory_repeats {init : Mem} {h : Handshake} {addr wdata sel rdata : List Bit} {we : Bit} {m : Nat} (c : ∀ c ∈ h.cells clk n, c.Holds env)
+    (b : ∀ b ∈ dataMemory init clk addr wdata sel rdata (.net n) we m, b.Holds env) :
+    let q := fun t => (⟨evalBitsW env t 32 addr, evalBitsW env t 32 wdata, evalBitsW env t 4 sel, evalBit env t we⟩ : DMemReq)
+    Serves init (fun t => if evalBit env t h.valid && evalBit env t h.ready then [q t] else [])
+      (fun t => if evalBit env t h.respValid && evalBit env t h.respReady then [evalBitsW env t 32 rdata] else []) (cut := around) :=
+  dataMemory_places c (fun t => by simp [around_inside]) (fun _ _ => around_inside.2) (fun _ _ => around_inside.1) b
+
 end
 
 end Graphiti.AtomicActions.Rv32
 
 #print axioms Graphiti.AtomicActions.Rv32.program_serves
 #print axioms Graphiti.AtomicActions.Rv32.dataMemory_serves
+#print axioms Graphiti.AtomicActions.Rv32.dataMemory_repeats
