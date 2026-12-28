@@ -126,17 +126,17 @@ digraph {
 
   "src" [type = "io", label = "src: io"];
   "snk" [type = "io", label = "snk: io"];
-  "a6875d39" [type = "(pure, 3)", label = "a6875d39: (pure, 3)"];
+  "a6875d396fcd4dc8" [type = "(pure, 3)", label = "a6875d396fcd4dc8: (pure, 3)"];
 
 
-  "src" -> "a6875d39" [to = "in1", headlabel = "in1"];
- "a6875d39" -> "snk" [from = "out1", taillabel = "out1"];
+  "src" -> "a6875d396fcd4dc8" [to = "in1", headlabel = "in1"];
+ "a6875d396fcd4dc8" -> "snk" [from = "out1", taillabel = "out1"];
 
 }
 ```
 
 Look at the one remaining node. Its type is `(pure, 3)`, the first fresh number after the `2` we put in the state. Its
-name, `a6875d39`, is a hash of its ports. The rewriter names every node this way so that a new node can never clash
+name, `a6875d396fcd4dc8`, is a hash of its ports. The rewriter names every node this way so that a new node can never clash
 with an old one.
 
 ## Run out of matches

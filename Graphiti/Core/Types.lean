@@ -177,8 +177,9 @@ def canonPortMapping [LE Ident] [DecidableLE Ident] (i : PortMapping Ident) : Po
   , (List.mergeSort (le := fun a b => a.1.2 ≤ b.1.2) i.output.toList).toAssocList
   ⟩
 
+/-- The name of a node with these ports.  It contains the whole hash, because two nodes must not get the same name. -/
 def hashPortMapping [Hashable Ident] [LE Ident] [DecidableLE Ident] (i : PortMapping Ident) : String :=
-  hash (canonPortMapping i) |>.toBitVec |>.toHex |>.take 8 |>.copy
+  hash (canonPortMapping i) |>.toBitVec |>.toHex
 
 def generateRenamingPortMap [DecidableEq Ident] (p1 p2 : PortMap Ident (InternalPort Ident))
     : Option (PortMap Ident (InternalPort Ident)) :=
