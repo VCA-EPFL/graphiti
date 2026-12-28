@@ -203,10 +203,15 @@ instruction memory answers with two words, so the spec is `wide (generalized dev
 | `Dual/Same.lean` | `Fast.implies_old`: the new equations imply the old ones, so the proof above is used again |
 | `Dual/FastShape.lean`, `Dual/FastRTL.lean` | `fast_correct : circuit fast pins ⊑_sync downliftRV spec` |
 | `Dual/Memories.lean` | `fast_with_memories`: the same as `rtl_with_memories`, for the netlist with a faster clock |
+| `Dual/Quick.lean` | Another processor with two instructions in a cycle, drawn for 200 MHz. It needs memories that answer in the next cycle and never refuse (`Prompt`) |
+| `Dual/QuickRuns.lean` | Its theorems: `quick_correct`, and `quick_repeats` with its memories. That the netlist has executions, and that the routed chip is this netlist, is not proved yet |
+| `Dual/Quick*.lean` | The proof: equations of the wires (`QuickLines`, `QuickSteps`, `QuickMoves`), queue and fetch (`QuickQueue`, `QuickFront`), registers and operands (`QuickFile`, `QuickReads`, `QuickKnown`, `QuickOperand`, `QuickWaits`), results (`QuickExecute`), the invariant (`QuickCycle`), one cycle (`QuickCorrect`) |
 
 `Files.lean` has the last step before other tools: `Pipeline.file_correct` and `Dual.file_correct` say that the text
 `rtl.file` means a netlist, and that this netlist with its memories runs one instruction at a time.  `measure/export.lean` writes
 this text to a file, and nothing else.
+
+The folder `sail/` of the repository goes one step higher: this machine and the routed chip implement the official Sail model of RISC-V.
 
 ### The parts of an ECP5
 
