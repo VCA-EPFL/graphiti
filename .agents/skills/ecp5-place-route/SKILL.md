@@ -47,6 +47,9 @@ win nothing.
 3. **The floorplan** (below): `run.sh plan DIR NAME PLAN.py NAMES.json`. Read its picture and its slowest paths, correct the plan, repeat. One round takes a minute.
 4. `run.sh improve DIR NAME BETTER 600 SEED`: exchanges neighbours. Try some seeds and heats (30 to 80) at the same time; keep those with a short longest path *and* few wires.
 5. `run.sh route DIR BETTER 1.15`: also with 1.07, 1.1 and 1.2. The same placement gives clocks that differ by 5 %.
+   `GOAL=4950 run.sh route ...` aims at a time in ps. Take one that can be reached: with 4950 a processor got 5,091 ps, with 4750 it got 5,281.
+   Then `run.sh polish DIR BETTER BETTER 4900 60 SEED`: the slowest paths take better wires (5,058 to 5,011 ps in a minute). Try some seeds. After you moved a few cells, polish from
+   the old routes instead of routing again: the rest of the chip keeps its times.
 6. `run.sh finish DIR BETTER`, then `run.sh check`, then the proof (below).
 
 Also run steps 4 and 5 from nextpnr's own placement (`improve DIR first BETTER`) and keep the faster chip. For the processor that was 150.6 MHz, against 146.2 MHz from the
@@ -71,6 +74,22 @@ processor would reach 191 MHz, but its slow wires take about 740 ps: shorten the
 
 7. **For the tightest loop, give each cell its tile**, as `examples/core/plan.py` does in 30 lines: a row for each operand, a column for every 2 bits, the adders in the middle, both ends of the
    carry chain nearest to them. If the placer says "0.15 tiles from the plan, on average", the plan is real; with 2 tiles it is only a wish. Map this block alone first (`names.py` is next to it).
+
+## Table by table
+
+A whole processor went from 177 to 200.3 MHz (routed, not proved): some logic changed, and each table and register got its exact slot in a small drawing program per unit. The router chose
+only the wires.
+Check each drawing against the netlist (same registers, same function) before you look at its clock.
+
+- **List what a gate reads and what reads it, with places and times, before you place it.** A gate off the straight line between them costs its whole detour. If something is read in two
+  distant places, make a copy.
+- **Move a register to where the slowest path in and the slowest path out are equal.** When all registers of a loop are equal, stop: only a change of the logic helps.
+- **The pins differ.** D is the fastest, then C, then B and A; the late signal goes there. The router exchanges the pins of a table by itself, but not those of small memories and carry
+  cells: there you choose. If two neighbours both want pin D, use the other half of the tile: the same wires reach C and D there. `best.bin` says so in advance.
+- **A table and the multiplexer in the same place leave over the same wire** (F0 to F7), so only one of them can be read elsewhere. The router never gets such a tile free of conflicts.
+- **Rows 10, 22, 34, ... have no slices.** Move or mirror a drawing by 12 rows, or its rows change their distances.
+- **Fix the pads** and take their connections from a small routed design with the same pads. nextpnr went in circles for ever on the whole chip.
+- Say what a program did. A plan that a program finishes is not placement by hand.
 
 ## Routes
 

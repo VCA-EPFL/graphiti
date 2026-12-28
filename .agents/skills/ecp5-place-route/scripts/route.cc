@@ -1,11 +1,16 @@
 // route FABRIC BEST NETLIST OUT [GROWTH] [REPAIRS]
+// route FABRIC BEST NETLIST OUT from ROUTES GOAL SECONDS SEED
 // Routes a placed design.  First all nets, each on the best wires for it, even if another net has them; then the nets that share a wire find another way, while shared wires cost more
 // and more (negotiated congestion).  A net on a long path looks for the fastest way, another one for wires that are not rare.  At the end, slow connections take wires from nets that
-// have time (`repair`).
+// have time (`repair`).  The second form goes on from finished routes (`polish`), also if some cells were moved since.
+// GOAL (environment): the time in ps to aim at, one that can be reached; TOP: how sharply paths near it are preferred.
 #include <array>
 #include <cstring>
 #include "design.hh"
+#include <fstream>
+#include <map>
 #include <queue>
+#include <random>
 
 struct Step { int wire, before, by; float delay; int feeds = 0; float urgency = 0; };  // a wire of a net, the step before it, the switch between them
 using Tree = vector<Step>;
@@ -24,6 +29,7 @@ struct Router {
   vector<Tree> trees;
   vector<int> nets;
   int stamp = 0, failed = 0; double sharing = 0.5;                      // sharing: what it costs to use a wire that another net has
+  float theft = 0;                                                      // a price for each wire taken from another net, in `polish`
 
   explicit Router(Design &d) : d(d), kinds(d.names.size()), edges(kinds), wires((size_t)W * H * kinds, Wire{0, -1, 0, -1, 0, 0, 0}), place(wires.size(), -1), trees(d.outs.size()) {
     for (size_t k = 0; k < d.switches.size(); k++) { auto &s = d.switches[k]; edges[s.from].push_back({(int)k, s.to, s.tx - s.fx, s.ty - s.fy, -s.fx, -s.fy}); }
@@ -62,7 +68,7 @@ struct Router {
         auto &s = d.switches[e.by]; if (s.type == 3 ? !(q.exchange && d.tile[tx][ty] == 1) : s.type != d.tile[tx][ty]) continue;
         const int u = number(X, Y, e.to); auto &n = wires[u]; if (inner[e.to] && u != goal) continue;
         if (n.seen == stamp && n.back <= START) { if (n.back == WAITING) n.back = START, open.push({n.cost + left(u), u}); continue; }
-        float c = w.cost + hurry * (s.delay + s.load) + price[e.to] * (1 + n.history) * (time + (n.users ? sharing * (n.urgency >= q.weight - 0.02f ? 1 : time) : 0));
+        float c = w.cost + hurry * (s.delay + s.load) + price[e.to] * (1 + n.history) * (time + (n.users ? sharing * (n.urgency >= q.weight - 0.02f ? 1 : time) : 0)) + (n.users ? theft * (0.3f + n.urgency) * (1 + n.history) : 0);
         if (had) c += s.load * (hurry * had->feeds + min(1.f, had->urgency));  // one more switch makes the others at this wire slower
         if (n.seen != stamp || c < n.cost) n.seen = stamp, n.cost = c, n.back = v, n.by = e.by, open.push({c + left(u), u}); } }
     if (wires[goal].seen != stamp) return false;
@@ -93,6 +99,20 @@ struct Router {
     measure(o);
   }
 
+  void mend(int o, const vector<int> &again) {  // new ways only for the connections `again` and for those that go over a contested wire
+    auto &t = trees[o]; for (size_t j = 0; j < t.size(); j++) place[t[j].wire] = j;
+    vector<char> keep(t.size(), 0); keep[0] = 1; vector<int> l;
+    for (int i : d.sinks[o]) if (!d.ins[i].fixed) {
+      int e = place[end(d.ins[i])]; bool ok = e >= 0 && find(again.begin(), again.end(), i) == again.end(); for (int j = e; ok && j > 0; j = t[j].before) ok = wires[t[j].wire].users < 2;
+      if (ok) for (int j = e; j >= 0 && !keep[j]; j = t[j].before) keep[j] = 1; else l.push_back(i); }
+    for (auto &s : t) place[s.wire] = -1;
+    vector<int> to(t.size(), -1); Tree n; for (size_t j = 0; j < t.size(); j++) if (keep[j]) { to[j] = n.size(); auto s = t[j]; s.before = s.before < 0 ? -1 : to[s.before]; n.push_back(s); } else if (!--wires[t[j].wire].users) wires[t[j].wire].urgency = 0;
+    t = n; for (auto &s : t) s.feeds = 0; for (size_t j = 0; j < t.size(); j++) { place[t[j].wire] = j; if (t[j].before >= 0) t[t[j].before].feeds++; }
+    sort(l.begin(), l.end(), [&](int a, int b) { return d.ins[a].weight > d.ins[b].weight; });
+    for (int i : l) if (place[end(d.ins[i])] < 0 && !connect(o, i, t)) failed++;
+    measure(o);
+  }
+
   // ---- all nets
 
   long shared(vector<char> &bad, float add) {  // how many wires have several nets, and which nets
@@ -106,19 +126,25 @@ struct Router {
     for (auto &l : trees) for (auto &s : l) wires[s.wire].users = 0, wires[s.wire].urgency = 0;
     trees = t; for (int o : nets) { for (auto &s : trees[o]) wires[s.wire].users++; measure(o); }
   }
+  const double floor = getenv("GOAL") ? atof(getenv("GOAL")) : 0, top = getenv("TOP") ? atof(getenv("TOP")) : 8;   // the goal is never less than this; how sharply paths near it are preferred
   bool negotiate(double growth, int rounds) {
-    float goal = d.longest(); printf("on an empty chip: %.0f ps\n", goal); judge(goal, 3); vector<int> todo = nets; vector<char> bad;
+    float goal = d.longest(); printf("on an empty chip: %.0f ps\n", goal); judge(goal, 3); vector<int> todo = nets; vector<char> bad; long fewest = 1e9; int since = 0;
     for (int k = 0; k < rounds; k++) {
       failed = 0; routeAll(todo); float t = d.longest(); long n = shared(bad, 0.4);
       if (k < 4 || k % 5 == 0 || !n) printf("%2d: %.0f ps, %zu nets routed, %ld conflicts, %d fail, %.0f s\n", k, t, todo.size(), n, failed, seconds()), fflush(stdout);
       if (!n && !failed) return true;
-      goal = min(goal, t); judge(goal, min(8.0, 2 + 0.3 * k)); sharing = min(sharing * growth, 200.0); todo.clear(); for (int o : nets) if (k < 2 || bad[o] || slow(o, 0.9, 40)) todo.push_back(o); }
-    return false;
+      if (n < fewest) fewest = n, since = k; else if (k - since > 12 && n < 300) { printf("no progress since round %d\n", since); break; }
+      goal = max((float)floor, min(goal, t)); judge(goal, min(top, 2 + 0.3 * k * top / 8)); sharing = min(sharing * growth, 200.0); todo.clear(); for (int o : nets) if (k < 2 || bad[o] || slow(o, 0.9, 40)) todo.push_back(o); }
+    contested(); return false;
+  }
+  void contested() const {      // each wire that several nets still want
+    map<int, vector<int>> w; for (int o : nets) for (auto &t : trees[o]) if (wires[t.wire].users > 1) w[t.wire].push_back(o);
+    for (auto &[k, l] : w) { printf("contested X%d/Y%d/%s:", k / kinds % W, k / kinds / W, d.names[k % kinds].c_str()); for (int o : l) printf(" net %d from (%d,%d)", o, d.cells[d.outs[o].cell].x, d.cells[d.outs[o].cell].y); puts(""); }
   }
   void repair(int tries) {
     vector<Tree> best = trees; float t = d.longest(); double gain = 0.015; vector<char> bad; vector<int> todo;
     for (int k = 0, misses = 0; k < tries && misses < 4; k++) {
-      load(best); float was = t = d.longest(), goal = t * (1 - gain); judge(goal, 6); sharing = 1; for (auto &w : wires) w.history = 0;
+      load(best); float was = t = d.longest(), goal = t * (1 - gain); judge(goal, max(6.0, top * 0.75)); sharing = 1; for (auto &w : wires) w.history = 0;
       for (int o : nets) { for (auto &s : trees[o]) s.urgency = 0; for (size_t j = 0; j < trees[o].size(); j++) place[trees[o][j].wire] = j;
         for (int i : d.sinks[o]) if (!d.ins[i].fixed) for (int j = place[end(d.ins[i])]; j >= 0; j = trees[o][j].before) trees[o][j].urgency = max(trees[o][j].urgency, d.ins[i].weight);
         for (auto &s : trees[o]) place[s.wire] = -1, wires[s.wire].urgency = s.urgency; }
@@ -129,6 +155,58 @@ struct Router {
         routeAll(todo); d.longest(); judge(goal, 6); sharing = min(sharing * 1.25, 100.0); }
       printf("repair: %.0f ps, %.0f s\n", t, seconds()); fflush(stdout); if (t >= was) gain *= ++misses == 1 ? 2 : 0.4; }
     load(best);
+  }
+
+  // ---- from a finished routing: again and again a few slow paths get better wires, and the nets that lose theirs look for others; kept only if all paths over the goal together get shorter
+
+  bool read(const char *name) {
+    map<array<int, 7>, int> by; for (size_t k = 0; k < d.switches.size(); k++) { auto &s = d.switches[k]; by[{s.type, s.from, s.fx, s.fy, s.to, s.tx, s.ty}] = k; }
+    map<string, int> id; for (size_t k = 0; k < d.names.size(); k++) id[d.names[k]] = k;
+    ifstream f(name); string l; int o = -1; vector<Tree> t(trees.size()); map<int, int> at;
+    while (getline(f, l)) {
+      if (l[0] == 'N') { o = stoi(l.substr(2)); at.clear(); continue; }
+      int x, y, a, b, p, q, u, v; char w[64], from[64], to[64]; int n = sscanf(l.c_str(), "X%d/Y%d/%63s X%d/Y%d/%d_%d_%63[^-]->%d_%d_%63s", &x, &y, w, &a, &b, &p, &q, from, &u, &v, to);
+      Step s{number(x, y, id.at(w)), -1, -1, 0};
+      if (n == 11) { int k = -1; for (int type : {(int)d.tile[a][b], 3}) { auto i = by.find({type, id.at(from), p, q, id.at(to), u, v}); if (i != by.end()) { k = i->second; break; } }
+        auto i = at.find(number(a + p, b + q, id.at(from))); if (k < 0 || i == at.end()) { printf("not understood: %s\n", l.c_str()); return false; } s.by = k; s.before = i->second; }
+      at[s.wire] = t[o].size(); t[o].push_back(s); }
+    load(t); return true;
+  }
+  double score(double goal) const { double s = 0; for (auto &i : d.ins) if (i.setup >= 0) s += pow(max(0., d.arrive[i.net] + i.delay + i.setup - goal), 1.5); return s; }
+  void polish(double goal, double limit, unsigned seed) {
+    { vector<int> todo; vector<char> bad;  // nets of cells that were moved
+      for (int o : nets) { auto &t = trees[o]; bool ok = !t.empty() && t[0].wire == start(o); for (size_t j = 0; j < t.size(); j++) place[t[j].wire] = j;
+        for (int i : d.sinks[o]) if (!d.ins[i].fixed && place[end(d.ins[i])] < 0) ok = false; for (auto &s : t) place[s.wire] = -1;
+        bool any = false; for (int i : d.sinks[o]) any |= !d.ins[i].fixed;
+        if (!ok && any) todo.push_back(o); }
+      if (todo.size()) { printf("%zu nets of moved cells\n", todo.size()); d.longest(); judge(goal, 10); theft = 20; sharing = 2; long n = 1;
+        for (int r = 0; r < 60 && n; r++) { routeAll(todo); d.longest(); judge(goal, 10); n = shared(bad, 0.5); sharing = min(sharing * 1.3, 100.); theft = min(theft * 1.3f, 400.f); todo.clear(); for (int o : nets) if (bad[o]) todo.push_back(o); }
+        for (auto &w : wires) w.history = 0; if (n || failed) { printf("%ld conflicts, %d not routed\n", n, failed); exit(2); } } }
+    mt19937 rng(seed); vector<Tree> best = trees; float longest = d.longest(); double s = score(goal), said = 0; vector<char> bad; int tries = 0, kept = 0;
+    printf("start: %.0f ps, %.0f over the goal\n", longest, s);
+    for (; seconds() < limit && s > 0; tries++) {
+      load(best); d.longest(); vector<pair<float, int>> ends; for (size_t i = 0; i < d.ins.size(); i++) if (d.ins[i].setup >= 0) { float t = d.arrive[d.ins[i].net] + d.ins[i].delay + d.ins[i].setup; if (t > goal) ends.push_back({t, i}); }
+      sort(ends.rbegin(), ends.rend()); vector<int> todo, again; int k = 1 + rng() % 3;
+      for (int j = 0; j < k; j++) { double r = rng() / 4294967296.; int i = ends[size_t(ends.size() * r * r)].second;
+        for (;;) { int o = d.ins[i].net; if (!d.ins[i].fixed && d.ins[i].delay > lowest(d.ins[i]) + 15 && rng() % 4) { todo.push_back(o); if (rng() % 4) again.push_back(i); else again.insert(again.end(), d.sinks[o].begin(), d.sinks[o].end()); }
+          int next = -1; float t = NEVER; for (int a : d.into[o]) { auto &q = d.ins[d.arcs[a].in]; float u = d.arrive[q.net] + q.delay + d.arcs[a].delay; if (u > t) t = u, next = d.arcs[a].in; }
+          if (next < 0 || d.outs[o].launch >= t) break;
+          i = next; } }
+      sort(todo.begin(), todo.end()); todo.erase(unique(todo.begin(), todo.end()), todo.end()); if (todo.empty()) continue;
+      const size_t first = todo.size(); double power = 6 + rng() % 10; judge(goal, power); sharing = 1 + (rng() % 100) / 25.; theft = 5 * pow(30., (rng() % 100) / 100.); double growth = 1.2 + (rng() % 100) / 250.; for (auto &w : wires) w.history = 0;
+      for (int o : nets) { for (auto &s : trees[o]) s.urgency = 0; for (size_t j = 0; j < trees[o].size(); j++) place[trees[o][j].wire] = j;
+        for (int i : d.sinks[o]) if (!d.ins[i].fixed) for (int j = place[end(d.ins[i])]; j >= 0; j = trees[o][j].before) trees[o][j].urgency = max(trees[o][j].urgency, d.ins[i].weight);
+        for (auto &s : trees[o]) place[s.wire] = -1, wires[s.wire].urgency = s.urgency; }
+      long n = 1; failed = 0;
+      for (int r = 0; r < 40 && n; r++) {
+        sort(todo.begin(), todo.end(), [&](int a, int b) { return urgency(a) > urgency(b); }); for (int o : todo) mend(o, again); again.clear();
+        n = shared(bad, 0.5); if (n > 400) break;
+        if (r % 3 == 2) d.longest(), judge(goal, power);
+        sharing = min(sharing * growth, 100.); theft = min(theft * growth, 400.); todo.clear(); for (int o : nets) if (bad[o]) todo.push_back(o); }
+      if (n || failed) { if (getenv("TELL")) printf("  %d paths, %zu nets: %ld conflicts left\n", k, first, n); continue; }
+      float t = d.longest(); double q = score(goal); if (getenv("TELL")) printf("  %d paths, %zu nets: %.0f ps, %+.0f\n", k, first, t, q - s); if (q < s - 0.5 && t < longest + 3) s = q, longest = min(longest, t), best = trees, kept++;
+      if (seconds() > said + 15) said = seconds(), printf("%.0f s: %d tries, %d kept, %.0f ps, %zu paths, %.0f over the goal\n", said, tries, kept, longest, ends.size(), s), fflush(stdout); }
+    load(best); printf("%d tries, %d kept, %.0f over the goal\n", tries, kept, s);
   }
 
   // ---- results
@@ -153,8 +231,9 @@ struct Router {
 };
 
 int main(int argc, char **argv) {
-  if (argc < 5) { puts("route FABRIC BEST NETLIST OUT [GROWTH] [REPAIRS]"); return 1; }
+  if (argc < 5) { puts("route FABRIC BEST NETLIST OUT [GROWTH] [REPAIRS]\nroute FABRIC BEST NETLIST OUT from ROUTES GOAL SECONDS SEED"); return 1; }
   static Design d(argv[1], argv[2], argv[3]); static Router r(d);
-  if (!r.negotiate(argc > 5 ? atof(argv[5]) : 1.3, 90)) { puts("not routed"); return 2; }
-  r.repair(argc > 6 ? atoi(argv[6]) : 12); float t = d.longest(); printf("routed: %.0f ps, %.1f MHz, %.0f s\n", t, 1e6 / t, seconds()); r.show(); r.write(argv[4]);
+  if (argc > 9 && !strcmp(argv[5], "from")) { if (!r.read(argv[6])) return 2; r.polish(atof(argv[7]), atof(argv[8]), atoi(argv[9])); }
+  else { if (!r.negotiate(argc > 5 ? atof(argv[5]) : 1.3, 90)) { puts("not routed"); return 2; } r.repair(argc > 6 ? atoi(argv[6]) : 12); }
+  float t = d.longest(); printf("routed: %.0f ps, %.1f MHz, %.0f s\n", t, 1e6 / t, seconds()); r.show(); r.write(argv[4]);
 }
