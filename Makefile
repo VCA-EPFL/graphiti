@@ -1,9 +1,11 @@
 .PHONY: help
 help:
 	@echo "make setup: setup mathlib 4 cache."
-	@echo "make build: build the proof."
-	@echo "make build-exe: build the executables graphiti and graphiti-cfg.  This requires cargo to be installed."
-	@echo "make test: run the lake tests and the dynamatic benchmarks."
+	@echo "make build: build the default Graphiti library."
+	@echo "make ci: build all Core proofs and Projects."
+	@echo "make build-exe: build graphiti, graphiti-cfg, and the oracle.  This requires cargo to be installed."
+	@echo "make lake-test: run the Lake #guard_msgs test suite."
+	@echo "make test: run the lake tests and the dynamatic benchmarks (requires make build-exe)."
 	@echo "make test-bsv: simulate the dynamatic benchmarks as Bluespec circuits, see benchmarks/dynamatic/bsv."
 
 .PHONY: ci

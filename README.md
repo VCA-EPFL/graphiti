@@ -105,13 +105,14 @@ following format:
 ]
 ```
 
-## Reading CompCert RTL
+## Translating CompCert RTL to a dataflow circuit
 
-The executable `graphiti-cfg` reads an RTL function, which [our version of CompCert](https://github.com/vca-EPFL/compcert)
-prints as JSON with `-drtl`, and prints its control-flow graph.  `make build-exe` builds it as well.
+The executable `graphiti-cfg` translates the control-flow graph of an RTL function, which
+[our version of CompCert](https://github.com/vca-EPFL/compcert) prints as JSON with `-drtl`, to a dataflow circuit.
+`make build-exe` builds it as well.
 
 ```shell
-lake exe graphiti-cfg --cfg-only -o gcd.dot ./tests/cfg/gcd.rtl.json
+lake exe graphiti-cfg --short -o gcd.dot ./tests/cfg/gcd.rtl.json
 dot -Tsvg gcd.dot -o gcd.svg
 ```
 

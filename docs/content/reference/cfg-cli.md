@@ -7,7 +7,8 @@ weight = 15
   weight = 15
 +++
 
-`graphiti-cfg` reads a CompCert RTL function and prints its control-flow graph as a DOT graph. It is built from `CFGToDFG.lean` and installed at `.lake/build/bin/graphiti-cfg`. `lake exe graphiti-cfg`
+`graphiti-cfg` translates the control-flow graph of a CompCert RTL function to a dataflow circuit and prints it as a
+DOT graph. It is built from `CFGToDFG.lean` and installed at `.lake/build/bin/graphiti-cfg`. `lake exe graphiti-cfg`
 runs it through Lake.
 
 ## Synopsis
@@ -19,7 +20,7 @@ graphiti-cfg [OPTIONS...] FILE
 `FILE` is an RTL program in JSON, or `-` for standard input. For example, `tests/cfg/gcd.rtl.json`:
 
 ```shell
-lake exe graphiti-cfg --cfg-only -o gcd.dot tests/cfg/gcd.rtl.json
+lake exe graphiti-cfg --short -o gcd.dot tests/cfg/gcd.rtl.json
 ```
 
 ## Options
@@ -27,24 +28,28 @@ lake exe graphiti-cfg --cfg-only -o gcd.dot tests/cfg/gcd.rtl.json
 | Option | Argument | Default | Effect |
 | --- | --- | --- | --- |
 | `-h`, `--help` | | | Print the help text and exit with status 0. |
-| `-f`, `--function` | `NAME` | the only function | Function to print. Required if the program has more than one. |
+| `-f`, `--function` | `NAME` | the only function | Function to translate. Required if the program has more than one. |
 | `-o`, `--output` | `FILE` | standard output | Where to write the graph. |
-| `--cfg-only` | | off | Print the control-flow graph. This is the only output so far, so the option is required. |
+| `-l`, `--log` | `FILE` | none | Write the rewrites to `FILE`, in the format of the [log]({{< relref "log-format.md" >}}). |
+| `--cfg-only` | | off | Print the control-flow graph without translating it. |
+| `--short` | | off | Print `pure` instead of the whole function in the labels of pure nodes, which can be thousands of characters long. |
+| `--oracle` | `PATH` | `$GRAPHITI_REPO/bin/graphiti_oracle` | Oracle executable. It is only started if joins or splits are left between pure nodes, which does not happen for the functions that we tried. `GRAPHITI_REPO` defaults to `.`. |
 
 ## Input
 
 The input is the RTL that [our version of CompCert](https://github.com/vca-EPFL/compcert) prints as JSON with `-drtl`. It
-has to be configured for `rv64-linux`.
+has to be configured for `rv64-linux`, because the semantics in `Graphiti/Projects/CFG/Semantics` assumes 64-bit
+pointers.
 
 ```shell
 ccomp -drtl -S gcd.c
-lake exe graphiti-cfg --cfg-only -o gcd.dot gcd.rtl.json.8
+lake exe graphiti-cfg --short -o gcd.dot gcd.rtl.json.8
 ```
 
 CompCert writes one file for every pass over RTL, from `gcd.rtl.json.0`, before any optimisation, to `gcd.rtl.json.8`,
 which is what the register allocator gets.
 
-The format is the one that Lean derives for the type `Program` in `Graphiti/Projects/CFG/RTL.lean`. The program is an
+The format is the one that Lean derives for the type `Program` in `Graphiti/Projects/CFG/Basic.lean`. The program is an
 object from function names to functions, and the code of a function is an object from node numbers to instructions:
 
 ```json
@@ -72,9 +77,18 @@ ignored.
 
 ## Output
 
-The input of the graph is the initial state of the function. Every instruction is a node, and a `merge` is in front of a node with
-several predecessors.
+The input of the graph is the initial state of the function, and there is an output for every `Ireturn`. Before the
+translation starts, `Function.toCFG` checks the assumptions of `lowerToDFG_returns`, which proves that every value the
+graph returns is a result of the function.
+
+The translation does not cover everything yet. These messages are printed on standard error, and the graph is still
+correct:
+
+| Message | Meaning |
+| --- | --- |
+| `warning: not translated: ...` | The instruction is still a node of the graph. This happens for an `Iop` without exactly one or two registers, and for an `Icond` with two registers. |
+| `note: N of M branches are not in normal form` | Every loop and `if` is a branch. It is in normal form if its condition is one pure node, and the code that runs when the condition holds is another one. This is not possible if this code contains another branch, or if the condition uses a value that is computed right before the branch. |
 
 ## Exit status
 
-The status is 0 if a graph was printed, and 1 otherwise.
+The status is 0 if a graph was printed, also if there were warnings, and 1 otherwise.

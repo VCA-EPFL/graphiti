@@ -90,7 +90,7 @@ is mathlib, pinned to the same tag as the Lean version.
 | `Flushability/` | Confluence, determinism and flushed modules, including `flushed_refines_nonflushed`, and a join rewrite proof. | yes |
 | `Liveness/` | Liveness of composed modules, such as `gcompf_wellness_implies_liveness`, and module histories. | in some files |
 | `Noc/` | A language for networks on chip, mesh and torus topologies, and a correctness proof against bag and queue specifications. | yes |
-| `CFG/` | Translation of control-flow graph nodes into dataflow nodes with `RewriteHigh`, with a GCD example. | no |
+| `CFG/` | CompCert RTL frontend, and the verified CFG-to-DFG lowering `lowerToDFG`. | no |
 | `TaggerRewrites/` | Rewrites that fuse taggers and move a tagger out of a branch. | no |
 
 ## Graphiti/Experimental
