@@ -18,18 +18,22 @@ namespace Graphiti.AtomicActions.Ecp5
 open Graphiti.RTLIL Graphiti.RTLIL.Json Lowering
 
 def BlockRam.out : BlockRam → List Bit
-  | rom _ _ _ _ out | ram _ _ _ _ _ _ _ out => out
+  | rom _ _ _ _ out _ | ram _ _ _ _ _ _ _ out _ => out
 
-/-- What a memory contains, and the word that it shows. -/
-abbrev BlockRam.State := (Nat → Nat → Bool) × (Nat → Bool)
+/-- What a memory contains, the word inside, and the word that it shows. -/
+abbrev BlockRam.State := (Nat → Nat → Bool) × (Nat → Bool) × (Nat → Bool)
 
 def BlockRam.start : BlockRam → State
-  | rom init .. | ram init .. => (init, fun _ => false)
+  | rom init .. | ram init .. => (init, fun _ => false, fun _ => false)
+
+/-- The two words after a cycle: `ce` says that there is an access, which reads the word `new`. -/
+def BlockRam.answer (s : State) (σ : Nets) (ce : Bit) (new : Nat → Bool) (load : Option Bit) : (Nat → Bool) × (Nat → Bool) :=
+  (if σ.bit ce then new else s.2.1, match load with | none => if σ.bit ce then new else s.2.2 | some l => if σ.bit l then s.2.1 else s.2.2)
 
 def BlockRam.next (s : State) (σ : Nets) : BlockRam → State
-  | rom _ _ ce addr _ => (s.1, if σ.bit ce then s.1 (evalBitsNat (fun _ => σ) 0 addr) else s.2)
-  | ram _ _ ce we lanes addr di _ => (fun a k => if σ.bit ce ∧ σ.bit we ∧ σ.bit (lanes.getD (k / 9) .zero) ∧ evalBitsNat (fun _ => σ) 0 addr = a
-      then σ.bit (di.getD k .zero) else s.1 a k, if σ.bit ce then s.1 (evalBitsNat (fun _ => σ) 0 addr) else s.2)
+  | rom _ _ ce addr _ load => (s.1, answer s σ ce (s.1 (evalBitsNat (fun _ => σ) 0 addr)) load)
+  | ram _ _ ce we lanes addr di _ load => (fun a k => if σ.bit ce ∧ σ.bit we ∧ σ.bit (lanes.getD (k / 9) .zero) ∧ evalBitsNat (fun _ => σ) 0 addr = a
+      then σ.bit (di.getD k .zero) else s.1 a k, answer s σ ce (s.1 (evalBitsNat (fun _ => σ) 0 addr)) load)
 
 theorem number_now {env : NetEnv} {t : Nat} {l : List Bit} : evalBitsNat (fun _ => env t) 0 l = evalBitsNat env t l := by
   induction l with
@@ -39,23 +43,24 @@ theorem number_now {env : NetEnv} {t : Nat} {l : List Bit} : evalBitsNat (fun _ 
 theorem bit_now {env : NetEnv} {t : Nat} {b : Bit} : Nets.bit (env t) b = evalBit env t b := by cases b <;> rfl
 
 theorem BlockRam.holds {b : BlockRam} {env : NetEnv} {s : Nat → State} (h₀ : s 0 = b.start) (step : ∀ t, s (t + 1) = b.next (s t) (env t))
-    (shows : ∀ t, ∀ k < b.out.length, evalBit env t (b.out.getD k .zero) = (s t).2 k) : b.Holds env := by
+    (shows : ∀ t, ∀ k < b.out.length, evalBit env t (b.out.getD k .zero) = (s t).2.2 k) : b.Holds env := by
   cases b with
-  | rom init clk ce addr out =>
+  | rom init clk ce addr out load =>
     have same : ∀ t, (s t).1 = init := fun t => by induction t <;> simp_all [start, next]
-    intro t k hk
-    have h := shows (t + 1) k hk
-    rw [step] at h
-    simp only [BlockRam.out] at h shows hk
-    simp only [h, next, bit_now, number_now, same, shows t k hk]
-    split <;> rfl
-  | ram init clk ce we lanes addr di out =>
-    refine ⟨fun t => (s t).1, by simp [h₀, start], fun t => ⟨fun a k _ => by simp only [step, next, bit_now, number_now], fun k hk => ?_⟩⟩
-    have h := shows (t + 1) k hk
-    rw [step] at h
-    simp only [BlockRam.out] at h shows hk
-    simp only [h, next, bit_now, number_now, shows t k hk]
-    split <;> rfl
+    simp only [next, answer, bit_now, number_now, same] at step
+    simp only [BlockRam.out] at shows
+    cases load with
+    | none => intro t k hk; simp only [shows _ k hk, step]; split <;> rfl
+    | some l => refine ⟨fun t => (s t).2.1, fun t k hk => ?_, fun t k _ => ?_⟩ <;> simp only [shows _ k ‹_›, step] <;> split <;> rfl
+  | ram init clk ce we lanes addr di out load =>
+    have first : (s 0).1 = init := by simp [h₀, start]
+    simp only [next, answer, bit_now, number_now] at step
+    simp only [BlockRam.out] at shows
+    cases load with
+    | none => refine ⟨fun t => (s t).1, first, fun t => ⟨fun a k _ => by simp only [step], fun k hk => ?_⟩⟩; simp only [shows _ k hk, step]; split <;> rfl
+    | some l =>
+      refine ⟨fun t => (s t).1, fun t => (s t).2.1, first, fun t k hk => ?_, fun t => ⟨fun a k _ => by simp only [step], fun k hk => ?_⟩⟩ <;>
+        simp only [shows _ k hk, step] <;> split <;> rfl
 
 /-- The wires that a part reads in the cycle in which it drives the second ones.  A register drives nothing in that sense. -/
 def Cell.now : Cell → List Bit × List Bit
@@ -104,7 +109,7 @@ theorem reactive {c : Chip} {cells : List Cell} (all : ∀ x ∈ c.logic.cells, 
   obtain ⟨react, valid⟩ := Netlist.reactive run
   have len : (slots c.blocks).length = c.blocks.length := by simp [slots]
   obtain ⟨env, e, hv, h₀, step, inp⟩ := react (E := E × (Nat → BlockRam.State)) (e₀, fun i => (c.blocks.getD i default).start)
-    (fun e n w => if n ∈ (slots c.blocks) then BitVec.ofFnLE fun k : Fin w => (e.2 ((slots c.blocks).idxOf n)).2 k else out e.1 n w)
+    (fun e n w => if n ∈ (slots c.blocks) then BitVec.ofFnLE fun k : Fin w => (e.2 ((slots c.blocks).idxOf n)).2.2 k else out e.1 n w)
     fun e σ => (next e.1 σ, fun i => (c.blocks.getD i default).next (e.2 i) σ)
   refine ⟨env, fun t => (e t).1, ⟨fun x hx => valid env hv x (all x hx), fun b hb => ?_⟩, by simp [h₀], fun t => by simp [step], fun p hp hd t => ?_⟩
   · obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hb

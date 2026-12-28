@@ -35,6 +35,8 @@ structure Side where
   enable : Wire
   write : Wire
   reset : Wire
+  /-- The enable of the output register. -/
+  load : Wire
 
 /-- One of the columns that bring clocks to the rows: it serves the tiles up to `left` with one set of wires, and those up to `right` with
 the other.  It gets the clocks from the place `up` in the upper half of the chip, and from `down` in the lower one. -/

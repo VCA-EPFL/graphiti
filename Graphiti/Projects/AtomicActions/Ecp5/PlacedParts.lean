@@ -500,43 +500,86 @@ theorem lanes_get (i : Wire) {k : Nat} (hk : k < 18) : (Memory.lanes [i, i + 1])
   rw [show Memory.lanes [i, i + 1] = (List.range 18).map fun k => .net (i + k / 9) from rfl]
   simp [hk]
 
+/-- The outputs take the word when `load` is 1. -/
+def Latched (env : NetEnv) (load : Nat → Bool) (out word : List Wire) : Prop := ∀ t, ∀ k < out.length, let v := fun (l : List Wire) t => evalBit env t ((l.map .net).getD k .zero)
+  v out (t + 1) = if load t then v word t else v out t
+
+theorem latch_sound {s : Side} {word : List Wire} {load : Nat → Bool} (h : cellValid env (Memory.latch s word)) (e : ∀ t, env t s.load = load t) :
+    Latched env load s.out word := fun t k hk => by
+  have := congrArg (fun x : BitVec s.out.length => x.getLsbD k) (h t)
+  have on : (evalBitsW env t 1 [.net s.load] = 1#1) = (load t = true) := by rw [evalBitsW_singleton, eval_net, e]; cases load t <;> simp
+  simp only [word_get hk, dffeSpec, activeBit, ite_true, on, beq_iff_eq] at this
+  simp only [this]
+  split <;> simp only [word_get hk]
+
+theorem Latched.append {load : Nat → Bool} {out out' word word' : List Wire} (h : Latched env load out word) (h' : Latched env load out' word')
+    (l : out.length = word.length) : Latched env load (out ++ out') (word ++ word') := fun t k hk => by
+  have := h t k
+  have := h' t (k - out.length)
+  grind
+
+/-- What the check of a memory with output registers says. -/
+theorem load_sound (h : T.Right env) {m : Memory} {load : Bit} {l : List Wire} (f : loadFits T wires m (some load) l = true) :
+    m.registers = true ∧ ∀ w ∈ l, ∀ t, env t w = evalBit (onNetlist env wires) t load := by
+  simp only [loadFits, Bool.and_eq_true] at f
+  refine ⟨f.1, fun w hw t => ?_⟩
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hw
+  have := (pins_sound h f.2 t).2.2 i
+  simpa [hi, eval_net] using this.symm
+
 /-- **A block memory that passes the check does what the one of the netlist does**, when it holds the same at first. -/
 theorem block_holds (h : T.Right env) {contents : Contents} {m : Memory} {b : AtomicActions.Ecp5.BlockRam} (f : blockFits T wires m b = true)
     (c : ∀ d ∈ m.cells contents, cellValid env d) (s : contents m.number = b.groups) : b.Holds (onNetlist env wires) := by
   cases b with
-  | rom init clk ce addr out =>
+  | rom init clk ce addr out load =>
     simp only [blockFits] at f
     split at f
     · next hf =>
       simp only [Bool.and_eq_true, Nat.beq_eq, Nat.ble_eq] at f
-      obtain ⟨⟨⟨⟨la, lo⟩, hc⟩, ha⟩, ho⟩ := f
-      simp only [Memory.cells, hf, s, Memory.fixed, List.forall_mem_singleton] at c
-      obtain ⟨mem, start, step, read⟩ := c
+      obtain ⟨⟨⟨⟨⟨⟨⟨la, lo⟩, hc⟩, ha⟩, ho⟩, na⟩, nb⟩, hr⟩ := f
+      simp only [Memory.cells, hf, s, Memory.fixed, List.forall_mem_append, List.forall_mem_singleton] at c
+      obtain ⟨⟨mem, start, step, read⟩, latches⟩ := c
       have const : ∀ t, mem t = mem 0 := fun t => by induction t with
         | zero => rfl
         | succ t ih => rw [← ih]; exact step t
-      intro t k hk
-      have r := reader_sound (read _ (List.mem_singleton_self _)) (by have := (pins_sound h ha 0).1; omega) (show k < 36 by omega) t
-      have en := (pins_sound h hc t).2.2 1
-      simp only [List.map_cons, List.getD_cons_succ, List.getD_cons_zero, eval_net] at en
-      simp only [outs_sound ho hk, r, en, const t, (pins_sound h ha t).2.1]
-      split
-      · have lt : evalBitsNat (onNetlist env wires) t addr < 512 := by rw [rowOf_eval]; exact (rowOf_lt addr).trans_le (by simp [la])
-        have := start _ (start_mem (k := 4) lt (show k < 9 * 4 by omega))
-        simp only [Nat.zero_add] at this
-        rw [this]
-        simp only [AtomicActions.Ecp5.BlockRam.groups]
-        congr 1 <;> omega
-      · rfl
+      generalize hw : (if m.registers = true then _ else m.a.out) ++ (if m.registers = true then _ else m.b.out) = word at read
+      have reads : ∀ t, ∀ k < 36, evalBit env (t + 1) ((word.map .net).getD k .zero) =
+          if evalBit (onNetlist env wires) t ce then init (evalBitsNat (onNetlist env wires) t addr) k else evalBit env t ((word.map .net).getD k .zero) := fun t k hk => by
+        have r := reader_sound (read _ (List.mem_singleton_self _)) (by have := (pins_sound h ha 0).1; omega) hk t
+        have en := (pins_sound h hc t).2.2 1
+        simp only [List.map_cons, List.getD_cons_succ, List.getD_cons_zero, eval_net] at en
+        simp only [r, en, const t, (pins_sound h ha t).2.1]
+        split
+        · have lt : evalBitsNat (onNetlist env wires) t addr < 512 := by rw [rowOf_eval]; exact (rowOf_lt addr).trans_le (by simp [la])
+          have := start _ (start_mem (k := 4) lt (show k < 9 * 4 by omega))
+          simp only [Nat.zero_add] at this
+          rw [this]
+          simp only [AtomicActions.Ecp5.BlockRam.groups]
+          congr 1 <;> omega
+        · rfl
+      cases load with
+      | none =>
+        have : m.registers = false := by simpa [loadFits] using hr
+        simp only [this, Bool.false_eq_true, ite_false] at hw
+        exact fun t k hk => by simp only [outs_sound ho hk, hw, reads t k (by omega)]
+      | some l =>
+        obtain ⟨on, same⟩ := load_sound h hr
+        simp only [on, ite_true, List.forall_mem_cons] at hw latches same
+        have latched := (latch_sound latches.1 same.1).append (latch_sound latches.2.1 same.2.1) (by simp [na])
+        rw [hw] at latched
+        refine ⟨fun t k => evalBit env t ((word.map .net).getD k .zero), fun t k hk => ?_, fun t k hk => reads t k (by omega)⟩
+        simp only [outs_sound ho hk]
+        exact latched t k (by simp; omega)
     · simp at f
-  | ram init clk ce we lanes addr di out =>
+  | ram init clk ce we lanes addr di out load =>
     simp only [blockFits] at f
     split at f
     · next hf =>
       simp only [Bool.and_eq_true, Nat.beq_eq, Nat.ble_eq] at f
-      obtain ⟨⟨⟨⟨⟨⟨⟨⟨ll, la⟩, ld⟩, lo⟩, hc⟩, hl⟩, ha⟩, hd⟩, ho⟩ := f
+      obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨ll, la⟩, ld⟩, lo⟩, hc⟩, hl⟩, ha⟩, hd⟩, ho⟩, na⟩, hr⟩ := f
       simp only [Memory.cells, hf, s, Memory.one, List.forall_mem_append, List.forall_mem_singleton] at c
-      obtain ⟨gates, mem, start, step, read⟩ := c
+      obtain ⟨⟨gates, mem, start, step, read⟩, latches⟩ := c
+      generalize hw : (if m.registers = true then _ else m.a.out) = word at read
       obtain ⟨x, y, addr', e⟩ := two_first (l := m.a.addr) (by have := (pins_sound h hl 0).1; simp only [List.length_take] at this; omega)
       have on : ∀ t, ∀ k < 18, evalBit env t ((Memory.lanes [m.inside, m.inside + 1]).getD k .zero) =
           (evalBit (onNetlist env wires) t ce && evalBit (onNetlist env wires) t we && evalBit (onNetlist env wires) t (lanes.getD (k / 9) .zero)) := fun t k hk => by
@@ -555,7 +598,40 @@ theorem block_holds (h : T.Right env) {contents : Contents} {m : Memory} {b : At
         rw [lanes_get _ hk, eval_net, g _ (by omega), c0, c1, l, e]
         rfl
       have len := (pins_sound h ha 0).1.trans la
-      refine ⟨fun t a k => if a < 1024 ∧ k < 18 then (mem t a).getLsbD k else init a k, funext fun a => funext fun k => (?_ : ite _ _ _ = _), fun t => ⟨fun a k hk => ?_, fun k hk => ?_⟩⟩
+      let M : Nat → Nat → Nat → Bool := fun t a k => if a < 1024 ∧ k < 18 then (mem t a).getLsbD k else init a k
+      have first : M 0 = init := funext fun a => funext fun k => (?_ : ite _ _ _ = _)
+      have writes : ∀ t a, ∀ k < 18, let v := evalBit (onNetlist env wires) t
+          M (t + 1) a k = if v ce ∧ v we ∧ v (lanes.getD (k / 9) .zero) ∧ evalBitsNat (onNetlist env wires) t addr = a then v (di.getD k .zero) else M t a k := fun t a k hk => ?_
+      have reads : ∀ t, ∀ k < 18, evalBit env (t + 1) ((word.map .net).getD k .zero) =
+          if evalBit (onNetlist env wires) t ce then M t (evalBitsNat (onNetlist env wires) t addr) k else evalBit env t ((word.map .net).getD k .zero) := fun t k hk => ?_
+      · cases load with
+        | none =>
+          have : m.registers = false := by simpa [loadFits] using hr
+          simp only [this, Bool.false_eq_true, ite_false] at hw
+          exact ⟨M, first, fun t => ⟨writes t, fun k hk => by simp only [outs_sound ho hk, hw, reads t k (by omega)]⟩⟩
+        | some l =>
+          obtain ⟨reg, same⟩ := load_sound h hr
+          simp only [reg, ite_true, List.forall_mem_cons] at hw latches same
+          have latched := latch_sound latches.1 same.1
+          rw [hw] at latched
+          refine ⟨M, fun t k => evalBit env t ((word.map .net).getD k .zero), first, fun t k hk => ?_, fun t => ⟨writes t, fun k hk => reads t k (by omega)⟩⟩
+          simp only [outs_sound ho hk]
+          exact latched t k (by omega)
+      · have r := reader_sound (read _ (List.mem_singleton_self _)) len hk t
+        have en := (pins_sound h hc t).2.2 1
+        simp only [List.map_cons, List.getD_cons_succ, List.getD_cons_zero, eval_net] at en
+        have lt : evalBitsNat (onNetlist env wires) t addr < 1024 := by rw [rowOf_eval]; exact (rowOf_lt addr).trans_le (by simp [la])
+        simp only [M, r, en, (pins_sound h ha t).2.1, lt, hk, and_self, ite_true]
+      · have := congrArg (fun m => (m a).getLsbD k) (step t)
+        simp only [Memory.port, applyMemWrites, written, word_get hk, word_nat (show (List.map Bit.net (List.drop 4 m.a.addr)).length = 10 by simpa using len),
+          (pins_sound h ha t).2.1, show (List.range 2).map (m.inside + ·) = [m.inside, m.inside + 1] from rfl, on t k hk, ← (pins_sound h hd t).2.2] at this
+        by_cases lt : a < 1024
+        · simp only [M, lt, hk, and_self, ite_true, this, true_and, Bool.and_eq_true]
+          exact if_congr ⟨fun h => ⟨h.2.1.1, h.2.1.2, h.2.2, h.1.symm⟩, fun h => ⟨h.2.2.2.symm, ⟨h.1, h.2.1⟩, h.2.2.1⟩⟩ rfl rfl
+        · have : evalBitsNat (onNetlist env wires) t addr ≠ a := by
+            have : evalBitsNat (onNetlist env wires) t addr < 1024 := by rw [rowOf_eval]; exact (rowOf_lt addr).trans_le (by simp [la])
+            omega
+          simp only [M, lt, this, false_and, and_false, ite_false]
       · split
         · next lt =>
           have := start _ (start_mem (k := 2) lt.1 (show k < 9 * 2 by omega))
@@ -564,21 +640,6 @@ theorem block_holds (h : T.Right env) {contents : Contents} {m : Memory} {b : At
           simp only [AtomicActions.Ecp5.BlockRam.groups]
           congr 1 <;> omega
         · rfl
-      · have := congrArg (fun m => (m a).getLsbD k) (step t)
-        simp only [Memory.port, applyMemWrites, written, word_get hk, word_nat (show (List.map Bit.net (List.drop 4 m.a.addr)).length = 10 by simpa using len),
-          (pins_sound h ha t).2.1, show (List.range 2).map (m.inside + ·) = [m.inside, m.inside + 1] from rfl, on t k hk, ← (pins_sound h hd t).2.2] at this
-        by_cases lt : a < 1024
-        · simp only [lt, hk, and_self, ite_true, this, true_and, Bool.and_eq_true]
-          exact if_congr ⟨fun h => ⟨h.2.1.1, h.2.1.2, h.2.2, h.1.symm⟩, fun h => ⟨h.2.2.2.symm, ⟨h.1, h.2.1⟩, h.2.2.1⟩⟩ rfl rfl
-        · have : evalBitsNat (onNetlist env wires) t addr ≠ a := by
-            have : evalBitsNat (onNetlist env wires) t addr < 1024 := by rw [rowOf_eval]; exact (rowOf_lt addr).trans_le (by simp [la])
-            omega
-          simp only [lt, this, false_and, and_false, ite_false]
-      · have r := reader_sound (read _ (List.mem_singleton_self _)) len (show k < 18 by omega) t
-        have en := (pins_sound h hc t).2.2 1
-        simp only [List.map_cons, List.getD_cons_succ, List.getD_cons_zero, eval_net] at en
-        have lt : evalBitsNat (onNetlist env wires) t addr < 1024 := by rw [rowOf_eval]; exact (rowOf_lt addr).trans_le (by simp [la])
-        simp only [outs_sound ho hk, r, en, (pins_sound h ha t).2.1, lt, show k < 18 by omega, and_self, ite_true]
     · simp at f
 
 /-! ## The text of a chip -/

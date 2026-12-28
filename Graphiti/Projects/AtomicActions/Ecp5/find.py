@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""find.py QUESTION NAMES OUT.proof
+"""find.py QUESTION NAMES OUT.proof [HINTS]
 Finds why a mapped netlist does the same as the proved one, for Load.lean, which describes the format.  Nothing here has to be trusted.
 
 1. Registers that seem to have the same value in every cycle form a class: start with one class, and split it as long as the next values differ
@@ -8,17 +8,59 @@ Finds why a mapped netlist does the same as the proved one, for Load.lean, which
    by an earlier one if a table over at most K nodes shows that they are equal.  A counterexample of the SAT solver that comes with Lean
    gives better random values.
 3. Where no small table is enough, the proof is a decision diagram: its nodes are more gates, and small tables show each of its steps.
-4. Only the steps that the outputs and the registers need are written."""
-import json, sys, random, collections, subprocess, glob, os, time
+4. Only the steps that the outputs and the registers need are written.
+
+HINTS is for a netlist that uses more than equal registers (`Invariants.lean`).  Its names of nodes are those of QUESTION:
+- `same`: [register, register of the proved netlist, inverted], and `constant`: [register, value].  Then step 1 is not done;
+- `guards`: [register, table, registers]: the register is always this gate over registers;
+- `ties`: [wire, wire]: this input that only the proved netlist has gets the values of a wire of the mapped netlist.
+- `lemmas`: [wire, [table, wires]]: the wire is always this gate, where `self` is what the wire was before.  From there on it is replaced by the gate.
+- `first`: registers that choose between others: they are the first ones in a diagram.
+- `masked`: registers: data for small memories that depends on them has to be the same only when there is a write.
+- `ports`: {wire of the proved netlist: the name of its input port}, for `ties`.
+The address pins of the small memories can then be in any order.  What is not equal is described with `words`: {wire of the proved netlist: [name, bit]}.
+
+If the environment has FIND_KEEP, this file keeps the result of the sweep, and the next run starts from there: for work on the diagrams."""
+import json, sys, random, collections, subprocess, glob, os, time, pickle
 sys.setrecursionlimit(100000); random.seed(1)
 CAD = sorted(glob.glob(os.path.expanduser('~/.elan/toolchains/*/bin/cadical')))[-1]
-Q = json.load(open(sys.argv[1])); names = json.load(open(sys.argv[2])); K, K2 = 12, 20
+Q = json.load(open(sys.argv[1])); H = json.load(open(sys.argv[4])) if len(sys.argv) > 4 else None; names = json.load(open(sys.argv[2])); K, K2 = 12, 20
+guards, extra = {}, []
+if H:   # the gates of the guards, for this cycle and the next
+    at = {x[0]: n for n, x in enumerate(Q['nodes']) if x[0]}
+    def gate_of(t, l): extra.append((t, *l)); Q['nodes'].append([0, 0, t, *l]); return len(Q['nodes']) - 1
+    for q, t, l in H['guards']:
+        l = [at[i] for i in l]; l0, l1 = l + [0] * (4 - len(l)), [i + 1 for i in l] + [0] * (4 - len(l))
+        guards[at[q]] = [(gate_of(u, l0), gate_of(u, l1)) for u in (t, 65535 ^ t)]
+masks = {}
+if H and H['masked']:   # the gates for data that counts only if there is a write
+    l = Q['nodes']; reach = {at[x]: True for x in H['masked']}; wide = {i: w for i, w, _ in Q['mems']}
+    def reaches(n):
+        if n not in reach: reach[n] = False; reach[n] = any([reaches(i) for i in l[n][3:] if i])
+        return reach[n]
+    memory = lambda i, what, r, b: at[3 + 4 * (b + 256 * (r + 256 * 16 * (what + 8 * i)))]
+    for j, ((wre, wad, di, rad, out), name) in enumerate(zip(Q['rams'], names['rams'])):
+        cell, p, k = name.rsplit('.', 2); i = int(cell.rsplit('_', 1)[1]); cols = (wide[i] + 3) // 4; r, c = int(k) // cols, int(k) % cols
+        for t in range(4):
+            if 4 * c + t < wide[i] and reaches(d := memory(i, 3, 0, 4 * c + t)): masks[j, t] = (gate_of(0x8888, [wre, di[t], 0, 0]), gate_of(0x8888, [memory(i, 4, r, 0), d, 0, 0]))
 N = len(Q['nodes']); ident = [x[0] for x in Q['nodes']]; kind = [x[1] for x in Q['nodes']]
 f = [x[2] for x in Q['nodes']]; ins = [x[3:] for x in Q['nodes']]
 at = {i: n for n, i in enumerate(ident) if i}
 mem = lambda i, what, p, r, b: at[3 + 4 * (b + 256 * (r + 256 * (p + 16 * (what + 8 * i))))]
 known = {n: l for n, l in Q['known']}
-regs = [n for n in range(N) if kind[n] >= 2]
+if H: known.update((at[a], 2 * at[b]) for a, b in H['ties'])
+regs = [n for n in range(N) if kind[n] >= 2]; guard = {}
+if H:   # each register: its class, and is it inverted
+    pair = {q: (q, False) for q in regs}
+    for a, b, i in H['same']: pair[at[a]] = (at[b], bool(i))
+    def root(q):
+        b, i = pair[q]
+        if b == q or b == 0: return b, i
+        c, j = root(b); return c, i != j
+    for a, x in H['constant']: b, i = root(at[a]); pair[b] = (0, bool(x) != i)
+    pair = {q: root(q) for q in regs}
+    guard = {q: guards[b][i] for q, (b, i) in pair.items() if b in guards}; known.update((q, 2 * z) for q, (z, _) in guard.items())
+    regs = [q for q in regs if q not in guard]
 say = lambda *a: print(*a, file=sys.stderr, flush=True)
 
 # inputs that the table ignores do not count
@@ -39,7 +81,9 @@ for (wre, wad, di, rad, out), name in zip(Q['rams'], names['rams']):
     for o, d in zip(out, reads):
         if d: ram_of[o] = (len(rams) - 1, d)
 
-deps = lambda n: ins[n] if ins[n] else rams[ram_of[n][0]]['rad'] if n in ram_of else [known[n] // 2] if n in known else []
+lemma_at = {at[i]: g for i, g in H['lemmas']} if H else {}
+wires_of = lambda g: [x for i in g[1] for x in ([] if i == 'self' else wires_of(i) if isinstance(i, list) else [at[i]])]
+deps = lambda n: ins[n] + wires_of(lemma_at[n]) if n in lemma_at else ins[n] if ins[n] else rams[ram_of[n][0]]['rad'] if n in ram_of else [known[n] // 2] if n in known else []
 topo, seen = [], [0] * N
 for r in range(N):
     st = [(r, 0)]
@@ -86,7 +130,9 @@ def table(k, memo={}):
 
 # 1. classes of registers; class 0 has the registers that keep their first value
 cls = {q: 0 for q in regs}; inv = {q: kind[q] == 3 for q in regs}
+if H: cls = {q: pair[q][0] for q in regs}; inv = {q: pair[q][1] for q in regs}
 def split(v, full):
+    if H: return False
     ids, new = {(0, 0): 0}, {}
     for q in regs:
         k = (cls[q], v[q + 1] ^ (full if inv[q] else 0)) if cls[q] or v[q + 1] ^ (full if inv[q] else 0) else (0, 0)
@@ -100,7 +146,18 @@ def classes(bits=2048):
 classes()
 
 # 2. a sweep
+base = len(extra)
+def new_gate(t, l):
+    ins.append(l); f.append(t); level.append(1 + max(level[i] for i in l)); extra.append((t, *l)); return len(ins) - 1
 def sweep(v, full):
+    for l, k in (ins, N), (f, N), (level, N), (extra, base): del l[k:]
+    when, lemmas = {}, []
+    def lemma(n):
+        l = R(n); h = l // 2; assert ins[h] and h < N
+        old = new_gate(f[h] ^ (65535 if l & 1 else 0), ins[h])
+        build = lambda g: new_gate(g[0], (x := [old if i == 'self' else build(i) if isinstance(i, list) else at[i] for i in g[1]]) + [0] * (4 - len(x)))
+        y = build(lemma_at[n]); change = {x: (R(x), 2 * y ^ (R(x) ^ l)) for x in [*(x for x in rep if rep[x] // 2 == h), h]}
+        lemmas.append((n, l, y, change)); rep.update((x, z) for x, (_, z) in change.items())
     rep = {}; steps = {}; cexs = []; hard = []
     R = lambda n: rep.get(n, 2 * n)
     for n, l in known.items(): rep[n] = l
@@ -181,7 +238,7 @@ def sweep(v, full):
         if n in rep: continue
         if n in ram_of:
             rep[n] = R(ram_of[n][1]); continue
-        x = v[n]; neg = x & 1; x ^= full if neg else 0; tries = 0; found = False
+        when[n] = len(when); x = v[n]; neg = x & 1; x ^= full if neg else 0; tries = 0; found = False
         if ins[n] or not kind[n]:
             for c in sig[x] if ins[n] else []:
                 l = R(c // 2) ^ (c & 1) ^ neg
@@ -193,12 +250,20 @@ def sweep(v, full):
                 cexs.append(s); tries += 1
                 if tries > 3: break
         if not found: sig[x].append(2 * n ^ neg)
-    return rep, steps, hard, cexs, links
+        if n in lemma_at: lemma(n)
+    return rep, steps, hard, cexs, links, (when, lemmas)
 
 bits = 1 << 14; full = (1 << bits) - 1; X = collections.defaultdict(lambda: noise(bits)); X[0] = 0
 v = simulate(lambda n: X[cls[n]] ^ (full if inv[n] else 0) if kind[n] else noise(bits), full)
-for it in range(20):
-    t = time.time(); rep, steps, hard, cexs, links = sweep(v, full)
+turns = []
+for r in rams if H else []:   # the order of the address pins
+    fit = [[j for j in range(4) if v[r['wad'][j]] == v[r['wa'] + t] and v[r['rad'][j]] == v[r['ra'] + t]] for t in range(4)]
+    p = [x[0] if x else t for t, x in enumerate(fit)]
+    if sorted(p) != [0, 1, 2, 3]: say('the address of', r, 'has other bits', fit); p = [0, 1, 2, 3]
+    turns.append(p); r['wad'] = [r['wad'][j] for j in p]; r['rad'] = [r['rad'][j] for j in p]
+KEEP = os.environ.get('FIND_KEEP')
+for it in range(20) if not (KEEP and os.path.exists(KEEP)) else []:
+    t = time.time(); rep, steps, hard, cexs, links, more = sweep(v, full)
     say(f'pass {it}: {len(steps)} steps, {len(hard)} only by SAT, {len(cexs)} counterexamples, {time.time() - t:.0f} s')
     if not cexs and not split(v, full): break
     if not cexs: continue
@@ -215,11 +280,20 @@ for it in range(20):
     # a class has its value in the counterexample at the register that stands for it
     for q in regs:
         if q not in links: near(q)
-    extra = simulate(near, fa)
-    v = [a | b << bits for a, b in zip(v, extra)]; bits += tot; full = (1 << bits) - 1; split(v, full)
+    w = simulate(near, fa)
+    v = [a | b << bits for a, b in zip(v, w)]; bits += tot; full = (1 << bits) - 1; split(v, full)
+
+if KEEP and not os.path.exists(KEEP): pickle.dump((rep, steps, hard, links, more, ins, f, level, extra), open(KEEP, 'wb'))
+elif KEEP: rep, steps, hard, links, more, ins, f, level, extra = pickle.load(open(KEEP, 'rb'))
 
 # 3. decision diagrams
-rep = dict(rep); R = lambda n: rep.get(n, 2 * n); extra = []
+when, lemmas = more; final = rep; R = lambda n: rep.get(n, 2 * n)
+def at_time(k):
+    "the replacements before the node with the number k"
+    global rep
+    rep = dict(final)
+    for n, _, _, change in reversed(lemmas):
+        if when[n] >= k: rep.update((x, z) for x, (z, _) in change.items())
 def cone(roots, leaves):
     seen, out = set(leaves) | {0}, []
     def go(x):
@@ -277,10 +351,13 @@ class Diagram:
             x = self.node.get(d // 2, (d // 2,))[0]; b = int(self.half(d, x, 1) != 0); out[x] = b; d = self.half(d, x, b)
         return out
 
-def plan(a, l):
+good, k = set(), N   # what the gates of the lemmas read: good leaves
+for _, _, y, _ in lemmas: good |= {i for g in range(k + 1, y + 1) for i in ins[g] if i}; k = y + 1
+first_ones = {at[i] for i in H['first']} if H else set()
+def plan(a, l, good):
     "leaves in a good order such that the diagrams of a and l are equal"
     b = l // 2; below = lambda r: set(cone([r], ()))
-    both = below(a) & below(b); L = set()
+    both = below(a) & below(b) | {R(i) // 2 for i in good} - {a, b}; L = set()
     def cut(x, seen):
         if x in seen or not x: return
         seen.add(x)
@@ -306,7 +383,12 @@ def plan(a, l):
             else: [go(R(i) // 2) for i in ins[x]]
         for r in roots: go(r)
         return out
-    def grouped(order):
+    chooses = {0: True}
+    def choice(x):
+        "it depends only on the registers `first`"
+        if x not in chooses: chooses[x] = all(choice(R(i) // 2) for i in ins[x]) if ins[x] else x in first_ones
+        return chooses[x]
+    def grouped(order, pairs=False):
         "leaves that meet in one gate are neighbours, and leaves that many gates read are first"
         gates = cone([a, b], L); under = {0: set(), **{x: {x} for x in L}}; count = collections.Counter()
         for g in gates:
@@ -314,7 +396,7 @@ def plan(a, l):
         first = {x for x in L if count[x] > 12}; group = {x: {x} for x in L}
         for g in sorted(gates, key=lambda g: (len(under[g]), g)):
             u = under[g] - first
-            if 2 <= len(u) <= 4 and not (len(u) == 4 and all(R(i) // 2 in L for i in ins[g])):
+            if 2 <= len(u) <= 4 and (pairs or not (len(u) == 4 and all(R(i) // 2 in L for i in ins[g]))):
                 m = set().union(*(group[x] for x in u))
                 if len(m) <= 8: group.update((x, m) for x in m)
         out = [x for x in order if x in first]
@@ -322,7 +404,7 @@ def plan(a, l):
         return out
     for _ in range(200):
         best = None; gates = cone([a, b], L); o1, o2 = visit([a, b]), visit([b, a])
-        for order in (o1, o2, grouped(o1), grouped(o2)):
+        for order in (o1, o2, grouped(o1), grouped(o2), grouped(o1, True), *([[x for x in o if choice(x)] + [x for x in o if not choice(x)] for o in (o1, grouped(o1))] if first_ones else [])):
             try: d = Diagram(order, gates, len(best.parts) if best else 6000)
             except OverflowError: continue
             best = d
@@ -345,10 +427,10 @@ def plan(a, l):
         if not xs: return None
         open_(max(xs, key=lambda x: (level[x], x)))
 
-def prove(a, l):
+def prove(a, l, change={}):
     """The steps `T` that show that the node a is l.  Each part of the diagram gets a gate p, and a gate q that chooses between the results of its
     halves.  First q = p for all of them, by the definition of p; then, from the leaves on, q is the node of the diagram that is the result."""
-    d = plan(a, l)
+    d = plan(a, l, () if change else good)
     if d is None: return None
     d, gates = d; b = l // 2; out = []; now = {}; leaves = lambda *ls: sorted({x for x in ls if x})
     def gate(t, ls):
@@ -393,10 +475,16 @@ def prove(a, l):
         step(a, l, x, c, [c])
     for g in gates:
         if g != a: step(g, 2 * g, g, g, [g])
+    if change:   # a lemma
+        for x, (_, z) in change.items(): step(x, z, x, x, [x])
+        step(a, 2 * a, a, a, [a])
     return out, gates, [x for x in d.pos]
 
 # 4. what is needed
 sinks, bad = [], []; hard = dict(hard); proofs = {}
+def timed(x, *a):
+    t = time.time(); p = prove(x, *a)
+    say(f'{x} is {a[0]}:', 'no diagram' if p is None else f'{len(p[0])} steps, {len(p[2])} leaves, {time.time() - t:.1f} s'); return p
 def same(what, a, b, flip=0):
     sinks.extend((a, b))
     if R(a) != R(b) ^ flip: bad.append((what, a, b))
@@ -406,11 +494,47 @@ for q, l in links.items():
         sinks.append(q + 1)
         if R(q + 1) != l: bad.append(('register', q, l))
     else: same('register', q + 1, l // 2 + 1, l & 1)
-for r in rams:
+for q, (_, z) in guard.items(): same('guard', q + 1, z)
+for j, r in enumerate(rams):
     same('enable', r['wre'], r['en'])
     for t in range(4):
         same('write address', r['wad'][t], r['wa'] + t); same('read address', r['rad'][t], r['ra'] + t)
-        if r['reads'][t]: same('data', r['di'][t], r['wd'] + t)
+        if r['reads'][t]: same('data', *masks.get((j, t), (r['di'][t], r['wd'] + t)))
+def explain(what, a, b, flip=0):
+    "values of the registers for which two nodes differ"
+    n = lambda x: '%s.%d' % tuple(H['words'].get(str(ident[x] // 4), ('?%d' % (ident[x] // 4), 0))) if ident[x] % 4 == 1 else f'chip{ident[x] // 4}' if ident[x] % 4 == 2 else f'mem{ident[x]}'
+    V = {0: 1}; c = [[-1]]; st = [R(a) // 2, R(b) // 2]; done = {0}; lit = lambda l: (-1 if l & 1 else 1) * V.setdefault(l // 2, len(V) + 1)
+    while st:
+        x = st.pop()
+        if x in done: continue
+        done.add(x); y = lit(2 * x)
+        if ins[x]:
+            l = [R(i) for i in ins[x]]; vs = [lit(i) for i in l]; st += [i // 2 for i in l]
+            for m in range(16): c.append([(-vs[j] if m >> j & 1 else vs[j]) for j in range(4)] + [y if f[x] >> m & 1 else -y])
+    A, B = lit(R(a)), lit(R(b) ^ flip); c += [[A, B], [-A, -B]]
+    out = subprocess.run([CAD, '-q'], input=f'p cnf {len(V)} {len(c)}\n' + ''.join(' '.join(map(str, x)) + ' 0\n' for x in c), capture_output=True, text=True).stdout
+    val = {int(t) for l in out.splitlines() if l[:1] == 'v' for t in l[1:].split()}; asg = {x: V[x] in val for x in V if x and not ins[x]}
+    def differ(z):
+        memo = {0: 0}
+        def go(x):
+            if x not in memo: memo[x] = f[x] >> sum((go(R(i) // 2) ^ (R(i) & 1)) << j for j, i in enumerate(ins[x])) & 1 if ins[x] else int(z[x])
+            return memo[x]
+        return go(R(a) // 2) ^ (R(a) & 1) ^ go(R(b) // 2) ^ (R(b) & 1) ^ flip
+    for x in asg:
+        if asg[x] and differ({**asg, x: False}): asg[x] = False
+    say(what, n(a) if ident[a] else n(a - 1) + ' next', '; ones:', *[n(x) for x in asg if asg[x]], '; zeros that matter:', *[n(x) for x in asg if not asg[x] and not differ({**asg, x: True})])
+say('not equal:', len(bad), bad[:10])
+if H:
+    seen = collections.Counter()
+    for what, a, b in bad[:300]:
+        k = (what, (H['words'].get(str(ident[a - (not ident[a])] // 4)) or [''])[0]); seen[k] += 1
+        if seen[k] == 1: explain(what, a, b, 0)
+    say(dict(seen))
+    if bad: sys.exit(1)
+below = lambda p: p[2] + [i for g in p[1] for i in ins[g]]
+for n, l, y, change in lemmas:
+    at_time(when[n]); proofs[y] = p = timed(y, l, change); rep = final
+    if p: sinks += [*change, *below(p)]
 need, st = set(), list(sinks)
 while st:
     x = st.pop()
@@ -425,18 +549,22 @@ while st:
             seen.add(y); st += ins[y]; todo += [R(i) // 2 for i in ins[y]]
         st += w
     if x in hard:
-        t = time.time(); proofs[x] = prove(x, hard[x])
-        say(f'{x} is {hard[x]}:', 'no diagram' if proofs[x] is None else f'{len(proofs[x][0])} steps, {len(proofs[x][2])} leaves, {time.time() - t:.1f} s')
-        if proofs[x]: st += proofs[x][2] + [i for g in proofs[x][1] for i in ins[g]]
-say('not equal:', len(bad), bad[:10])
+        at_time(when[x]); proofs[x] = timed(x, hard[x]); rep = final
+        if proofs[x]: st += below(proofs[x])
 with open(sys.argv[3], 'w') as o:
     for q, l in sorted(links.items()): print('K', q, l, file=o)
+    for q, (z, y) in guard.items(): print('G', q, z, y, file=o)
+    for a, b in H['ties'] if H else []: print('Y', H['ports'][str(a)], b // 4, file=o)
+    for p in turns: print('A', *p, file=o)
+    for (j, t), z in masks.items(): print('W', *z, file=o)
     for r in rams: print('M', *[r[k] for k in ('i', 'p', 'r', 'c', 'ra', 'wa', 'wd', 'en')], 1 + max(depth[x] for x in r['rad']), *r['reads'], file=o)
     for e in extra: print('E', *e, file=o)
-    order = sorted((x for x in [*steps, *hard] if x in need), key=lambda n: (depth[n], level[n], n)); d = 0
+    order = sorted((x for x in [*steps, *hard] if x in need), key=when.get); d = 0; after = {n: y for n, _, y, _ in lemmas}
+    order = sorted([*order, *(n for n in after if n not in order)], key=when.get)
     for x in order + [None]:
         while d < (depth[x] if x is not None else max((depth[n] for n in ram_of), default=0)): d += 1; print('R', d, file=o)
         if x in hard: [print(*z, file=o) for z in (proofs[x] or [[]])[0]]
-        elif x is not None: print('S', x, steps[x][0], *steps[x][1], file=o)
+        elif x in steps and x in need: print('S', x, steps[x][0], *steps[x][1], file=o)
+        if x in after: [print(*z, file=o) for z in (proofs[after[x]] or [[]])[0]]
 say(f'{len(links)} registers, {len(order)} steps, {len(extra)} gates for diagrams')
 sys.exit(bool(bad) or None in proofs.values())

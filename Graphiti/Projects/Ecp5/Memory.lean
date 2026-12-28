@@ -25,6 +25,11 @@ Each write has an enable for each group of 9 bits.  An output keeps its value wh
 written.  Neither the documents nor Yosys say which one of the old and the new word it is.  The output then has any value until the next read
 (`clash`).  Wires that nothing drives give this value.
 
+**Output registers** (`REGMODE`).  In the forms `one` and `fixed`, the outputs can come from registers that take the word that was read a cycle later.  Each
+side has its own clock and its own enable `OCE` for them.  In the form `fixed` the lower 18 bits leave through side A, and so they go through its register.
+Assumption: `OCE` alone loads the register, also in a cycle in which the memory itself is not enabled (table 4.3 of the technical note FPGA-TN-02204 calls it
+the clock enable for the output clock).  What a register has at first has any value.
+
 **The pin for writes** has no meaning in the form `two`: nextpnr leaves it without a value, and says nothing about it in the text.  That the enable of side A is
 enough there is an assumption.
 
@@ -38,7 +43,7 @@ open Graphiti.RTLIL.Json
 
 /-- Move a side to its place. -/
 def Side.at (s : Side) (o : Wire) : Side :=
-  ⟨s.addr.map (o + ·), s.data.map (o + ·), s.out.map (o + ·), s.select.map (o + ·), o + s.clk, o + s.enable, o + s.write, o + s.reset⟩
+  ⟨s.addr.map (o + ·), s.data.map (o + ·), s.out.map (o + ·), s.select.map (o + ·), o + s.clk, o + s.enable, o + s.write, o + s.reset, o + s.load⟩
 
 /-- What the memories hold at first: number of the memory, word of 9 bits, digit. -/
 abbrev Contents := Nat → Nat → Nat → Bool
@@ -53,6 +58,8 @@ structure Memory where
   /-- The first of the wires inside. -/
   inside : Wire
   number : Nat
+  /-- Do the outputs come from registers? -/
+  registers : Bool
 
 namespace Memory
 
@@ -72,12 +79,16 @@ def reader (clk en : Wire) (addr out : List Wire) : MemRdPort :=
   { clkEnable := true, clkBits := [.net clk], transpMask := [false], ceOverSrst := false, srstVal := 0, initBits := [], enBits := [.net en], srstBits := [.zero]
     addrBits := addr.map .net, dataBits := out.map .net }
 
-/-- Side A alone.  `i` is the first of the wires inside. -/
-def one (f : Nat → Nat → Bool) (a : Side) (i : Wire) : List Cell :=
+/-- The output register of a side. -/
+def latch (s : Side) (word : List Wire) : Cell := ⟨"", .dffe s.out.length true true [.net s.clk] (word.map .net) [.net s.load] (s.out.map .net)⟩
+
+/-- Side A alone.  `i` is the first of the wires inside, and `r` says that there are output registers. -/
+def one (f : Nat → Nat → Bool) (a : Side) (i : Wire) (r : Bool) : List Cell :=
   let on := (List.range 2).map (i + ·)
+  let word := if r then (List.range 18).map (i + 2 + ·) else a.out
   let addr := a.addr.drop 4
   (on.zip a.addr).map (fun w => lut 0b10000000 [.net a.enable, .net a.write, .net w.2] w.1) ++
-    [⟨"", .mem 18 1024 0 10 (start f 2 1024) [port a.clk addr a.data (lanes on)] [reader a.clk a.enable addr a.out]⟩]
+    [⟨"", .mem 18 1024 0 10 (start f 2 1024) [port a.clk addr a.data (lanes on)] [reader a.clk a.enable addr word]⟩] ++ if r then [latch a word] else []
 
 /-- Side A writes, and side B reads. -/
 def two (f : Nat → Nat → Bool) (a b : Side) (i : Wire) : List Cell :=
@@ -99,15 +110,17 @@ def two (f : Nat → Nat → Bool) (a b : Side) (i : Wire) : List Cell :=
     (List.range 36).map fun n => choose (word.getD n 0) (unknown.getD n 0) clash (out.getD n 0)
 
 /-- Side B reads, and nothing writes. -/
-def fixed (f : Nat → Nat → Bool) (a b : Side) : List Cell :=
-  [⟨"", .mem 36 512 0 9 (start f 4 512) [] [reader b.clk b.enable (b.addr.drop 5) (a.out ++ b.out)]⟩]
+def fixed (f : Nat → Nat → Bool) (a b : Side) (i : Wire) (r : Bool) : List Cell :=
+  let low := if r then (List.range 18).map (i + ·) else a.out
+  let high := if r then (List.range 18).map (i + 18 + ·) else b.out
+  [⟨"", .mem 36 512 0 9 (start f 4 512) [] [reader b.clk b.enable (b.addr.drop 5) (low ++ high)]⟩] ++ if r then [latch a low, latch b high] else []
 
 /-- **The circuit of a block memory.** -/
 def cells (contents : Contents) (m : Memory) : List Cell :=
   match m.form with
-  | .one => one (contents m.number) m.a m.inside
+  | .one => one (contents m.number) m.a m.inside m.registers
   | .two => two (contents m.number) m.a m.b m.inside
-  | .fixed => fixed (contents m.number) m.a m.b
+  | .fixed => fixed (contents m.number) m.a m.b m.inside m.registers
 
 end Memory
 
@@ -118,8 +131,16 @@ def quiet (t : Text) (m s : Name) (side : Side) (tied : Wire → Option Bool) : 
   let inverted : Bool := t.enums.enum [m, n!".RST", s, n!"MUX"] (Name.join [n!"RST", s]) = n!"INV"
   let direct := fun (pin : Name) => t.enums.enum [m, n!".", pin, n!"MUX"] pin = pin
   tied side.reset == some inverted && side.select.all (tied · == some true) && find t.words (Name.join [m, n!".CSDECODE_", s]) == some 0b111 &&
-    t.enums.enum [m, n!".REGMODE_", s] n!"NOREG" == n!"NOREG" && direct (Name.join [n!"CE", s]) && direct (Name.join [n!"CLK", s]) &&
+    direct (Name.join [n!"CE", s]) && direct (Name.join [n!"CLK", s]) &&
     [n!"0", n!"1", n!"2", n!"3"].all fun i => direct (Name.join [n!"AD", s, i])
+
+/-- Do the outputs of these sides come from registers? -/
+def registers (t : Text) (m : Name) (sides : List Name) : Option Bool :=
+  let mode := fun s => t.enums.enum [m, n!".REGMODE_", s] n!"NOREG"
+  let direct := fun (pin : Name) => t.enums.enum [m, n!".", pin, n!"MUX"] pin = pin
+  if sides.all (mode · == n!"NOREG") then some false
+  else if sides.all fun s => mode s == n!"OUTREG" && direct (Name.join [n!"OCE", s]) && direct (Name.join [n!"CLK", s]) then some true
+  else none
 
 /-- This pin is always 0.  The text inverts it, or not. -/
 def low (t : Text) (m pin : Name) (w : Wire) (tied : Wire → Option Bool) : Bool :=
@@ -131,10 +152,10 @@ def memory (t : Text) (m : Name) (a b : Side) (tied : Wire → Option Bool) (i :
   let mode := t.enums.enum [m, n!".MODE"] n!"NONE"
   if mode = n!"DP16KD" ∧ t.quiet m n!"A" a tied ∧ (tied b.clk).isSome ∧ t.enums.enum [m, n!".DP16KD.DATA_WIDTH_A"] n!"18" = n!"18" ∧
       t.enums.enum [m, n!".DP16KD.WRITEMODE_A"] n!"" = n!"READBEFOREWRITE" ∧ t.enums.enum [m, n!".WEAMUX"] n!"WEA" = n!"WEA" then
-    [⟨.one, a, b, i, number⟩]
+    (t.registers m [n!"A"]).toList.map (⟨.one, a, b, i, number, ·⟩)
   else if mode = n!"PDPW16KD" ∧ t.quiet m n!"B" b tied ∧ t.enums.enum [m, n!".PDPW16KD.DATA_WIDTH_R"] n!"" = n!"36" then
-    if t.low m n!"CEA" a.enable tied ∧ t.low m n!"RSTA" a.reset tied then [⟨.fixed, a, b, i, number⟩]
-    else if t.quiet m n!"A" a tied then [⟨.two, a, b, i, number⟩] else []
+    if t.low m n!"CEA" a.enable tied ∧ t.low m n!"RSTA" a.reset tied then (t.registers m [n!"A", n!"B"]).toList.map (⟨.fixed, a, b, i, number, ·⟩)
+    else if t.quiet m n!"A" a tied ∧ t.registers m [n!"A", n!"B"] = some false then [⟨.two, a, b, i, number, false⟩] else []
   else []
 
 end Text

@@ -23,24 +23,25 @@ def initLines (f : Nat → Nat → Bool) : List (String × J) := (List.range 64)
     .str (.ofList ((List.range 320).map fun i => bitChar (decide (i % 20 < 18) && f (16 * l + i / 20) (i % 20))).reverse))
 
 def BlockRam.parts : BlockRam → List (String × J) × List (String × List Bit) × List (String × List Bit)
-  | .ram init clk ce we lanes addr di out =>
+  | .ram init clk ce we lanes addr di out load =>
     let at' := fun (l : List Bit) k => [l.getD k .zero]
-    (width 18 18 ++ initLines init,
-      side "A" clk ce we ++ side "B" .zero .zero .zero ++
+    (width 18 18 load ++ initLines init,
+      side "A" clk ce we load ++ side "B" .zero .zero .zero none ++
         (List.range 14).map (fun k => (s!"ADA{k}", if k < 2 then at' lanes k else if k < 4 then [.zero] else at' addr (k - 4))) ++
         (List.range 18).map (fun k => (s!"DIA{k}", at' di k)),
       (List.range 18).map fun k => (s!"DOA{k}", at' out k))
-  | .rom init clk ce addr out =>
-    (width 36 36 ++ initLines fun a k => init (a / 2) (18 * (a % 2) + k),
-      side "A" .zero .zero .zero ++ side "B" clk ce .zero ++
+  | .rom init clk ce addr out load =>
+    (width 36 36 load ++ initLines fun a k => init (a / 2) (18 * (a % 2) + k),
+      side "A" (load.elim .zero fun _ => clk) .zero .zero load ++ side "B" clk ce .zero load ++
         (List.range 14).map (fun k => (s!"ADB{k}", if k < 5 then [.zero] else [addr.getD (k - 5) .zero])),
       (List.range out.length).map fun k => (if k < 18 then s!"DOA{k}" else s!"DOB{k - 18}", [out.getD k .zero]))
 where
-  width a b := [("DATA_WIDTH_A", binary 32 a), ("DATA_WIDTH_B", binary 32 b), ("REGMODE_A", .str "NOREG"), ("REGMODE_B", .str "NOREG"),
+  width a b load := let mode := J.str (if load.isSome then "OUTREG" else "NOREG")
+    [("DATA_WIDTH_A", binary 32 a), ("DATA_WIDTH_B", binary 32 b), ("REGMODE_A", mode), ("REGMODE_B", mode),
     ("RESETMODE", .str "SYNC"), ("ASYNC_RESET_RELEASE", .str "SYNC"), ("CSDECODE_A", .str "0b000"), ("CSDECODE_B", .str "0b000"),
     ("CLKAMUX", .str "CLKA"), ("CLKBMUX", .str "CLKB"), ("WRITEMODE_A", .str "READBEFOREWRITE"), ("WRITEMODE_B", .str "READBEFOREWRITE"),
     ("GSR", .str "DISABLED")]
-  side s clk ce we := [("CLK" ++ s, [clk]), ("CE" ++ s, [ce]), ("WE" ++ s, [we]), ("OCE" ++ s, [.one]), ("RST" ++ s, [.zero]),
+  side s clk ce we load := [("CLK" ++ s, [clk]), ("CE" ++ s, [ce]), ("WE" ++ s, [we]), ("OCE" ++ s, [load.getD .one]), ("RST" ++ s, [.zero]),
     ("CS" ++ s ++ "0", [.zero]), ("CS" ++ s ++ "1", [.zero]), ("CS" ++ s ++ "2", [.zero])]
 
 def BlockRam.json (b : BlockRam) (i : Nat) : String × J :=

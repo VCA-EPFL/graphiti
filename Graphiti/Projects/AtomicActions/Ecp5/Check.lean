@@ -241,25 +241,20 @@ theorem addRams_ok {D : Dpr → Nat → Nat → Nat → Bool} {l : List (Dpr × 
     · exact next hR h
 
 include m in
-theorem writes_ok {D : Nat → Nat → Nat → Bool} {d : Dpr} {r : Ram} (hR : Reps (v t) R) (fits : r.fits d (specAt gold r.i) = true)
-    (shows : d.Shows env D) (same : r.Same (specAt gold r.i) (exec gold inp t).2 (D t)) (h : writesOk Q PM R gold (d, r) = true) :
+/-- The data count only if there is a write. -/
+theorem writes_same {D : Nat → Nat → Nat → Bool} {d : Dpr} {r : Ram} (hR : Reps (v t) R) (fits : r.fits d (specAt gold r.i) = true)
+    (shows : d.Shows env D) (same : r.Same (specAt gold r.i) (exec gold inp t).2 (D t)) (en : agree Q PM R d.wre r.en (memId r.i 4 0 r.row 0) = true)
+    (wad : agree4 Q PM R d.wad r.wa (memId r.i 2 0 0) = true)
+    (di : ∀ k < 4, 4 * r.col + k < width (specAt gold r.i) → bit (env t) d.wre = true →
+      bit (env t) (d.di.getD k .zero) = (world gold (exec gold inp t) (env t)).mem r.i 3 0 0 (4 * r.col + k)) :
     r.Same (specAt gold r.i) (exec gold inp (t + 1)).2 (D (t + 1)) := by
   obtain ⟨w, abits, ib, wp, rps, F⟩ := Ram.fits_ok fits
   have form := F.form
   have wide : width (specAt gold r.i) = w := by rw [form]; rfl
-  simp only [writesOk, Bool.and_eq_true] at h
-  obtain ⟨⟨en, wad⟩, di⟩ := h
   have en := agree_ok m hR en (by decide) (by decide) F.row (by decide)
   have wad := agree4_ok m hR (f := fun k => (world gold (exec gold inp t) (env t)).mem r.i 2 0 0 k) wad fun k hk h =>
     agree_ok m hR h (by decide) (by decide) (by decide) (by omega)
-  have di : ∀ k < 4, 4 * r.col + k < w → bit (env t) (d.di.getD k .zero) = bit (exec gold inp t).1 (wp.dataBits.getD (4 * r.col + k) .zero) := by
-    intro k hk hw
-    have small := F.small
-    simp only [List.all_eq_true, wide, Bool.or_eq_true, Nat.ble_eq] at di
-    have := (di k (by simp; omega)).resolve_left (by show ¬ w ≤ 4 * r.col + k; omega)
-    have := agree_ok m hR this (by decide) (by decide) (by decide) (show 4 * r.col + k < 256 by omega)
-    simp only [world, form, memBit] at this
-    exact this
+  simp only [wide, world, form, memBit] at di
   simp only [world, form, memBit] at en wad
   have num := number_low F.wad wad
   intro a ha k hk hw
@@ -268,7 +263,8 @@ theorem writes_ok {D : Nat → Nat → Nat → Bool} {d : Dpr} {r : Ram} (hR : R
   rw [((shows t a ha k hk).2.1)]
   simp only [form, bitsOf] at old ⊢
   have e : (exec gold inp (t + 1)).2 = writes (exec gold inp t).1 (exec gold inp t).2 := rfl
-  rw [e, old, num, di k hk hw]
+  rw [e, old, num]
+  have di := di k hk hw
   have wa : (evalBitsW (fun _ => (exec gold inp t).1) 0 abits wp.addrBits).toNat = number (exec gold inp t).1 wp.addrBits :=
     word_number (env := fun _ => (exec gold inp t).1) F.addr.symm
   have wd := word_bit (env := fun _ => (exec gold inp t).1) (t := 0) (i := 4 * r.col + k) F.data.symm
@@ -286,11 +282,24 @@ theorem writes_ok {D : Nat → Nat → Nat → Bool} {d : Dpr} {r : Ram} (hR : R
     simp only [this, beq_self_eq_true, Bool.and_true] at en
     rw [if_pos (c := 0 ≤ _ ∧ _ < _ ∧ _) ⟨Nat.zero_le _, by omega, hn⟩]
     simp only [applyBitMask, BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_not, wd, we, en, this, hw, and_true, decide_true, Bool.true_and]
-    cases bit (exec gold inp t).1 (wp.enBits.getD 0 .zero) <;> simp
+    rw [en] at di
+    cases e : bit (exec gold inp t).1 (wp.enBits.getD 0 .zero) <;> simp_all
   · rw [if_neg (c := 0 ≤ _ ∧ _ < _ ∧ _) fun h => hn h.2.2, if_neg]
     rintro ⟨h₁, h₂⟩
     rw [en, Bool.and_eq_true, beq_iff_eq] at h₁
     omega
+
+include m in
+theorem writes_ok {D : Nat → Nat → Nat → Bool} {d : Dpr} {r : Ram} (hR : Reps (v t) R) (fits : r.fits d (specAt gold r.i) = true)
+    (shows : d.Shows env D) (same : r.Same (specAt gold r.i) (exec gold inp t).2 (D t)) (h : writesOk Q PM R gold (d, r) = true) :
+    r.Same (specAt gold r.i) (exec gold inp (t + 1)).2 (D (t + 1)) := by
+  simp only [writesOk, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Nat.ble_eq] at h
+  obtain ⟨w, _, _, _, _, F⟩ := Ram.fits_ok fits
+  have := F.small
+  have wide : width (specAt gold r.i) = w := by rw [F.form]; rfl
+  refine writes_same m hR fits shows same h.1.1 h.1.2 fun k hk hw _ => ?_
+  exact agree_ok m hR ((h.2 k (by simp; omega)).resolve_left (by show ¬ _ ≤ 4 * r.col + k; omega)) (by decide) (by decide) (by decide)
+    (show 4 * r.col + k < 256 by omega)
 
 end
 

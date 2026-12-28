@@ -64,7 +64,7 @@ def Memory.clocks (m : Memory) : List Wire :=
   match m.form with
   | .one => [m.a.clk]
   | .two => [m.a.clk, m.b.clk]
-  | .fixed => [m.b.clk]
+  | .fixed => if m.registers then [m.a.clk, m.b.clk] else [m.b.clk]
 
 theorem slice_clocks {s : Slice} {o i : Nat} : ∀ d ∈ s.cells o i, ∀ k ∈ d.spec.clockDomains, ∃ w ∈ s.clocks o i, k = ([.net w], true) := by
   simp only [Slice.cells, List.forall_mem_append, List.forall_mem_map]
@@ -80,7 +80,7 @@ theorem slice_clocks {s : Slice} {o i : Nat} : ∀ d ∈ s.cells o i, ∀ k ∈ 
 theorem memory_clocks {contents : Contents} {m : Memory} : ∀ d ∈ m.cells contents, ∀ k ∈ d.spec.clockDomains, ∃ w ∈ m.clocks, k = ([.net w], true) := by
   unfold Memory.cells Memory.clocks
   split <;> simp only [Memory.one, Memory.two, Memory.fixed, List.forall_mem_append, List.forall_mem_map, List.forall_mem_cons] <;>
-    simp [*, Memory.port, Memory.reader, lut, choose, CellSpec.clockDomains]
+    cases m.registers <;> simp [*, Memory.port, Memory.reader, Memory.latch, lut, choose, CellSpec.clockDomains]
 
 /-- Only logic tiles compute. -/
 theorem read_logic {dev : Device} {b : Block} {d : Circuit} (k : b.kind ≠ n!"PLC2") (h : b.read dev = some d) : d.logic = [] := by

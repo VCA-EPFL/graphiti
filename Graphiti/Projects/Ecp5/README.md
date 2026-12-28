@@ -60,4 +60,5 @@ document of Lattice.  Its delays are fitted to measurements (for `q_to_span0vt` 
 - multipliers, PLLs, registers in the pads, and the other forms of a block memory;
 - the settings of a pad (`BASE_TYPE`: input or output, and its voltage).  Only its three wires are described;
 - the whole chip in time, with the differences between the clocks of the registers;
-- a circuit with a loop of tables may have no run at all, and then each theorem about its runs is true.  Nothing here checks that there is none.
+- a circuit with a loop of tables may have no run at all, and then each theorem about its runs is true.  Nothing in this folder checks that there is none;
+  `../AtomicActions/Ecp5/PlacedRuns.lean` does, and it is used for the chip of `quick` (`quick_placed_runs`).

@@ -12,6 +12,10 @@ A block memory is the part `DP16KD`, with 18432 bits.  Only two of its forms are
 nothing else.  Yosys has no model of this part, so these are the rules of its library (`brams_16kd.txt`).
 
 An answer comes in the next cycle, and stays until the next access.  The words at the start are part of the configuration of the chip.
+
+**Output registers** (`REGMODE` is `OUTREG`).  `load` is the enable of the register for the outputs, if there is one: an answer first stays inside, and the outputs
+take it from there.  The assumption is that this enable (`OCE`) alone loads the register, also in a cycle without an access: table 4.3 of the technical
+note FPGA-TN-02204 calls it the clock enable for the output clock.  What the register and the word inside are at first is not known.
 -/
 
 namespace Graphiti.AtomicActions.Ecp5
@@ -20,24 +24,35 @@ open Graphiti.RTLIL Graphiti.RTLIL.Json
 
 inductive BlockRam where
   /-- 512 words of 36 bits that are never written (`PDPW16KD`, without a write).  Outputs that are not used are not in `out`. -/
-  | rom (init : Nat → Nat → Bool) (clk ce : Bit) (addr out : List Bit)
+  | rom (init : Nat → Nat → Bool) (clk ce : Bit) (addr out : List Bit) (load : Option Bit := none)
   /-- 1024 words of 18 bits, on side A.  A write gives the old word (`READBEFOREWRITE`).  Each of the two `lanes` enables the write of 9 bits. -/
-  | ram (init : Nat → Nat → Bool) (clk ce we : Bit) (lanes addr di out : List Bit)
+  | ram (init : Nat → Nat → Bool) (clk ce we : Bit) (lanes addr di out : List Bit) (load : Option Bit := none)
 deriving Inhabited
 
 /-- The chip has this form. -/
 def BlockRam.fits : BlockRam → Bool
-  | rom _ _ _ addr out => addr.length == 9 && out.length ≤ 36
-  | ram _ _ _ _ lanes addr di out => lanes.length == 2 && addr.length == 10 && di.length == 18 && out.length == 18
+  | rom _ _ _ addr out _ => addr.length == 9 && out.length ≤ 36
+  | ram _ _ _ _ lanes addr di out _ => lanes.length == 2 && addr.length == 10 && di.length == 18 && out.length == 18
+
+/-- The outputs take the word `inside` when `load` is 1. -/
+def Loads (env : NetEnv) (load : Bit) (inside : Nat → Nat → Bool) (out : List Bit) : Prop := ∀ t, ∀ k < out.length,
+  evalBit env (t + 1) (out.getD k .zero) = if evalBit env t load then inside t k else evalBit env t (out.getD k .zero)
 
 /-- The wires of the memory have values that it allows. -/
 def BlockRam.Holds (env : NetEnv) : BlockRam → Prop
-  | rom init _ ce addr out => ∀ t, ∀ k < out.length, let v := evalBit env t
+  | rom init _ ce addr out none => ∀ t, ∀ k < out.length, let v := evalBit env t
       evalBit env (t + 1) (out.getD k .zero) = if v ce then init (evalBitsNat env t addr) k else v (out.getD k .zero)
-  | ram init _ ce we lanes addr di out => ∃ m : Nat → Nat → Nat → Bool, m 0 = init ∧ ∀ t, let v := evalBit env t
+  | ram init _ ce we lanes addr di out none => ∃ m : Nat → Nat → Nat → Bool, m 0 = init ∧ ∀ t, let v := evalBit env t
       (∀ a, ∀ k < 18, m (t + 1) a k =
         if v ce ∧ v we ∧ v (lanes.getD (k / 9) .zero) ∧ evalBitsNat env t addr = a then v (di.getD k .zero) else m t a k) ∧
       ∀ k < out.length, evalBit env (t + 1) (out.getD k .zero) = if v ce then m t (evalBitsNat env t addr) k else v (out.getD k .zero)
+  | rom init _ ce addr out (some load) => ∃ inside : Nat → Nat → Bool, Loads env load inside out ∧ ∀ t, ∀ k < out.length, let v := evalBit env t
+      inside (t + 1) k = if v ce then init (evalBitsNat env t addr) k else inside t k
+  | ram init _ ce we lanes addr di out (some load) => ∃ (m : Nat → Nat → Nat → Bool) (inside : Nat → Nat → Bool), m 0 = init ∧ Loads env load inside out ∧
+      ∀ t, let v := evalBit env t
+      (∀ a, ∀ k < 18, m (t + 1) a k =
+        if v ce ∧ v we ∧ v (lanes.getD (k / 9) .zero) ∧ evalBitsNat env t addr = a then v (di.getD k .zero) else m t a k) ∧
+      ∀ k < out.length, inside (t + 1) k = if v ce then m t (evalBitsNat env t addr) k else inside t k
 
 /-- What the FPGA is configured to be. -/
 structure Chip where

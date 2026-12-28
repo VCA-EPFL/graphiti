@@ -255,7 +255,7 @@ for k, site in sorted(sites.items()):
     outs = {d: s for s, d in read(k)[1] if d.endswith("_EBR")}
     bus = lambda d, p, r: "[" + ", ".join(str(wire(d[f"J{p}{i}_EBR"])) for i in r) + "]"
     side = lambda p: (f"⟨{bus(ins, 'AD' + p, range(14))}, {bus(ins, 'DI' + p, range(18))}, {bus(outs, 'DO' + p, range(18))}, {bus(ins, 'CS' + p, range(3))}, "
-                      + ", ".join(str(wire(ins[f'J{n}{p}_EBR'])) for n in ("CLK", "CE", "WE", "RST")) + "⟩")
+                      + ", ".join(str(wire(ins[f'J{n}{p}_EBR'])) for n in ("CLK", "CE", "WE", "RST", "OCE")) + "⟩")
     body.append(f'  (n!"{k}", n!"{site}", {side("A")}, {side("B")})')
 write("Memories", "The pins of the block memories", "", [
     "/-- For each kind of tile where a block memory begins: its name in the text, and the wires of its two sides. -/\n"
@@ -308,7 +308,7 @@ def clocks(dev, short, prefix):
             return [] if a is None else [a]
 
         for s, _ in fx:
-            if re.match(r"G_(CLKI|VPF|J.*PCLK)", s):
+            if re.match(r"G_(CLKI|[VH]PF|J.*PCLK)", s):
                 es = ends(s)
                 assert len(es) <= 1, (tile, s, es)
                 for e in es:

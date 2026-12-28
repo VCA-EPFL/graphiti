@@ -204,7 +204,7 @@ instruction memory answers with two words, so the spec is `wide (generalized dev
 | `Dual/FastShape.lean`, `Dual/FastRTL.lean` | `fast_correct : circuit fast pins ⊑_sync downliftRV spec` |
 | `Dual/Memories.lean` | `fast_with_memories`: the same as `rtl_with_memories`, for the netlist with a faster clock |
 | `Dual/Quick.lean` | Another processor with two instructions in a cycle, drawn for 200 MHz. It needs memories that answer in the next cycle and never refuse (`Prompt`) |
-| `Dual/QuickRuns.lean` | Its theorems: `quick_correct`, and `quick_repeats` with its memories. That the netlist has executions, and that the routed chip is this netlist, is not proved yet |
+| `Dual/QuickRuns.lean` | Its theorems: `quick_correct`, and `quick_repeats` with its memories. For its routed chip see `Dual/QuickRouted.lean` below |
 | `Dual/Quick*.lean` | The proof: equations of the wires (`QuickLines`, `QuickSteps`, `QuickMoves`), queue and fetch (`QuickQueue`, `QuickFront`), registers and operands (`QuickFile`, `QuickReads`, `QuickKnown`, `QuickOperand`, `QuickWaits`), results (`QuickExecute`), the invariant (`QuickCycle`), one cycle (`QuickCorrect`) |
 
 `Files.lean` has the last step before other tools: `Pipeline.file_correct` and `Dual.file_correct` say that the text
@@ -226,6 +226,7 @@ then refines the first one, for all ports and every pinout.
 | `Nodes.lean`, `Words.lean`, `Rtlil.lean`, `Parts.lean` | Every wire of both netlists as a node: a gate with four inputs over other nodes |
 | `Model.lean`, `Check.lean` | All nodes in two numbers; the small memories |
 | `Equivalent.lean` | `equivalent`: each execution of the mapped netlist has one of the other with the same values on all ports; `Checked.refines` |
+| `Invariants.lean`, `Turn.lean` | `realized`: the same for a mapping that uses more, for example that a register is 1 only if another one is |
 | `Runs.lean` | `Netlist.reactive`: a mapped netlist has executions, for all inputs |
 | `Load.lean`, `Print.lean` | `ecp5_netlist`: a mapped netlist and its proof from two files; a file for the place and route tool |
 | `cells.py`, `question.lean`, `find.py` | From the output of Yosys to these two files |
@@ -253,9 +254,16 @@ Lake does not see a change of the data files (`.cells`, `.proof`): delete the `.
 | `Examples/Rv32/Dual/OnFpga.lean` | `processor_correct`: **what happens at the pins of the FPGA is what a processor does that runs one instruction at a time**; `processor_runs`: it has executions |
 | `Ecp5/PlacedReport.lean` | `Placement.faults`: which part, pin and wire of a routed chip is wrong.  A help, not a proof |
 | `Examples/Rv32/Dual/Placed.lean` | `placed_correct`: **the same for the placed and routed chip, seen from its pads, from the text of its configuration**; `placed_clocked`, `placed_drives`: its clock pins and its output pads |
+| `Examples/Rv32/Dual/Quick.lean`, `QuickMapped.lean`, `QuickOnChip.lean` | `quick`: a faster processor, drawn table by table with scripts.  `quickCore.checked`, `Logic.runs_on_chip`: its parts, with block memories that have output registers, do what `quick` does with its memories (`OnMemories`) |
+| `Examples/Rv32/Dual/QuickPlaced.lean` | `quick_placed`: **the same for its placed and routed chip** |
+| `Lowering/Ranked.lean`, `Ecp5/PlacedRuns.lean` | `Placement.Live.runs`: the text of a routed chip has executions, for every state machine that is connected to its pads (what it gives in a cycle depends on its state only): no loop of gates, no wire with two drivers |
+| `Examples/Rv32/Dual/QuickProcessor.lean`, `QuickRouted.lean` | `quick_placed_correct`: **the routed chip of `quick`, seen from its pads, runs one instruction at a time**; `quick_placed_runs`: it has executions |
 
 The program repeats every 4 KB.  The data memory has the first 4 KB.  At other addresses below `0x80000000`, a load gives any word and a store does nothing: the
 core also asks for words that it does not need, at any address, so the chip cannot refuse them.  The devices are from `0x80000000` on.
+
+In the chip of `quick` the data memory also repeats every 4 KB, below `0x80000000`.  Its checks take about 25 minutes of one core, and up to 17 GB each: build the files
+`QuickMapped/Part*.lean` two or three at a time.  They are not in `Lowering.lean`.
 
 `measure/` has the scripts that map these netlists to an ECP5, test them and time them.
 The skill `.agents/skills/ecp5-place-route` places and routes them: 150.6 MHz for this chip, against 120 to 132 MHz from nextpnr.

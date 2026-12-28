@@ -344,15 +344,21 @@ def pinsFit (l : List Wire) (m : List Bit) : Bool := sameBits (l.map fun w => or
 
 def outsFit (l : List Wire) (m : List Bit) : Bool := sameBits ((l.take m.length).map .net) (m.map (goal wires))
 
+/-- The outputs come from registers with the enable `load`, or there are no such registers. -/
+def loadFits (m : Memory) : Option Bit → List Wire → Bool
+  | none, _ => !m.registers
+  | some load, l => m.registers && pinsFit T wires l (l.map fun _ => load)
+
 /-- The block memory has the form of the one in the netlist, and is connected in the same way.  What it holds at first does not matter here. -/
 def blockFits (m : Memory) : AtomicActions.Ecp5.BlockRam → Bool
-  | .rom _ clk ce addr out => match m.form with
+  | .rom _ clk ce addr out load => match m.form with
     | .fixed => addr.length.beq 9 && out.length.ble 36 && pinsFit T wires [m.b.clk, m.b.enable] [clk, ce] && pinsFit T wires (m.b.addr.drop 5) addr &&
-        outsFit wires (m.a.out ++ m.b.out) out
+        outsFit wires (m.a.out ++ m.b.out) out && m.a.out.length.beq 18 && m.b.out.length.beq 18 && loadFits T wires m load [m.a.load, m.b.load]
     | _ => false
-  | .ram _ clk ce we lanes addr di out => match m.form with
+  | .ram _ clk ce we lanes addr di out load => match m.form with
     | .one => lanes.length.beq 2 && addr.length.beq 10 && di.length.beq 18 && out.length.ble 18 && pinsFit T wires [m.a.clk, m.a.enable, m.a.write] [clk, ce, we] &&
-        pinsFit T wires (m.a.addr.take 2) lanes && pinsFit T wires (m.a.addr.drop 4) addr && pinsFit T wires m.a.data di && outsFit wires m.a.out out
+        pinsFit T wires (m.a.addr.take 2) lanes && pinsFit T wires (m.a.addr.drop 4) addr && pinsFit T wires m.a.data di && outsFit wires m.a.out out &&
+        m.a.out.length.beq 18 && loadFits T wires m load [m.a.load]
     | _ => false
 
 end

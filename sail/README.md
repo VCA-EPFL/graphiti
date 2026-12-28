@@ -15,6 +15,7 @@ It is a package of its own: `lake build` in the main folder does not build it.
 - `simple_traces` (`Traces`): each trace of requests and answers of our machine is a trace of the model.
 - `clocked_sail`, `clocked_traces` (`Cycles`): the same for a circuit with a clock that implements our machine.
 - `chip_sail` (`Chip`): the placed and routed chip.
+- `quick_chip_sail` (`QuickChip`): the placed and routed chip of `quick`, whose memories repeat every 4 KB.  Not part of `lake build`: its checks take long and need up to 17 GB each, so build `QuickRouted.lean` first.
 
 ## What they do not say
 
