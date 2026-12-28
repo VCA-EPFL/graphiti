@@ -13,13 +13,14 @@ weight = 90
 | --- | --- |
 | `Graphiti.lean` | Root of the default `Graphiti` library. Imports `Graphiti.Core.Graph` and `Graphiti.Core.Dataflow`. |
 | `Dataflow.lean` | Source of the `graphiti` executable. |
+| `CFGToDFG.lean` | Source of the `graphiti-cfg` executable. |
 | `Graphiti/Core/` | Reusable definitions and proofs. |
 | `Graphiti/Projects/` | One file or directory per research effort. |
 | `Graphiti/Experimental/` | Work in progress. Not part of any Lake target and not guaranteed to build. |
 | `GraphitiTest/` | `#guard_msgs` tests. |
 | `scripts/` | Python conversion between Dynamatic and Graphiti DOT files. |
 | `benchmarks/dynamatic/` | Dynamatic circuits, their JSON settings and a Makefile that runs Graphiti on them. |
-| `tests/` | Sample DOT graphs. No target uses them. |
+| `tests/` | Sample DOT graphs, and CompCert RTL programs in `tests/cfg/` (used by `GraphitiTest/Projects/CFG.lean`). |
 | `examples/` | A Bluespec simulation comparing a static and a dynamic arbiter. |
 | `docs/` | This manual, a Hugo site. |
 | `bin/` | Created by `make build-exe` to hold `graphiti_oracle`. Ignored by git. |
@@ -39,6 +40,7 @@ weight = 90
 | `GraphitiProjects` | library | Modules matching `Graphiti.Projects.+`. |
 | `GraphitiTest` | library, test driver | Modules matching `GraphitiTest.+`. |
 | `graphiti` | executable | Root module `Dataflow`. |
+| `graphiti-cfg` | executable | Root module `CFGToDFG`. |
 
 `lakefile.toml` sets `autoImplicit = false` for every target and turns off a number of linters. The only dependency
 is mathlib, pinned to the same tag as the Lean version.

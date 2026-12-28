@@ -65,9 +65,16 @@ instance : ToString Condition where
   toString
   | .Ccomp comp => s!"Ccomp {comp}"
   | .Ccompu comp => s!"Ccompu {comp}"
-  | .Ccompimm comp _ => s!"Ccomp {comp}"
-  | .Ccompuimm comp _ => s!"Ccompu {comp}"
-  | _ => panic! "<not implemented>"
+  | .Ccompimm comp imm => s!"Ccompimm {comp} {imm}"
+  | .Ccompuimm comp imm => s!"Ccompuimm {comp} {imm}"
+  | .Ccompl comp => s!"Ccompl {comp}"
+  | .Ccomplu comp => s!"Ccomplu {comp}"
+  | .Ccomplimm comp imm => s!"Ccomplimm {comp} {imm}"
+  | .Ccompluimm comp imm => s!"Ccompluimm {comp} {imm}"
+  | .Ccompf comp => s!"Ccompf {comp}"
+  | .Cnotcompf comp => s!"Cnotcompf {comp}"
+  | .Ccompfs comp => s!"Ccompfs {comp}"
+  | .Cnotcompfs comp => s!"Cnotcompfs {comp}"
 
 /-- The number of registers a condition reads. -/
 def Condition.arity : Condition → Nat
@@ -173,9 +180,9 @@ deriving Repr, Lean.ToJson, Lean.FromJson, Inhabited, DecidableEq
 
 instance : ToString Operation where
   toString
-  | .Omove => "Omove"
-  | .Omod => "Omod"
-  | _ => panic! "<not implemented>"
+  | .Ocmp cond => s!"Ocmp ({cond})"
+  | .Osel cond => s!"Osel ({cond})"
+  | op => (repr op).pretty.replace s!"{``Operation}." ""
 
 /-- The number of registers an operation reads. -/
 def Operation.arity : Operation → Nat
@@ -226,7 +233,7 @@ deriving Repr, DecidableEq, Lean.ToJson, Lean.FromJson, Inhabited
 instance : ToString Addressing where
   toString
   | .Aindexed ofs => s!"Aindexed {ofs}"
-  | .Aglobal id ofs => s!"Aindexed {id} {ofs}"
+  | .Aglobal id ofs => s!"Aglobal {id} {ofs}"
   | .Ainstack ofs => s!"Ainstack {ofs}"
 
 deriving instance Lean.ToJson for Sum
@@ -247,9 +254,9 @@ instance : ToString Instruction where
   toString
   | .Inop _ => "Inop"
   | .Iop op r d _ => s!"Iop ({op}, {r}, {d})"
-  | .Iload chk addr r d _ => s!"Iop ({chk}, {addr}, {r}, {d})"
-  | .Istore chk addr r s _ => s!"Iop ({chk}, {addr}, {r}, {s})"
-  | .Icall d f a _ => "Icall"
+  | .Iload chk addr r d _ => s!"Iload ({chk}, {addr}, {r}, {d})"
+  | .Istore chk addr r s _ => s!"Istore ({chk}, {addr}, {r}, {s})"
+  | .Icall _ _ _ _ => "Icall"
   | .Icond c r _ _ => s!"Icond ({c}, {r})"
   | .Ijumptable r _ => s!"Ijumptable ({r})"
   | .Ireturn r => s!"Ireturn {r}"

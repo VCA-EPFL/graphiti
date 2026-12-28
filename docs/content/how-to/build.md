@@ -43,9 +43,10 @@ lake env lean path/to/File.lean
 This works for files that no library includes, such as scratch files or anything in `Graphiti/Experimental`. The
 experimental files are not guaranteed to build.
 
-## Build the executable
+## Build the executables
 
-The `graphiti` executable needs the rewrite oracle, which is a Rust program. Install
+The `graphiti` executable needs the rewrite oracle, which is a Rust program. `graphiti-cfg` does not need it in practice, so
+`lake build graphiti-cfg` is enough if you only want to translate control-flow graphs. For both executables, install
 [Rust and cargo](https://www.rust-lang.org/tools/install), then run:
 
 ```shell
@@ -54,8 +55,8 @@ make build-exe
 
 The target installs the oracle with
 `cargo install --git https://github.com/VCA-EPFL/OracleGraphiti --locked --root .`, which puts it in
-`bin/graphiti_oracle`. It then runs `lake build graphiti`, which compiles `Dataflow.lean` to
-`.lake/build/bin/graphiti`. The oracle step only runs if `bin/graphiti_oracle` does not exist yet.
+`bin/graphiti_oracle`. It then runs `lake build graphiti graphiti-cfg`, which compiles `Dataflow.lean` to
+`.lake/build/bin/graphiti` and `CFGToDFG.lean` to `.lake/build/bin/graphiti-cfg`. The oracle step only runs if `bin/graphiti_oracle` does not exist yet.
 
 ## Set up Python
 

@@ -2,7 +2,7 @@
 help:
 	@echo "make setup: setup mathlib 4 cache."
 	@echo "make build: build the proof."
-	@echo "make build-exe: build the executable.  This requires cargo to be installed."
+	@echo "make build-exe: build the executables graphiti and graphiti-cfg.  This requires cargo to be installed."
 	@echo "make test: run the lake tests and the dynamatic benchmarks."
 
 .PHONY: ci
@@ -20,7 +20,7 @@ build:
 
 .PHONY: build-exe
 build-exe: bin/graphiti_oracle
-	lake build graphiti
+	lake build graphiti graphiti-cfg
 
 bin/graphiti_oracle:
 	@mkdir -p bin

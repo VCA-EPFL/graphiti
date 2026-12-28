@@ -15,7 +15,7 @@ make setup
 lake build
 ```
 
-The executable `graphiti` can be built using the following, which requires an [installation of `rust` and
+The executables `graphiti` and `graphiti-cfg` can be built using the following, which requires an [installation of `rust` and
 `cargo`](https://www.rust-lang.org/tools/install) to install the oracle which is used for the rewrites.
 
 ```shell
@@ -95,6 +95,19 @@ following format:
   { "...": "..." }
 ]
 ```
+
+## Reading CompCert RTL
+
+The executable `graphiti-cfg` reads an RTL function, which [our version of CompCert](https://github.com/vca-EPFL/compcert)
+prints as JSON with `-drtl`, and prints its control-flow graph.  `make build-exe` builds it as well.
+
+```shell
+lake exe graphiti-cfg --cfg-only -o gcd.dot ./tests/cfg/gcd.rtl.json
+dot -Tsvg gcd.dot -o gcd.svg
+```
+
+The input format, the options and the supported instructions are described in
+[the reference](docs/content/reference/cfg-cli.md).
 
 ## Citing Graphiti
 
