@@ -165,7 +165,7 @@ def waits2 : List Line :=
     .reg la0 (moves &&& l0') none (some 0), .reg la1 (moves &&& l1') none (some 0), .reg lp (moves &&& (l0' ||| l1')) none (some 0), .reg pb (mux l0' bD0 bD1) none none,
     subR ::= load &&& ~~~(ctlOf 0 .f3 : Exp 3).bit 1, .reg bR0 (parity (insn0.part 7 5)) leave none, .reg bR1 (parity (insn1.part 7 5)) leave none, cb0 ::= c 0, cb1 ::= c 1,
     blk' ::= xa &&& mux bD0 cb1 cb0 ||| (ya ||| yb) &&& mux bD1 cb1 cb0,
-    .reg kg1 (loads &&& ((sizeM : Exp 3).part 0 2).is 0) none none, .reg kg2 subD none none, .reg signedR (loads &&& ~~~(sizeM : Exp 3).bit 2) none none,
+    .reg kg1 (loads &&& ((sizeM : Exp 3).part 0 2).is 0) none none, .reg kg2 subD none none, .reg signedR (loads &&& ~~~(sizeM : Exp 3).bit 2 &&& ~~~((sizeM : Exp 3).bit 0 &&& (done0.part 0 2).is 3)) none none,
     .reg cw0 (kind 0) none none, .reg cw1 (kind (loads &&& ((sizeM : Exp 3).part 0 2).is 0)) none none, .reg cw2 (kind subD) none none,
     pn ::= mux4 (cw2.bit 1) (cw2.bit 0) (rep 16 signOf) (putD0.part 16 16) (putLoad.part 16 16) (putD1.part 16 16) ++
       (mux4 (cw1.bit 1) (cw1.bit 0) (rep 8 signOf) (putD0.part 8 8) (al.part 8 8) (putD1.part 8 8) ++ mux4 (cw0.bit 1) (cw0.bit 0) (rep 8 signOf) (putD0.part 0 8) (al.part 0 8) (putD1.part 0 8)),
@@ -309,9 +309,9 @@ def operands : List Line :=
 def loads' : List Line :=
   let f : Exp 3 := sizeM; let o : Exp 2 := done0.part 0 2; let half := f.bit 0 &&& ~~~f.bit 1; let d := putLoad
   [ Fast.loaded gotDev mrespD sizeM (done0.part 0 2), .reg putLoad drespD moves none,
-    .reg signAt ((o.bit 1 ||| half &&& o.bit 0) ++ (o.bit 0 ^^^ half)) moves none, .reg byteAt (mux (f.bit 1) 0 (o.bit 1 ++ (o.bit 0 &&& ~~~f.bit 0))) moves none,
+    .reg signAt ((o.bit 1 ||| half &&& o.bit 0) ++ (o.bit 0 ^^^ half)) moves none, .reg byteAt (mux (f.bit 1) 0 o) moves none,
     signOf ::= mux4 (signAt.bit 1) (signAt.bit 0) (d.bit 7) (d.bit 15) (d.bit 23) (d.bit 31) &&& signedR,
-    al ::= mux (byteAt.bit 1) (d.part 24 8) (d.part 8 8) ++ mux4 (byteAt.bit 1) (byteAt.bit 0) (d.part 0 8) (d.part 8 8) (d.part 16 8) (d.part 24 8) ]
+    al ::= mux4 (byteAt.bit 1) (byteAt.bit 0) (d.part 8 8) (d.part 16 8) (d.part 24 8) 0 ++ mux4 (byteAt.bit 1) (byteAt.bit 0) (d.part 0 8) (d.part 8 8) (d.part 16 8) (d.part 24 8) ]
 
 /-! Which pairs run. -/
 def lateIn (n k : Nat) : Exp 1 := if k = 0 then mr1 n &&& runLate1 else if k = 1 then mr0 n &&& runLate0 else md0 n &&& isLoadM

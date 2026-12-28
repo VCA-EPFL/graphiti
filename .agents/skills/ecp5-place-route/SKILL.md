@@ -100,6 +100,7 @@ Check each drawing against the netlist (same registers, same function) before yo
 - **After it reads a design again, its clock is too low.** It counts the carry of each slice twice (56 ps for each slice, at grade 8; the database has it for the whole slice, and so does nextpnr in
   its first run). The cause is in `ecp5/arch.cc`: `constr_z` says which half of the slice a cell is (the second one passes the carry on in 0 ps). Packing sets it, the JSON file does not keep it, so every cell counts as a first half. With a long carry chain that is 10 % of the clock. `audit.py` counts it once, and gives the clock of a first run within 0.7 MHz.
 - **Wires that leave through `F5` have no delay in it.** `audit.py` shows both figures. Compare designs by the second one.
+- **It gives no delay to wires that start at `JF5`,** an output of a block memory or a pad: `trellis_import.py` looks for `F5` anywhere in the name. That is up to 0.45 ns. `audit.py` counts it.
 - **After it reads a design again, it forgets the constants on unconnected inputs of block memories.** The chip would be wrong. `ties.py` puts them back; the proof found this.
 
 ## The proof in the loop
@@ -109,6 +110,7 @@ Do not keep the proof for the end. After each step, run the cheapest check that 
 | After | Check | Time | What a failure says |
 |---|---|---|---|
 | a new idea for the registers | a prototype, with the random programs and random delays of `measure/test.sh` | 2 min | the first program with a wrong result. It has no proof: errors get through |
+| the same | programs with each case that the specification defines, also those that compilers never make. A half word at an odd address was wrong in a routed chip: 1,517 programs had none, and the proof found it | 1 min | a case that the design forgot |
 | new registers | the invariant in Lean, **before** the gates are optimized | | the case that does not hold: often a real error, such as an answer that nobody asked for |
 | new equations, same registers | the new ones imply the old ones (`Fast.implies_old`) | 1 min | the wire whose equation differs |
 | mapping | `find.py` | 1 min | `not equal: N`, with the nodes. Nothing to place before this is 0 |

@@ -43,6 +43,7 @@ def delay(s,d):
     if AS_NEXTPNR and (dn=='F5' or sn=='F5') and b!='slice': return 'f5',0,0
     if b=='slice': return 'slice',0 if dn[:2] in('FX','FC') else 34,0
     if a=='slice': return 'slice',34 if re.fullmatch(r"[FQ]\d_SLICE|W.*",sn) else 0,0
+    if sn.endswith('_EBR') or dn.endswith('_EBR'): return 'ebr_internal',int(1.1*ic['ebr_internal']['delay'][2]),int(1.1*ic['ebr_internal']['fanout'][2])      # between the pins of a block memory and the wires
     if dn[:2]=='FX' or 'FCO' in sn or 'FCI' in dn: return 'inside',0,0
     suf=(('n%d'%-y if y<0 else 's%d'%y if y>0 else '')+('w%d'%-x if x<0 else 'e%d'%x if x>0 else ''))
     c=f"{a}_to_{b}"+('_'+suf if suf else '')
