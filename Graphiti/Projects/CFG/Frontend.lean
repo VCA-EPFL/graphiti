@@ -11,7 +11,7 @@ public import Graphiti.Projects.CFG.Build
 /-!
 # From JSON to a CFG
 
-Reads the RTL that CompCert prints as JSON, and translates one of its functions to a control-flow graph.
+`Function.toCFG` only returns graphs that satisfy the assumptions of `lowerToDFG_returns`.
 -/
 
 @[expose] public section
@@ -53,6 +53,8 @@ def Function.toCFG (f : Function) : Except String (ExprHigh String DFGandCFG) :=
     return (toString n, i)
   let g ← codeToCCCFG (Std.TreeMap.ofList code compare)
   let g ← g.standardiseNames.toExcept "the CFG is not a valid graph"
+  unless check g do throw "the CFG is not well-typed"
+  unless (Labels.ofGraph g f.entrypoint).check f g do throw "the CFG does not follow the code of the function"
   return g
 
 end Graphiti.CFG

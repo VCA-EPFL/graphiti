@@ -151,11 +151,11 @@ def DFGandCFG.JoinSplitElim.rewrite : RewriteHigh String DFGandCFG where
 only from the second one. -/
 def DFGandCFG.SplitAssocL.rewrite : RewriteHigh String DFGandCFG where
   params := 2
-  lhs := fun _ _ => [graphv2|
+  lhs := fun l _ => [graphv2|
       i [io]; o1 [io]; o2 [io]; o3 [io];
 
-      split1 [type=$(.dfg .split)];
-      split2 [type=$(.dfg .split)];
+      split1 [type=$(.dfg (.split (getPair l[0]).1 (getPair l[0]).2))];
+      split2 [type=$(.dfg (.split (getPair l[1]).1 (getPair l[1]).2))];
 
       i -> split1.in1;
       split1.out1 -> o1;
@@ -163,12 +163,16 @@ def DFGandCFG.SplitAssocL.rewrite : RewriteHigh String DFGandCFG where
       split2.out1 -> o2;
       split2.out2 -> o3;
     ]
-  rhs := fun _ _ => [graphv2|
+  rhs := fun l _ =>
+    let a := (getPair l[0]).1
+    let b := (getPair l[1]).1
+    let c := (getPair l[1]).2
+    [graphv2|
       i [io]; o1 [io]; o2 [io]; o3 [io];
 
-      pure [type=$(.dfg .pure)];
-      split2 [type=$(.dfg .split)];
-      split1 [type=$(.dfg .split)];
+      pure [type=$(.dfg (.pure (.prod a (.prod b c)) (.prod (.prod a b) c) .assocL))];
+      split2 [type=$(.dfg (.split (.prod a b) c))];
+      split1 [type=$(.dfg (.split a b))];
 
       i -> pure.in1;
       pure.out1 -> split2.in1;
@@ -177,17 +181,18 @@ def DFGandCFG.SplitAssocL.rewrite : RewriteHigh String DFGandCFG where
       split1.out2 -> o2;
       split2.out2 -> o3;
     ]
+  predicate := fun v => (getPair v[0].type).2 = .prod (getPair v[1].type).1 (getPair v[1].type).2
   name := "split-assoc-l"
 
 /-- Group the last two of three components.  The split `split1` separates the last component from the others, and then
 only from the second one. -/
 def DFGandCFG.SplitAssocR.rewrite : RewriteHigh String DFGandCFG where
   params := 2
-  lhs := fun _ _ => [graphv2|
+  lhs := fun l _ => [graphv2|
       i [io]; o1 [io]; o2 [io]; o3 [io];
 
-      split1 [type=$(.dfg .split)];
-      split2 [type=$(.dfg .split)];
+      split1 [type=$(.dfg (.split (getPair l[0]).1 (getPair l[0]).2))];
+      split2 [type=$(.dfg (.split (getPair l[1]).1 (getPair l[1]).2))];
 
       i -> split1.in1;
       split1.out1 -> split2.in1;
@@ -195,12 +200,16 @@ def DFGandCFG.SplitAssocR.rewrite : RewriteHigh String DFGandCFG where
       split2.out2 -> o2;
       split1.out2 -> o3;
     ]
-  rhs := fun _ _ => [graphv2|
+  rhs := fun l _ =>
+    let a := (getPair l[1]).1
+    let b := (getPair l[1]).2
+    let c := (getPair l[0]).2
+    [graphv2|
       i [io]; o1 [io]; o2 [io]; o3 [io];
 
-      pure [type=$(.dfg .pure)];
-      split2 [type=$(.dfg .split)];
-      split1 [type=$(.dfg .split)];
+      pure [type=$(.dfg (.pure (.prod (.prod a b) c) (.prod a (.prod b c)) .assocR))];
+      split2 [type=$(.dfg (.split a (.prod b c)))];
+      split1 [type=$(.dfg (.split b c))];
 
       i -> pure.in1;
       pure.out1 -> split2.in1;
@@ -209,24 +218,28 @@ def DFGandCFG.SplitAssocR.rewrite : RewriteHigh String DFGandCFG where
       split1.out1 -> o2;
       split1.out2 -> o3;
     ]
+  predicate := fun v => (getPair v[0].type).1 = .prod (getPair v[1].type).1 (getPair v[1].type).2
   name := "split-assoc-r"
 
 def DFGandCFG.SplitComm.rewrite : RewriteHigh String DFGandCFG where
   params := 1
-  lhs := fun _ _ => [graphv2|
+  lhs := fun l _ => [graphv2|
       i [io]; o1 [io]; o2 [io];
 
-      split [type=$(.dfg .split)];
+      split [type=$(.dfg (.split (getPair l[0]).1 (getPair l[0]).2))];
 
       i -> split.in1;
       split.out1 -> o1;
       split.out2 -> o2;
     ]
-  rhs := fun _ _ => [graphv2|
+  rhs := fun l _ =>
+    let a := (getPair l[0]).1
+    let b := (getPair l[0]).2
+    [graphv2|
       i [io]; o1 [io]; o2 [io];
 
-      pure [type=$(.dfg .pure)];
-      split [type=$(.dfg .split)];
+      pure [type=$(.dfg (.pure (.prod a b) (.prod b a) .swap))];
+      split [type=$(.dfg (.split b a))];
 
       i -> pure.in1;
       pure.out1 -> split.in1;

@@ -7,13 +7,15 @@ Authors: Yann Herklotz
 module
 
 public import Graphiti.Projects.CFG.Semantics.Check
+public import Graphiti.Projects.CFG.PipelineCorrect
 -- The kernel has to evaluate `Nat.repr` to look up an instruction.
 import all Init.Data.Repr
 
 /-!
-# The control-flow graph of GCD
+# The lowering of GCD
 
-This is the CFG of the function `f` in `GraphitiTest/Projects/CFG.lean`.  It has a meaning and follows the RTL code.
+This is the CFG of the function `f` in `Basic.lean`.  It has a meaning and follows the RTL code, so
+`lowerToDFG_returns` applies to it.
 -/
 
 @[expose] public section
@@ -72,5 +74,18 @@ variable {ge : Genv}
 theorem gcdCFG_meaningful : Meaningful ge gcdCFG := meaningful_of_check (by decide +kernel)
 
 theorem gcdCFG_follows : gcdLabels.check gcdFunction gcdCFG := by decide +kernel
+
+/-- Every value that is returned by the DFG for the state `s` is a result of the function for `s`. -/
+theorem gcdCFG_returns {oracle g st st' s σ v σ'} (h : lowerToDFG oracle gcdCFG st = .ok g st')
+    (hr : Run [Ge| g, sem ge ] (fun p d => p = ⟨.top, "i"⟩ ∧ d = ⟨State, s⟩) σ)
+    (ho : ([Ge| g, sem ge ].outputs.getIO ⟨.top, "o"⟩).2 σ v σ') :
+    ∃ r : Val × Mem, (⟨_, v⟩ : Token.Data) = ⟨Val × Mem, r⟩ ∧ gcdFunction.Reaches ge (10, s) (.inr r) := by
+  have hp : gcdLabels.ins ⟨.top, "i"⟩ = 10 := by decide +kernel
+  have hq : gcdLabels.outs ⟨.top, "o"⟩ = none := by decide +kernel
+  simpa [hp] using lowerToDFG_returns gcdCFG_follows gcdCFG_meaningful h hq hr ho
+
+/-- info: 'Graphiti.CFG.GCD.gcdCFG_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms gcdCFG_returns
 
 end Graphiti.CFG.GCD

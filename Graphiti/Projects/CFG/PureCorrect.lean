@@ -7,7 +7,7 @@ Authors: Yann Herklotz
 module
 
 public import Graphiti.Projects.CFG.Semantics.Refinement
-public import Graphiti.Projects.CFG.PureRewrites
+public import Graphiti.Projects.CFG.PureSynthesis
 
 /-!
 # Correctness of the rewrites for pure nodes
@@ -91,6 +91,36 @@ theorem joinSplitElim_sound : Sound ge DFGandCFG.JoinSplitElim.rewrite := by
   clear hp hwf
   cfg_eval [Fn.denote, Option.bind_some]
   simulation (fun p ⟨⟨a, b⟩, c, d⟩ => a = p.map (·.1) ∧ b = p.map (·.2) ∧ c = [] ∧ d = []) after (fun _ => [0, 1])
+
+theorem splitAssocL_sound : Sound ge DFGandCFG.SplitAssocL.rewrite := by
+  cfg_rewrite DFGandCFG.SplitAssocL.rewrite 2
+  generalize getPair _ = y at *
+  generalize getPair _ = x at *
+  obtain ⟨⟨a, bc⟩, b, c⟩ := y, x
+  obtain rfl : bc = .prod b c := by simpa using hp
+  clear hp hwf
+  cfg_eval [Fn.denote, Option.bind_some]
+  simulation (fun ⟨p, ⟨ab, c⟩, a, b⟩ ⟨⟨a', bc⟩, b', c'⟩ => bc = [] ∧ a' = a ++ ab.map (·.1) ++ p.map (·.1.1) ∧
+    b' = b ++ ab.map (·.2) ++ p.map (·.1.2) ∧ c' = c ++ p.map (·.2)) after (fun _ => [0])
+
+theorem splitAssocR_sound : Sound ge DFGandCFG.SplitAssocR.rewrite := by
+  cfg_rewrite DFGandCFG.SplitAssocR.rewrite 2
+  generalize getPair _ = y at *
+  generalize getPair _ = x at *
+  obtain ⟨⟨ab, c⟩, a, b⟩ := y, x
+  obtain rfl : ab = .prod a b := by simpa using hp
+  clear hp hwf
+  cfg_eval [Fn.denote, Option.bind_some]
+  simulation (fun ⟨p, ⟨a, bc⟩, b, c⟩ ⟨⟨ab, c'⟩, a', b'⟩ => ab = [] ∧ a' = a ++ p.map (·.1) ∧
+    b' = b ++ bc.map (·.1) ++ p.map (·.2.1) ∧ c' = c ++ bc.map (·.2) ++ p.map (·.2.2)) after (fun _ => [0])
+
+theorem splitComm_sound : Sound ge DFGandCFG.SplitComm.rewrite := by
+  cfg_rewrite DFGandCFG.SplitComm.rewrite 1
+  generalize getPair _ = x at *
+  obtain ⟨a, b⟩ := x
+  clear hp hwf
+  cfg_eval [Fn.denote, Option.bind_some]
+  simulation (fun ⟨p, b, a⟩ ⟨a', b'⟩ => a' = a ++ p.map (·.2) ∧ b' = b ++ p.map (·.1))
 
 /-! ### Moving pure nodes -/
 
@@ -313,6 +343,23 @@ theorem normPure_sound : normPure.All (Sound ge) :=
   ⟨⟨pureSeqComp_sound, ⟨⟨pureJoinLeft_sound, pureJoinRight_sound⟩, pureSplitRight_sound⟩, pureSplitLeft_sound⟩,
     ⟨splitSinkRight_sound, splitSinkLeft_sound⟩, pureSink_sound⟩
 
+/-- Every rewrite that the oracle can ask for is sound. -/
+theorem mapToRewriteHigh_sound (js : JSLangRewrite) : Sound ge (mapToRewriteHigh js) := by
+  rcases js with ⟨_, _ | _⟩ | ⟨_, _ | _⟩ | _ | _
+  all_goals
+    refine Sound.restrict ?_ _
+    simp only [joinAssocL_sound, joinAssocR_sound, joinComm_sound, joinSplitElim_sound]
+
+theorem composePure_sound : composePure.All (Sound ge) := pureSeqComp_sound
+
+/-- Every step of the reduction of joins and splits is sound. -/
+theorem step_sound (s : Step) : Sound ge s.rewrite := by
+  rcases s with ⟨_ | _, _⟩
+  all_goals
+    refine Sound.restrict ?_ _
+    simp only [pureSplitLeft_sound, pureSplitRight_sound, pureJoinLeft_sound, pureJoinRight_sound, splitAssocL_sound,
+      splitAssocR_sound, splitComm_sound, joinSplitElim_sound]
+
 /-- info: 'Graphiti.CFG.nodesToPure_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms nodesToPure_sound
@@ -328,5 +375,13 @@ theorem normPure_sound : normPure.All (Sound ge) :=
 /-- info: 'Graphiti.CFG.normPure_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms normPure_sound
+
+/-- info: 'Graphiti.CFG.mapToRewriteHigh_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mapToRewriteHigh_sound
+
+/-- info: 'Graphiti.CFG.step_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms step_sound
 
 end Graphiti.CFG

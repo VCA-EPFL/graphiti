@@ -273,6 +273,15 @@ theorem move_rw_sound : move_rw.All (Sound ge) :=
     ⟨⟨⟨⟨⟨⟨to_readsN_3_sound, to_readsN_2_sound⟩, to_readsN_1_sound⟩, to_writesN_3_sound⟩, to_writesN_2_sound⟩,
       to_writesN_1_sound⟩, combine_readsN_sound⟩, combine_writesN_sound⟩
 
+/-- Moving and combining the reads and writes of a graph produces a graph that implements the original graph. -/
+theorem move_rw_correct {g g' st st'} (hg : Meaningful ge g.graph)
+    (h : (RewriteHigh.lower <$> move_rw).exec g st = .ok g' st') : Implements ge g'.graph g.graph :=
+  exec_implements (all_low move_rw_sound) hg h
+
+/-- info: 'Graphiti.CFG.MoveRW.move_rw_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms move_rw_correct
+
 /-- info: 'Graphiti.CFG.MoveRW.expand_reads_2_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms expand_reads_2_sound

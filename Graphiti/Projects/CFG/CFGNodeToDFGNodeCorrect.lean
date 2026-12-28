@@ -117,6 +117,15 @@ theorem inop_sound : Sound ge inop := by
 theorem translate_sound : translate.All (Sound ge) :=
   ⟨⟨⟨op1_sound, op2_sound⟩, icond1_sound⟩, inop_sound⟩
 
+/-- The translation of the nodes of a control-flow graph produces a graph that implements the control-flow graph. -/
+theorem translate_correct {g g' st st'} (hg : Meaningful ge g.graph)
+    (h : (RewriteHigh.lower <$> translate).exec g st = .ok g' st') : Implements ge g'.graph g.graph :=
+  exec_implements (all_low translate_sound) hg h
+
+/-- info: 'Graphiti.CFG.TranslateNode.translate_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms translate_correct
+
 /-- info: 'Graphiti.CFG.TranslateNode.op1_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms op1_sound
