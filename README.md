@@ -11,7 +11,7 @@ The following commands should successfully build the project.
 ```shell
 # Setup the mathlib 4 cache
 make setup
-# Build Graphiti
+# Build the core library (use `make ci` to also build all rewrite proofs and projects)
 lake build
 ```
 
@@ -53,6 +53,7 @@ OPTIONS
   --bluespec-dot      output a dot with BlueSpec types
   --no-python         do not run python scripts
   --no-reverse        do not undo rewrites
+  --reverse           undo pure-generation rewrites (default)
   --oracle            path to the oracle executable
                       (default: $GRAPHITI_REPO/bin/graphiti_oracle)
   --parse-only        only parse the input without performing rewrites

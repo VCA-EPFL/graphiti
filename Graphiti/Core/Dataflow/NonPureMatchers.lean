@@ -19,7 +19,7 @@ Matchers over `String × Nat` Dynamatic/dataflow node types: filtering out pure/
 
 namespace Graphiti
 
-def isNonPure' typ :=
+def isNonPure' (typ : String) : Bool :=
   !"split".isPrefixOf typ
   && !"join".isPrefixOf typ
   && !"pure".isPrefixOf typ
@@ -33,7 +33,7 @@ def isNonPure {Ident α} [BEq Ident] (g : ExprHigh Ident (String × α)) (node :
   | .none => false
   | .some inst => isNonPure' inst.2.1
 
-def isNonPureFork' typ :=
+def isNonPureFork' (typ : String) : Bool :=
   !"split".isPrefixOf typ
   && !"join".isPrefixOf typ
   && !"pure".isPrefixOf typ

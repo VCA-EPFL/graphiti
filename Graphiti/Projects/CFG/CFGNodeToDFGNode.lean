@@ -106,7 +106,6 @@ def op2 : RewriteHigh String DFGandCFG where
 def inop : RewriteHigh String DFGandCFG where
   params := 1
   lhs := fun l _ =>
-    let op := getInop l[0]
     [graphv2|
       i [io];
       o [io];

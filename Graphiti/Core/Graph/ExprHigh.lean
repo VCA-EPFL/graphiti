@@ -495,7 +495,7 @@ def updateConnMaps {α} [Inhabited α] (maps : InstMaps α) (conns : List (Conne
   return (⟨maps.instMap, instTypeMap⟩, conns)
 
 def isInputConnected? {β} (graph : ExprHigh String β) (inp : InternalPort String) : Option (InternalPort String) :=
-  graph.connections.filter (·.input == inp) |>.head? |>.map (·.output)
+  graph.connections.find? (·.input == inp) |>.map (·.output)
 
 def PortMap.generate (name label : String) (n : Nat) : PortMap String (InternalPort String) :=
   List.range n

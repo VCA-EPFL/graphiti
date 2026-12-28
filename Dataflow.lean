@@ -56,7 +56,7 @@ def new_section {α} (title : String) (r : RewriteState String (String × Nat))
     if rws == 1 then
       IO.print s!"  Total: {rws} rewrite "
       (← IO.getStdout).flush
-    else if rws > 2 then
+    else if rws > 1 then
       IO.print s!"  Total: {rws} rewrites "
       (← IO.getStdout).flush
     return (g', r')
@@ -73,7 +73,7 @@ def new_subsection {α} (title : String) (r : RewriteState String (String × Nat
     if rws == 1 then
       IO.print s!"{rws} rewrite "
       (← IO.getStdout).flush
-    else if rws > 2 then
+    else if rws > 1 then
       IO.print s!"{rws} rewrites "
       (← IO.getStdout).flush
     return (g', r')
@@ -152,6 +152,7 @@ OPTIONS
   --bluespec-dot      output a dot with BlueSpec types
   --no-python         do not run python scripts
   --no-reverse        do not undo rewrites
+  --reverse           undo pure-generation rewrites (default)
   --oracle            path to the oracle executable
                       (default: $GRAPHITI_REPO/bin/graphiti_oracle)
   --parse-only        only parse the input without performing rewrites
@@ -189,20 +190,20 @@ def pureGeneration (rw : ExprHigh String (String × Nat))
   >>= (rewrite_fix <| PureRewrites.specialisedPureRewrites <| nonPureForkMatcher p)
   >>= (rewrite_fix <| [PureSeqComp.rewrite] ++ movePureJoin ++ reduceSink)
 
-def pureGenerator' (n : Nat) (g : ExprHigh String (String × Nat))
+def pureGenerator' (g : ExprHigh String (String × Nat))
     : List JSLangRewrite → Nat → RewriteResult' String (String × Nat) ExprHigh
 | _, 0 => throw <| .error "No fuel"
-| [], fuel+1 => pure g
-| [jsRw], fuel+1 =>
+| [], _+1 => pure g
+| [jsRw], _+1 =>
   jsRw.mapToRewrite.run g
   >>= rewrite_fix ([PureSeqComp.rewrite] ++ movePureJoin ++ reduceSink)
 | jsRw :: rst, fuel+1 => do
   let rw ← jsRw.mapToRewrite.run g
   let rst ← update_state JSLang.upd rst
   let (rw, rst) ← rewrite_fix_rename rw ([PureSeqComp.rewrite] ++ movePureJoin ++ reduceSink) JSLang.upd rst
-  pureGenerator' n rw rst fuel
+  pureGenerator' rw rst fuel
 
-def pureGenerator n g js := withUndo <| pureGenerator' n g js (js.length + 1)
+def pureGenerator g js := withUndo <| pureGenerator' g js (js.length + 1)
 
 def writeLogFile (parsed : CmdArgs) (st : RewriteState String (String × Nat)) := do
   match parsed.logFile with
@@ -223,8 +224,7 @@ def eggPureGenerator {n} (fuel : Nat) (parsed : CmdArgs) (p : Pattern String (St
       try rewriteWithEgg (eggCmd := parsed.graphitiOracle.getD (s!"{parsed.graphitiDir}/bin/graphiti_oracle")) p g
       catch | e => writeLogFile parsed st *> throw e
     if jsRw.length = 0 then return (g, st)
-    /- IO.eprintln (repr jsRw) -/
-    match pureGenerator fuel g jsRw |>.run st with
+    match pureGenerator g jsRw |>.run st with
     | .ok g' st' => eggPureGenerator fuel parsed p g' st'
     | .error e st' =>
       writeLogFile parsed st'

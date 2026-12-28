@@ -25,7 +25,7 @@ weight = 90
 | `bin/` | Created by `make build-exe` to hold `graphiti_oracle`. Ignored by git. |
 | `lakefile.toml`, `lake-manifest.json`, `lean-toolchain` | Lake configuration, locked dependencies and the Lean version. |
 | `pyproject.toml`, `uv.lock`, `.python-version` | Python project for the scripts. |
-| `Makefile` | Targets `setup`, `build`, `build-exe`, `ci` and `help`. |
+| `Makefile` | Targets `setup`, `build`, `build-exe`, `ci`, `lake-test`, `test` and `help`. |
 | `AGENTS.md` | Rules for writing proofs in this repository. `CLAUDE.md` is a link to it. |
 | `CITATION.cff` | Citation metadata for the ASPLOS'26 paper. |
 | `.github/workflows/` | `build.yml` for continuous integration and `update-mathlib-version.yml` for toolchain updates. |

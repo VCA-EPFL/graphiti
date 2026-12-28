@@ -21,7 +21,7 @@ Matches the body of an `initBool`/`mux`/`branch` loop so `Dataflow.lean` can red
 namespace Graphiti.LoopMatchers
 
 def boxLoopBody (initNode : Option String) (g : ExprHigh String (String × Nat)) : RewriteResultSL (List String × List (Connection String)) := do
- let (.some list) ← g.modules.foldlM (λ s inst (pmap, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s inst (_, typ) => do
       if s.isSome then return s
       unless (match initNode with | .some initNode' => inst == initNode' | .none => typ.1 == "initBool") do return none
 
@@ -50,7 +50,7 @@ def boxLoopBody (initNode : Option String) (g : ExprHigh String (String × Nat))
   return list
 
 def boxLoopBodyOther (initNode : Option String) : Pattern String (String × Nat) 0 := fun g => do
- let (.some list) ← g.modules.foldlM (λ s inst (pmap, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s inst (_, typ) => do
       if s.isSome then return s
       unless (match initNode with | .some initNode' => inst == initNode' | .none => typ.1 == "initBool") do return none
 
@@ -68,8 +68,6 @@ def boxLoopBodyOther (initNode : Option String) : Pattern String (String × Nat)
       unless "branch" == branch.typ.1 do return none
 
       let (.some first) := followOutput g mux.inst "out1" | return none
-      -- let (.some first) := followOutput g first.inst "out1" | return none
-
       let (.some last') := followInput g tag_split.inst "in1" | return none
       let (.some last) := followInput g last'.inst "in1" | return none
 
@@ -80,8 +78,8 @@ def boxLoopBodyOther (initNode : Option String) : Pattern String (String × Nat)
   return list
 
 def boxLoopBodyOther' : Pattern String (String × Nat) 0 := fun g => do
-  let (.cons inp _ .nil) := g.modules.filter (λ _ (p, _) => p.input.any (λ a b => g.portIsIO b)) | throw .done
-  let (.cons out _ .nil) := g.modules.filter (λ _ (p, _) => p.output.any (λ a b => g.portIsIO b)) | throw .done
+  let (.cons inp _ .nil) := g.modules.filter (λ _ (p, _) => p.input.any (λ _ b => g.portIsIO b)) | throw .done
+  let (.cons out _ .nil) := g.modules.filter (λ _ (p, _) => p.output.any (λ _ b => g.portIsIO b)) | throw .done
   return ([inp, out], #v[])
 
 end Graphiti.LoopMatchers

@@ -6,7 +6,6 @@ Authors: Yann Herklotz
 
 module
 
-/- public import Graphiti.Core.Dataflow.Rewrites.LoopRewrite -/
 public import Graphiti.Core.Dataflow.Rewrites.LoopRewrite2
 public import Graphiti.Core.Dataflow.Rewrites.CombineBranch
 public import Graphiti.Core.Dataflow.Rewrites.CombineMux
@@ -32,7 +31,6 @@ public import Graphiti.Core.Dataflow.Rewrites.JoinAssocR
 public import Graphiti.Core.Dataflow.Rewrites.JoinComm
 public import Graphiti.Core.Dataflow.Rewrites.ForkPure
 public import Graphiti.Core.Dataflow.Rewrites.ForkJoin
-/- public import Graphiti.Core.Dataflow.Rewrites.JoinRewrite -/
 public import Graphiti.Core.Dataflow.Rewrites.Fork3Rewrite
 public import Graphiti.Core.Dataflow.Rewrites.Fork4Rewrite
 public import Graphiti.Core.Dataflow.Rewrites.Fork5Rewrite
@@ -44,7 +42,6 @@ public import Graphiti.Core.Dataflow.Rewrites.Fork10Rewrite
 public import Graphiti.Core.Dataflow.Rewrites.BranchMuxToPure
 public import Graphiti.Core.Dataflow.Rewrites.BranchPureMuxLeft
 public import Graphiti.Core.Dataflow.Rewrites.BranchPureMuxRight
--- import Graphiti.Rewrites.JoinRewriteCorrect
 
 @[expose] public section
 
@@ -104,7 +101,7 @@ def reverse_rewrite_with_index (rinfo : RuntimeEntry String (String × Nat)) : R
   reverse_rewrite rw rinfo
 
 /--
-The reverseRewrites function will look through the runitme trace and identify the rewrites that should be inverted using
+The reverseRewrites function will look through the runtime trace and identify the rewrites that should be inverted using
 `rev-start` and `rev-stop` markers.
 -/
 def reverseRewrites (g : ExprHigh String (String × Nat)) : RewriteResult' String (String × Nat) ExprHigh := do
