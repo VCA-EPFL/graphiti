@@ -10,6 +10,7 @@ public import Graphiti.Core.Graph.ExprHighElaborator
 public import Graphiti.Core.Graph.ModuleReduction
 public import Graphiti.Core.RewriterLemmas
 public import Graphiti.Core.Dataflow.Rewrites.LoopRewrite2
+public import Graphiti.Core.Dataflow.Rewrites.TaggedLoop
 
 @[expose] public section
 
@@ -17,148 +18,17 @@ open Batteries (AssocList)
 
 namespace Graphiti.LoopRewrite2
 
-open StringModule
+open StringModule TaggedLoop
 
-/-! ### The rhs invariant
+/-! ### The rhs steps
 
-This part only depends on the loop body `g`, which is the function `f` of the `mod` node in the proof below.
+This part only depends on the loop body `g`, which is the function `f` of the `mod` node in the proof below.  The branch
+sends values directly back to `merge`, so the invariant of `TaggedLoop` is used with the identity for the way back.
 -/
 
 section Generic
 
 variable {α : Type} (g : α → α × Bool)
-
-/-- `Loops g i x`: starting from the input `i`, the loop body `g` reaches `x` through iterations that all continue. -/
-inductive Loops (i : α) : α → Prop where
-  | refl : Loops i i
-  | step {x y} : Loops i x → g x = (y, true) → Loops i y
-
-/-- The loop with body `g` started on `i` exits with the value `v`. -/
-def Done (i v : α) : Prop := ∃ x, Loops g i x ∧ g x = (v, false)
-
-theorem perm_eraseIdx {β} {l : List β} (i : Fin l.length) : l.Perm (l[i] :: l.eraseIdx i) := by
-  rw [List.eraseIdx_eq_take_drop_succ]
-  conv => lhs; rw [← List.take_append_drop i l, List.drop_eq_getElem_cons i.2]
-  apply List.perm_middle
-
-/--
-The invariant of the rhs, given the in-flight tags `ord` with the inputs they were allocated for (oldest first), the
-contents `mg` of `merge`, the tag order `tgO` and the finished results `tgM` of the tagger, and the tagged values `pl`
-in the pipeline between `merge` and `branch`, each with the condition the loop body returned for it.
--/
-structure Inv (ord mg : List (Nat × α)) (tgO : List Nat) (tgM : AssocList Nat α) (pl : List ((Nat × α) × Bool)) :
-    Prop where
-  order : tgO = ord.map Prod.fst
-  nodup : (ord.map Prod.fst).Nodup
-  merge_ok : ∀ t x, (t, x) ∈ mg → ∃ i, (t, i) ∈ ord ∧ Loops g i x
-  pipeline_ok : ∀ t y b, ((t, y), b) ∈ pl → ∃ i, (t, i) ∈ ord ∧ ∃ x, Loops g i x ∧ g x = (y, b)
-  map_ok : ∀ t v, tgM.find? t = some v → ∃ i, (t, i) ∈ ord ∧ Done g i v
-  flight_nodup : (mg.map Prod.fst ++ pl.map (·.1.1)).Nodup
-  flight_fresh : ∀ t ∈ mg.map Prod.fst ++ pl.map (·.1.1), tgM.find? t = none
-
-variable {g}
-
-theorem Inv.mem_order {ord mg tgO tgM pl t} (h : Inv g ord mg tgO tgM pl)
-    (ht : t ∈ mg.map Prod.fst ++ pl.map (·.1.1)) : t ∈ tgO := by
-  have := h.merge_ok; have := h.pipeline_ok
-  simp only [h.order, List.mem_append, List.mem_map] at ht ⊢
-  grind
-
-theorem Inv.alloc {ord mg tgO tgM pl t v} (h : Inv g ord mg tgO tgM pl) (ht : t ∉ tgO)
-    (hm : tgM.find? t = none) :
-    Inv g (ord ++ [(t, v)]) ((t, v) :: mg) (tgO.concat t) tgM pl where
-  order := by simp [h.order]
-  nodup := by have := h.nodup; simp [List.nodup_append, h.order] at this ht ⊢; grind
-  merge_ok := by have := h.merge_ok; simp only [List.mem_cons, List.mem_append]; grind [Loops.refl]
-  pipeline_ok := by have := h.pipeline_ok; simp only [List.mem_append]; grind
-  map_ok := by have := h.map_ok; simp only [List.mem_append]; grind
-  flight_nodup := by
-    have := h.flight_nodup; have := fun h' => ht (h.mem_order (t := t) h')
-    simp_all
-  flight_fresh := by have := h.flight_fresh; simp only [List.map_cons, List.cons_append, List.mem_cons]; grind
-
-theorem Inv.merge_out {ord mg tgO tgM pl} (h : Inv g ord mg tgO tgM pl) (i : Fin mg.length) :
-    Inv g ord (mg.eraseIdx i) tgO tgM (pl ++ [((mg[i].1, (g mg[i].2).1), (g mg[i].2).2)]) := by
-  have hp : (mg.map Prod.fst ++ pl.map (·.1.1)).Perm
-      ((mg.eraseIdx i).map Prod.fst ++ (pl ++ [((mg[i].1, (g mg[i].2).1), (g mg[i].2).2)]).map (·.1.1)) := by
-    apply ((perm_eraseIdx i).map Prod.fst |>.append_right _).trans
-    simp only [List.map_cons, List.cons_append, List.map_append, List.map_cons, List.map_nil, ← List.append_assoc]
-    apply List.perm_append_singleton _ _ |>.symm
-  constructor
-  · apply h.order
-  · apply h.nodup
-  · have := h.merge_ok; grind [List.mem_of_mem_eraseIdx]
-  · have := h.merge_ok _ _ (List.getElem_mem i.2)
-    have := h.pipeline_ok
-    simp only [List.mem_append, List.mem_singleton]
-    grind
-  · apply h.map_ok
-  · apply hp.nodup_iff.mp h.flight_nodup
-  · have := h.flight_fresh; grind [hp.mem_iff]
-
-/-- The invariant only depends on the pipeline up to permutation. -/
-theorem Inv.perm {ord mg tgO tgM pl pl'} (h : Inv g ord mg tgO tgM pl) (hp : pl.Perm pl') :
-    Inv g ord mg tgO tgM pl' := by
-  have hp' := (hp.map (·.1.1)).append_left (mg.map Prod.fst)
-  constructor
-  · apply h.order
-  · apply h.nodup
-  · apply h.merge_ok
-  · have := h.pipeline_ok; grind [hp.mem_iff]
-  · apply h.map_ok
-  · apply hp'.nodup_iff.mp h.flight_nodup
-  · have := h.flight_fresh; grind [hp'.mem_iff]
-
-theorem Inv.loop {ord mg tgO tgM pl t y} (h : Inv g ord mg tgO tgM (((t, y), true) :: pl)) :
-    Inv g ord ((t, y) :: mg) tgO tgM pl where
-  order := h.order
-  nodup := h.nodup
-  merge_ok := by
-    have := h.merge_ok; have := h.pipeline_ok t y true (by simp)
-    simp only [List.mem_cons]; grind [Loops.step]
-  pipeline_ok := by have := h.pipeline_ok; grind
-  map_ok := h.map_ok
-  flight_nodup := by have := h.flight_nodup; simp [List.nodup_append] at this ⊢; grind
-  flight_fresh := by
-    have := h.flight_fresh
-    simp only [List.map_cons, List.cons_append, List.mem_cons, List.mem_append] at this ⊢
-    grind
-
-theorem Inv.exit {ord mg tgO tgM pl t y} (h : Inv g ord mg tgO tgM (((t, y), false) :: pl)) :
-    Inv g ord mg tgO (tgM.cons t y) pl where
-  order := h.order
-  nodup := h.nodup
-  merge_ok := h.merge_ok
-  pipeline_ok := by have := h.pipeline_ok; grind
-  map_ok := by
-    have := h.map_ok; have := h.pipeline_ok t y false (by simp)
-    grind [AssocList.find?_cons_eq, AssocList.find?_cons_neq, Done]
-  flight_nodup := by have := h.flight_nodup; simp [List.nodup_append] at this ⊢; grind
-  flight_fresh := by
-    have := h.flight_fresh; have := h.flight_nodup
-    simp only [List.map_cons, List.mem_cons, List.mem_append, List.nodup_append, List.nodup_cons] at *
-    grind [AssocList.find?_cons_neq]
-
-theorem Inv.output {ord mg tgO tgM pl t v} (h : Inv g ord mg (t :: tgO) tgM pl) (hm : tgM.find? t = some v) :
-    ∃ i ord', ord = (t, i) :: ord' ∧ Done g i v ∧ Inv g ord' mg tgO (tgM.eraseAll t) pl := by
-  obtain ⟨⟨t', i⟩, ord', rfl, rfl, rfl⟩ : ∃ p ord', ord = p :: ord' ∧ p.1 = t ∧ ord'.map Prod.fst = tgO := by
-    have := h.order; cases ord <;> simp at this; grind
-  have hnd := h.nodup
-  have hf := h.flight_fresh
-  have hm' := h.merge_ok
-  have hp := h.pipeline_ok
-  have hmap := h.map_ok
-  simp only [List.map_cons, List.nodup_cons, List.mem_map] at hnd
-  refine ⟨i, ord', rfl, ?_, rfl, hnd.2, ?_, ?_, ?_, h.flight_nodup, ?_⟩
-  · grind
-  · grind
-  · grind
-  · intro t2 v2 h2
-    have := AssocList.find?_eraseAll_neg_full h2
-    grind
-  · grind [AssocList.find?_eraseAll_eq, AssocList.find?_eraseAll_neq]
-
-variable (g)
 
 /--
 The state of the rhs, listing the nodes `branch`, `tag_split`, `mod`, `merge`, `tagger`, `split_tag`, `split_bool`,
@@ -168,6 +38,11 @@ abbrev RState (α : Type) :=
   (List (Nat × α) × List Bool) × (List (Nat × α) × List Bool) × List (α × Bool) × List (Nat × α) ×
     (List Nat × AssocList Nat α × List α) × (List Nat × List α) × (List α × List Bool) × (List Nat × List α) ×
     (List (Nat × α) × List Bool)
+
+@[simp, reducible] def RState.mg (s : RState α) : List (Nat × α) := s.2.2.2.1
+@[simp, reducible] def RState.tgO (s : RState α) : List Nat := s.2.2.2.2.1.1
+@[simp, reducible] def RState.tgM (s : RState α) : AssocList Nat α := s.2.2.2.2.1.2.1
+@[simp, reducible] def RState.tgV (s : RState α) : List α := s.2.2.2.2.1.2.2
 
 /--
 The internal steps of the rhs with loop body `g`, one per connection.  The `branch` sends the oldest value whose
@@ -240,16 +115,12 @@ def aligned : RState α → Prop
 variable (g) in
 /-- The invariant of the rhs state `s` for the in-flight tags `ord`. -/
 def rinv (ord : List (Nat × α)) (s : RState α) : Prop :=
-  aligned s ∧ Inv g ord s.2.2.2.1 s.2.2.2.2.1.1 s.2.2.2.2.1.2.1 (pipeline g s)
+  aligned s ∧ Inv g id ord s.mg s.tgO s.tgM (pipeline g s)
 
 theorem rinv_empty :
     rinv g [] (([], []), ([], []), [], [], ([], .nil, []), ([], []), ([], []), ([], []), ([], [])) := by
   refine ⟨by simp [aligned], ?_⟩
   constructor <;> simp [pipeline]
-
-theorem zip_concat {β γ} {l₁ : List β} {l₂ : List γ} {a b} (h : l₁.length = l₂.length) :
-    (l₁ ++ [a]).zip (l₂ ++ [b]) = l₁.zip l₂ ++ [(a, b)] := by
-  simp [List.zip_append, h]
 
 /-- An output of `branch` removes its value from the pipeline, which keeps the other values up to permutation. -/
 theorem pipeline_pop {b brD brB brD' brB' ts md mg tg st sb jt jb} {p : Nat × α}
@@ -265,7 +136,7 @@ Every internal step preserves the invariant.  Only the allocation of a tag chang
 input from the tagger queue to the in-flight tags, so the inputs waiting on the lhs stay the same.
 -/
 theorem RStep.preserves {s s' : RState α} {ord} (h : RStep g s s') (hi : rinv g ord s) :
-    ∃ ord', rinv g ord' s' ∧ ord'.map Prod.snd ++ s'.2.2.2.2.1.2.2 = ord.map Prod.snd ++ s.2.2.2.2.1.2.2 := by
+    ∃ ord', rinv g ord' s' ∧ ord'.map Prod.snd ++ s'.tgV = ord.map Prod.snd ++ s.tgV := by
   obtain ⟨ha, hinv⟩ := hi
   cases h
   case alloc p ht hm =>
@@ -274,10 +145,10 @@ theorem RStep.preserves {s s' : RState α} {ord} (h : RStep g s s') (hi : rinv g
   case' exit hb _ _ | loop hb => have := NatModule.branchPop_length hb
   all_goals refine ⟨ord, ⟨by simp [aligned] at ha ⊢; omega, ?_⟩, rfl⟩
   all_goals simp only [aligned] at ha
-  case exit => apply Inv.exit (hinv.perm (pipeline_pop hb))
-  case loop => apply Inv.loop (hinv.perm (pipeline_pop hb))
+  case exit => apply Inv.exit (hinv.perm .rfl (pipeline_pop hb))
+  case loop => apply Inv.loop (hinv.perm .rfl (pipeline_pop hb))
   case mg_out i =>
-    have := hinv.merge_out i
+    have := (hinv.perm (List.getElem_cons_eraseIdx_perm i.2).symm .rfl).merge_out
     simp only [pipeline, List.concat_eq_append, List.map_append, List.map_cons, List.map_nil,
       ← List.append_assoc] at this ⊢
     rw [zip_concat (by simp; omega), zip_concat (by simp; omega)]
@@ -431,9 +302,6 @@ The lhs is idle when all its buffers except the mux input list are empty.  On an
 input with internal steps.
 -/
 
-/-- The two possible states of `loop_init` while the lhs is idle. -/
-def init_ok (s : List Bool × Bool) : Prop := s = ([], false) ∨ s = ([false], true)
-
 /-- The idle lhs, with `muxF` waiting on the mux. -/
 def lhsQ (init_s : List Bool × Bool) (muxF : List T) : lhsType :=
   (([], muxF, []), ([], []), ([], []), ([], []), [], init_s)
@@ -474,18 +342,10 @@ theorem flush_exit {x v rest} (h : f x = (v, false)) :
   lhs_step 4; lhs_step 2; lhs_step 3; lhs_step 5; lhs_step 6
   apply existSR.done
 
-theorem flush_loops {i x rest} (h : Loops f i x) :
-    existSR lhsEvaled.internals (lhsL i rest) (lhsL x rest) := by
-  induction h with
-  | refl => apply existSR.done
-  | step _ hf ih => grind [existSR_transitive, flush_continue]
-
-theorem flush {init_s i v rest} (h : init_ok init_s) (hd : Done f i v) :
-    existSR lhsEvaled.internals (lhsQ init_s (i :: rest)) (lhsE v rest) := by
-  obtain ⟨x, hl, hf⟩ := hd
-  have := flush_loops (rest := rest) hl
-  have := flush_exit (rest := rest) hf
-  grind [existSR_transitive, flush_start]
+theorem flush {init_s i v rest} (h : init_ok init_s) (hd : Done f id i v) :
+    existSR lhsEvaled.internals (lhsQ init_s (i :: rest)) (lhsE v rest) :=
+  flush_of (lhsQ := (lhsQ · (i :: rest))) (lhsL := (lhsL · rest)) (lhsE := (lhsE · rest))
+    h hd flush_start (fun _ _ => flush_continue) (fun _ => flush_exit)
 
 /-! ### Internal steps of the right-hand side -/
 
@@ -511,7 +371,7 @@ its mux.  When the rhs outputs the result of the oldest tag, the lhs runs the wh
 
 /-- The rhs state satisfies the invariant for some in-flight tags `ord`, whose inputs wait on the idle lhs. -/
 def φ (s : rhsType) (l : lhsType) : Prop :=
-  ∃ ord init_s, rinv f ord s ∧ init_ok init_s ∧ l = lhsQ init_s (ord.map Prod.snd ++ s.2.2.2.2.1.2.2)
+  ∃ ord init_s, rinv f ord s ∧ init_ok init_s ∧ l = lhsQ init_s (ord.map Prod.snd ++ RState.tgV s)
 
 instance : MatchInterface rhsEvaled lhsEvaled := by
   unfold rhsEvaled lhsEvaled
@@ -559,9 +419,6 @@ theorem refines : rhsEvaled ⊑ lhsEvaled := ⟨inferInstance, φ, refine, refin
 
 The rewrite lowers both sides with the types `(e.types.map ("", ·)).map (·.2)`, which are `e.types`.
 -/
-
-theorem types_eq : (e.types.map ("", ·)).map (·.2) = e.types := by
-  simp [Vector.map_map]
 
 seal lhsLower rhsLower in
 theorem refines' :

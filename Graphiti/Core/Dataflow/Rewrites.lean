@@ -8,6 +8,7 @@ module
 
 /- public import Graphiti.Core.Dataflow.Rewrites.LoopRewrite -/
 public import Graphiti.Core.Dataflow.Rewrites.LoopRewrite2
+public import Graphiti.Core.Dataflow.Rewrites.WhileLoopRewrite
 public import Graphiti.Core.Dataflow.Rewrites.CombineBranch
 public import Graphiti.Core.Dataflow.Rewrites.CombineMux
 public import Graphiti.Core.Dataflow.Rewrites.JoinSplitLoopCond
@@ -53,6 +54,7 @@ namespace Graphiti
 def rewrite_index :=
   rewrites_to_map
     [ LoopRewrite2.rewrite .none
+    , WhileLoopRewrite.rewrite .none
     , CombineBranch.rewrite
     , CombineMux.rewrite
     , JoinSplitLoopCond.rewrite

@@ -42,6 +42,7 @@ Each rewrite lives in its own file under `Graphiti/Core/Dataflow/Rewrites/` and 
 | `branch-pure-mux-right` | `BranchPureMuxRight` | as above, on the other side | as above |
 | `branch-mux-to-pure` | `BranchMuxToPure` | `branch`, `mux`, `fork2`, `pure`, `pure` | `join`, `pure` |
 | `loop-rewrite` | `LoopRewrite2` | `mux`, `fork2`, `branch`, `split`, `pure`, `initBool` | `tag_untagger_val`, `merge2`, `branch`, three `split`, two `join`, `pure` |
+| `while-loop-rewrite` | `WhileLoopRewrite` | as above, plus a `pure` on the way from the `branch` back to the `mux` | `tag_untagger_val`, `merge2`, `branch`, three `split`, two `join`, two `pure` |
 
 ## Rewrites to pure nodes
 
@@ -83,7 +84,7 @@ matcher. Use `targetedRewrite s`, which matches the node named `s`. The oracle p
 `rewrite_loop`, then `reduceRewrites` with `rewrite_fix`. `loadRewrite` runs inside `withUndo`. `pureGeneration` uses
 the pure rewrites, `fork-pure`, `fork-join`, `pure-seq-comp`, `movePureJoin` and `reduceSink`. The oracle step applies
 `join-assoc-left`, `join-assoc-right`, `join-comm` and `join-split-elim` to named nodes. The last step of each loop is
-`loop-rewrite`.
+`loop-rewrite`, or `while-loop-rewrite` if a part of its body is behind the `branch`.
 
 ## Undo index
 
@@ -100,7 +101,7 @@ with `#print axioms`.
 
 | File | Status |
 | --- | --- |
-| `<Rewrite>Correct.lean`, one per rewrite | Complete proof, `<Namespace>.verified_rewrite`. `LoopRewrite2Correct.lean` covers the loop rewrite that the executable applies, for any `initNode`. `ForkRewriteLemmas.lean` holds lemmas shared by the `fork-N` proofs. |
+| `<Rewrite>Correct.lean`, one per rewrite | Complete proof, `<Namespace>.verified_rewrite`. `LoopRewrite2Correct.lean` covers the loop rewrite that the executable applies, for any `initNode`, and `WhileLoopRewriteCorrect.lean` the one for `while` loops. They share the invariant in `TaggedLoop.lean`. `ForkRewriteLemmas.lean` holds lemmas shared by the `fork-N` proofs. |
 | none | `load-rewrite` has no proof. The node type `mc` has no entry in `Env.well_formed`, so the memory controller has no semantics to prove against. |
 | `LoopRewriteCorrect.lean`, `LoopImplementationProof.lean` | Complete proof, `LoopRewrite.verified_rewrite`, of `LoopRewrite.rewrite` from `LoopRewrite.lean` into a ghost right-hand side. Its left-hand side includes two `queue` nodes. |
 | `JoinRewrite.lean` | Contains `sorry` and is not imported by `Rewrites.lean`. |
