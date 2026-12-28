@@ -68,17 +68,17 @@ with modules for the numbers it handed out.
 
 The rewriter names each node after a hash of its port mapping, eight hex digits from
 `PortMapping.hashPortMapping`. The name then follows from the wiring. Rebuilding a graph from a term gives the same
-nodes the same names, with no counter to keep in sync, and `Rewrite.run'` checks afterwards that no two nodes share a
-name. The parser uses the same scheme for input files and keeps a mapping back to the original names, which the
+nodes the same names, with no counter to keep in sync, and `Rewrite.run'` checks that a new node does not take a name
+that is already in use. The parser uses the same scheme for input files and keeps a mapping back to the original names, which the
 executable applies before printing.
 
 ## Reordering costs nothing
 
 One graph lowers to many terms. Products can be regrouped and swapped, and connections can be listed in any order. To
-replace a subgraph, the rewriter needs a term in which that subgraph is a single subterm. `ExprLow.comm_bases` moves
-chosen nodes to the front of the product chain, and `ExprLow.comm_connections'` pushes chosen connections down next to
-the nodes they join.
+prove that replacing a subgraph is correct, we need a term in which that subgraph is a single subterm.
 
-`Graphiti/Core/Graph/ExprLowLemmas.lean` proves that these reorderings preserve refinement, in lemmas such as
-`refines_comm_bases` and `refines_comm_connections'`. The rewriter can shuffle a term as much as it likes and the
-shuffle adds no proof obligation. That is most of the reason the low-level form exists.
+`Graphiti/Core/Graph/SpliceLemmas.lean` proves that such a term means the same as the graph: `nodes_perm` moves the
+chosen nodes to the end of the product chain, and `hoist` pushes the connections between them down next to these nodes.
+The reordering only happens in the proof. The rewriter itself replaces nodes and connections in the high-level form, and
+only lowers the subgraph that it replaces. `ExprLow.comm_bases` and `ExprLow.comm_connections'` do the same reordering on
+a concrete term, with lemmas such as `refines_comm_bases` in `ExprLowLemmas.lean`.

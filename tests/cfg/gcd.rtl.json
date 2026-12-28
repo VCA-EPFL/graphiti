@@ -1,0 +1,16 @@
+{
+"gcd": {
+  "params": [2, 1],
+  "stacksize": 0,
+  "entrypoint": 7,
+  "code": {
+    "7": {"Inop": {"next": 6}},
+    "6": {"Icond": {"cond": {"Ccompimm": {"comp": "Cne", "imm": 0}}, "regs": [1], "true_next": 5, "false_next": 2}},
+    "5": {"Iop": {"operation": "Omove", "regs": [1], "dest": 3, "next": 4}},
+    "4": {"Iop": {"operation": "Omod", "regs": [2, 1], "dest": 1, "next": 3}},
+    "3": {"Iop": {"operation": "Omove", "regs": [3], "dest": 2, "next": 6}},
+    "2": {"Iop": {"operation": "Omove", "regs": [2], "dest": 4, "next": 1}},
+    "1": {"Ireturn": {"reg": 4}}
+  }
+}
+}

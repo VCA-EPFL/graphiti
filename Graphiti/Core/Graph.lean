@@ -13,8 +13,12 @@ public import Graphiti.Core.Graph.ExprHigh
 public import Graphiti.Core.Graph.ExprHighLemmas
 public import Graphiti.Core.Graph.ExprLow
 public import Graphiti.Core.Graph.ExprLowLemmas
+public import Graphiti.Core.Graph.Index
+public import Graphiti.Core.Graph.KeyedList
 public import Graphiti.Core.Graph.Module
 public import Graphiti.Core.Graph.ModuleLemmas
 public import Graphiti.Core.Graph.ModuleReduction
 public import Graphiti.Core.Graph.Region
+public import Graphiti.Core.Graph.Splice
+public import Graphiti.Core.Graph.SpliceLemmas
 public import Graphiti.Core.Graph.WellTyped

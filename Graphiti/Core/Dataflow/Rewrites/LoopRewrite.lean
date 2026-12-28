@@ -7,8 +7,11 @@ Authors: Yann Herklotz
 module
 
 public import Graphiti.Core.Rewriter
+public meta import Graphiti.Core.Rewriter
 public import Graphiti.Core.Graph.ExprHighElaborator
 public import Graphiti.Core.Dataflow.Component
+public import Graphiti.Core.Dataflow.LoopMatchers
+public meta import Graphiti.Core.Dataflow.LoopMatchers
 
 @[expose] public section
 
@@ -218,5 +221,17 @@ def rhsGhostLower (DataS : String):= (@ghost_rhs_extract DataS |>.1).lower_TR.ge
 
 theorem rhs_ghost_type_independent b f b₂ f₂ T [Inhabited b] [Inhabited b₂]
   : (@ghost_rhs b T f).fst = (@ghost_rhs b₂ T f₂).fst := by rfl
+
+namespace Test
+
+/-- info: true -/
+#guard_msgs in
+#eval LoopMatchers.boxBackEdge .none (lhs (.replicate 8 0)) == .ok (["queue"], #v[])
+
+/-- info: true -/
+#guard_msgs in
+#eval LoopMatchers.boxBackEdgeOther .none (lhs (.replicate 8 0)) == .ok (["branch", "queue"], #v[])
+
+end Test
 
 end Graphiti.LoopRewrite

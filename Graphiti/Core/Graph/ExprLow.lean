@@ -50,23 +50,24 @@ variable {Ident Typ}
 variable [DecidableEq Ident]
 variable [DecidableEq Typ]
 
-def ofOption {α ε} (e : ε) : Option α → Except ε α
+/-- The error is only computed if there is no value. -/
+@[macro_inline] def ofOption {α ε} (e : ε) : Option α → Except ε α
 | some o => .ok o
 | none => .error e
 
 @[drunfold] def build_mapping [Repr Ident] (map map' : PortMapping Ident) : Except String (PortMapping Ident) := do
   unless map.input.keysList.isPerm map'.input.keysList do
-    throw s!"build_mapping error: input {map.input.keysList} is not a permutation of {map'.input.keysList}"
+    throw s!"build_mapping error: input {repr map.input.keysList} is not a permutation of {repr map'.input.keysList}"
   unless map.output.keysList.isPerm map'.output.keysList do
-    throw s!"build_mapping error: output {map.output.keysList} is not a permutation of {map'.output.keysList}"
+    throw s!"build_mapping error: output {repr map.output.keysList} is not a permutation of {repr map'.output.keysList}"
   let inputMap ← map.input.foldlM
     (λ (a : PortMap Ident (InternalPort Ident)) k v => do
-      let v' ← ofOption s!"build_mapping error: input: could not find {k} in {map'}" <| map'.input.find? k
+      let v' ← ofOption s!"build_mapping error: input: could not find {repr k} in {map'}" <| map'.input.find? k
       return a.cons v v'
     ) ∅
   let outputMap ← map.output.foldlM
     (λ (a : PortMap Ident (InternalPort Ident)) k v => do
-      let v' ← ofOption s!"build_mapping error: output could not find {k} in {map'}" <| map'.output.find? k
+      let v' ← ofOption s!"build_mapping error: output could not find {repr k} in {map'}" <| map'.output.find? k
       return a.cons v v'
     ) ∅
   return ⟨inputMap, outputMap⟩
@@ -79,8 +80,8 @@ def ofOption {α ε} (e : ε) : Option α → Except ε α
   let (map, int_map) ← e.beq e'
   let o_in_map ← ofOption "beq error: could not find output in map" <| map.output.find? c.output
   let i_in_map ← ofOption "beq error: could not find input in map" <| map.input.find? c.input
-  unless o_in_map = c'.output do throw s!"beq error: o_in_map ({o_in_map}) ≠ c'.output ({c'.output})"
-  unless i_in_map = c'.input do throw s!"beq error: i_in_map ({i_in_map}) ≠ c'.input ({c'.input})"
+  unless o_in_map = c'.output do throw s!"beq error: o_in_map ({repr o_in_map}) ≠ c'.output ({repr c'.output})"
+  unless i_in_map = c'.input do throw s!"beq error: i_in_map ({repr i_in_map}) ≠ c'.input ({repr c'.input})"
   return ( {map with input := map.input.eraseAll c.input, output := map.output.eraseAll c.output}
          , {int_map with input := int_map.input.cons c.input c'.input, output := int_map.output.cons c.output c'.output}
          )
@@ -266,6 +267,15 @@ def mapPorts2 (f g : InternalPort Ident → InternalPort Ident) (e : ExprLow Ide
 @[drunfold]
 def renamePorts (m : ExprLow Ident Typ) (p : PortMapping Ident) : Option (ExprLow Ident Typ) :=
   m.mapPorts2 p.input.bijectivePortRenaming p.output.bijectivePortRenaming
+
+/-- Version of `renamePorts` that computes the renaming only once. -/
+def renamePortsOnce (m : ExprLow Ident Typ) (p : PortMapping Ident) : Option (ExprLow Ident Typ) :=
+  let input := p.input.swaps
+  let output := p.output.swaps
+  m.mapPorts2 (fun i => input.rename i) (fun i => output.rename i)
+
+@[csimp] theorem renamePorts_eq_renamePortsOnce : @renamePorts = @renamePortsOnce := by
+  funext; simp [renamePorts, renamePortsOnce, Batteries.AssocList.bijectivePortRenaming_eq]
 
 def mapInputPorts' (f : InternalPort Ident → InternalPort Ident) : ExprLow Ident Typ → ExprLow Ident Typ
 | .base map typ' => .base ⟨map.input.mapVal (λ _ => f), map.output⟩ typ'

@@ -14,7 +14,8 @@ public import Graphiti.Core.Graph.Region
 /-!
 # Pure, join, split, fork, and operator-to-pure rewrites for `DFGandCFG`
 
-These have the shape of the rewrites in `Graphiti.Core.Dataflow.Rewrites`.
+These have the shape of the rewrites in `Graphiti.Core.Dataflow.Rewrites`.  The nodes are annotated with types and
+functions, and the predicates check that the annotations of connected nodes agree.
 -/
 
 @[expose] public section
@@ -23,163 +24,601 @@ open Batteries (AssocList)
 
 namespace Graphiti.CFG
 
-def typeToDFGandCFG : String × Nat → Option DFGandCFG
-| ("merge", _) => .some <| .dfg .merge
-| ("split", _) => .some <| .dfg .split
-| ("sink", _) => .some <| .dfg .sink
-| ("fork2", _) => .some <| .dfg .fork
-| ("fork1", _) => .some <| .dfg .fork
-| ("fork3", _) => .some <| .dfg .fork
-| ("fork4", _) => .some <| .dfg .fork
-| ("join", _) => .some <| .dfg .join
-| ("pure", _) => .some <| .dfg .pure
-| ("branch", _) => .some <| .dfg .branch
-| ("Read", n) => .some <| .rw (.reads [n])
-| ("Write", n) => .some <| .rw (.writes [n])
-| ("Ccomp Cne", _) => .some <| .dfg (.cond (.Ccomp .Cne))
-| ("Omove", _) => .some <| .dfg .queue
-| ("Inop", _) => .some <| .dfg .queue
-| ("Omod", _) => .some <| .dfg (.op .Omod)
-| ("Ireturn", n) => .some <| .cfg (.Ireturn (.some n))
-| _ => .none
-
-def toDFGandCFG (e : ExprHigh String (String × Nat)) : Option (ExprHigh String DFGandCFG) := do
-  let m ← e.modules.toList.mapM (fun (k, v) => typeToDFGandCFG v.2 >>= fun f => (k, (v.1, f)))
-  return ⟨m.toAssocList, e.connections⟩
-
 def DFGandCFG.JoinAssocL.rewrite : RewriteHigh String DFGandCFG where
-  params := _
-  lhs := fun _ _ => toDFGandCFG (JoinAssocL.lhs_extract default).1 |>.get rfl
-  rhs := fun _ _ => toDFGandCFG (JoinAssocL.rhs_extract default).1 |>.get rfl
+  params := 2
+  lhs := fun l _ => [graphv2|
+      i_0 [io]; i_1 [io]; i_2 [io]; o_out [io];
+
+      join1 [type=$(.dfg (.join (getPair l[0]).1 (getPair l[0]).2))];
+      join2 [type=$(.dfg (.join (getPair l[1]).1 (getPair l[1]).2))];
+
+      i_0 -> join2.in1;
+      i_1 -> join1.in1;
+      i_2 -> join1.in2;
+      join1.out1 -> join2.in2;
+      join2.out1 -> o_out;
+    ]
+  rhs := fun l _ =>
+    let a := (getPair l[1]).1
+    let b := (getPair l[0]).1
+    let c := (getPair l[0]).2
+    [graphv2|
+      i_0 [io]; i_1 [io]; i_2 [io]; o_out [io];
+
+      join1 [type=$(.dfg (.join (.prod a b) c))];
+      join2 [type=$(.dfg (.join a b))];
+      pure [type=$(.dfg (.pure (.prod (.prod a b) c) (.prod a (.prod b c)) .assocR))];
+
+      i_0 -> join2.in1;
+      i_1 -> join2.in2;
+      i_2 -> join1.in2;
+      join2.out1 -> join1.in1;
+      join1.out1 -> pure.in1;
+      pure.out1 -> o_out;
+    ]
+  predicate := fun v => (getPair v[1].type).2 = .prod (getPair v[0].type).1 (getPair v[0].type).2
   name := "join-assoc-l"
 
 def DFGandCFG.JoinAssocR.rewrite : RewriteHigh String DFGandCFG where
-  params := _
-  lhs := fun _ _ => toDFGandCFG (JoinAssocR.lhs_extract default).1 |>.get rfl
-  rhs := fun _ _ => toDFGandCFG (JoinAssocR.rhs_extract default).1 |>.get rfl
+  params := 2
+  lhs := fun l _ => [graphv2|
+      i_0 [io]; i_1 [io]; i_2 [io]; o_out [io];
+
+      join1 [type=$(.dfg (.join (getPair l[0]).1 (getPair l[0]).2))];
+      join2 [type=$(.dfg (.join (getPair l[1]).1 (getPair l[1]).2))];
+
+      i_0 -> join1.in1;
+      i_1 -> join1.in2;
+      i_2 -> join2.in2;
+      join1.out1 -> join2.in1;
+      join2.out1 -> o_out;
+    ]
+  rhs := fun l _ =>
+    let a := (getPair l[0]).1
+    let b := (getPair l[0]).2
+    let c := (getPair l[1]).2
+    [graphv2|
+      i_0 [io]; i_1 [io]; i_2 [io]; o_out [io];
+
+      join1 [type=$(.dfg (.join a (.prod b c)))];
+      join2 [type=$(.dfg (.join b c))];
+      pure [type=$(.dfg (.pure (.prod a (.prod b c)) (.prod (.prod a b) c) .assocL))];
+
+      i_1 -> join2.in1;
+      i_2 -> join2.in2;
+      i_0 -> join1.in1;
+      join2.out1 -> join1.in2;
+      join1.out1 -> pure.in1;
+      pure.out1 -> o_out;
+    ]
+  predicate := fun v => (getPair v[1].type).1 = .prod (getPair v[0].type).1 (getPair v[0].type).2
   name := "join-assoc-r"
 
 def DFGandCFG.JoinComm.rewrite : RewriteHigh String DFGandCFG where
-  params := _
-  lhs := fun _ _ => toDFGandCFG (JoinComm.lhs_extract default).1 |>.get rfl
-  rhs := fun _ _ => toDFGandCFG (JoinComm.rhs_extract default).1 |>.get rfl
+  params := 1
+  lhs := fun l _ => [graphv2|
+      i_0 [io]; i_1 [io]; o_out [io];
+
+      join [type=$(.dfg (.join (getPair l[0]).1 (getPair l[0]).2))];
+
+      i_0 -> join.in1;
+      i_1 -> join.in2;
+      join.out1 -> o_out;
+    ]
+  rhs := fun l _ =>
+    let a := (getPair l[0]).1
+    let b := (getPair l[0]).2
+    [graphv2|
+      i_0 [io]; i_1 [io]; o_out [io];
+
+      join [type=$(.dfg (.join b a))];
+      pure [type=$(.dfg (.pure (.prod b a) (.prod a b) .swap))];
+
+      i_0 -> join.in2;
+      i_1 -> join.in1;
+      join.out1 -> pure.in1;
+      pure.out1 -> o_out;
+    ]
   name := "join-comm"
 
 def DFGandCFG.JoinSplitElim.rewrite : RewriteHigh String DFGandCFG where
-  params := _
-  lhs := fun _ _ => toDFGandCFG (JoinSplitElim.lhs_extract default).1 |>.get rfl
-  rhs := fun _ _ => toDFGandCFG (JoinSplitElim.rhs_extract default).1 |>.get rfl
+  params := 2
+  lhs := fun l _ => [graphv2|
+      i_0 [io]; o_out [io];
+
+      join [type=$(.dfg (.join (getPair l[0]).1 (getPair l[0]).2))];
+      split [type=$(.dfg (.split (getPair l[1]).1 (getPair l[1]).2))];
+
+      i_0 -> split.in1;
+      split.out1 -> join.in1;
+      split.out2 -> join.in2;
+      join.out1 -> o_out;
+    ]
+  rhs := fun l _ =>
+    let t := .prod (getPair l[1]).1 (getPair l[1]).2
+    [graphv2|
+      i_0 [io]; o_out [io];
+
+      join [type=$(.dfg (.pure t t .id))];
+
+      i_0 -> join.in1;
+      join.out1 -> o_out;
+    ]
+  predicate := fun v => getPair v[0].type = getPair v[1].type
   name := "join-split-elim"
 
+/-- Group the first two of three components.  The split `split1` separates the first component from the others, and then
+only from the second one. -/
+def DFGandCFG.SplitAssocL.rewrite : RewriteHigh String DFGandCFG where
+  params := 2
+  lhs := fun _ _ => [graphv2|
+      i [io]; o1 [io]; o2 [io]; o3 [io];
+
+      split1 [type=$(.dfg .split)];
+      split2 [type=$(.dfg .split)];
+
+      i -> split1.in1;
+      split1.out1 -> o1;
+      split1.out2 -> split2.in1;
+      split2.out1 -> o2;
+      split2.out2 -> o3;
+    ]
+  rhs := fun _ _ => [graphv2|
+      i [io]; o1 [io]; o2 [io]; o3 [io];
+
+      pure [type=$(.dfg .pure)];
+      split2 [type=$(.dfg .split)];
+      split1 [type=$(.dfg .split)];
+
+      i -> pure.in1;
+      pure.out1 -> split2.in1;
+      split2.out1 -> split1.in1;
+      split1.out1 -> o1;
+      split1.out2 -> o2;
+      split2.out2 -> o3;
+    ]
+  name := "split-assoc-l"
+
+/-- Group the last two of three components.  The split `split1` separates the last component from the others, and then
+only from the second one. -/
+def DFGandCFG.SplitAssocR.rewrite : RewriteHigh String DFGandCFG where
+  params := 2
+  lhs := fun _ _ => [graphv2|
+      i [io]; o1 [io]; o2 [io]; o3 [io];
+
+      split1 [type=$(.dfg .split)];
+      split2 [type=$(.dfg .split)];
+
+      i -> split1.in1;
+      split1.out1 -> split2.in1;
+      split2.out1 -> o1;
+      split2.out2 -> o2;
+      split1.out2 -> o3;
+    ]
+  rhs := fun _ _ => [graphv2|
+      i [io]; o1 [io]; o2 [io]; o3 [io];
+
+      pure [type=$(.dfg .pure)];
+      split2 [type=$(.dfg .split)];
+      split1 [type=$(.dfg .split)];
+
+      i -> pure.in1;
+      pure.out1 -> split2.in1;
+      split2.out1 -> o1;
+      split2.out2 -> split1.in1;
+      split1.out1 -> o2;
+      split1.out2 -> o3;
+    ]
+  name := "split-assoc-r"
+
+def DFGandCFG.SplitComm.rewrite : RewriteHigh String DFGandCFG where
+  params := 1
+  lhs := fun _ _ => [graphv2|
+      i [io]; o1 [io]; o2 [io];
+
+      split [type=$(.dfg .split)];
+
+      i -> split.in1;
+      split.out1 -> o1;
+      split.out2 -> o2;
+    ]
+  rhs := fun _ _ => [graphv2|
+      i [io]; o1 [io]; o2 [io];
+
+      pure [type=$(.dfg .pure)];
+      split [type=$(.dfg .split)];
+
+      i -> pure.in1;
+      pure.out1 -> split.in1;
+      split.out2 -> o1;
+      split.out1 -> o2;
+    ]
+  name := "split-comm"
+
 def DFGandCFG.PureSeqComp.rewrite : RewriteHigh String DFGandCFG where
-  params := _
-  lhs := fun _ _ => toDFGandCFG (PureSeqComp.lhs_extract default).1 |>.get rfl
-  rhs := fun _ _ => toDFGandCFG (PureSeqComp.rhs default) |>.get rfl
+  params := 2
+  lhs := fun l _ => [graphv2|
+      i_0 [io]; o_out [io];
+
+      puref [type=$(.dfg (.pure (getPure l[0]).1 (getPure l[0]).2.1 (getPure l[0]).2.2))];
+      pureg [type=$(.dfg (.pure (getPure l[1]).1 (getPure l[1]).2.1 (getPure l[1]).2.2))];
+
+      i_0 -> puref.in1;
+      puref.out1 -> pureg.in1;
+      pureg.out1 -> o_out;
+    ]
+  rhs := fun l _ => [graphv2|
+      i_0 [io]; o_out [io];
+
+      pure [type=$(.dfg (.pure (getPure l[0]).1 (getPure l[1]).2.1 (.comp (getPure l[1]).2.2 (getPure l[0]).2.2)))];
+
+      i_0 -> pure.in1;
+      pure.out1 -> o_out;
+    ]
+  predicate := fun v => (getPure v[1].type).1 = (getPure v[0].type).2.1
   name := "pure-seq-comp"
 
 def DFGandCFG.PureJoinLeft.rewrite : RewriteHigh String DFGandCFG where
-  params := _
-  lhs := fun _ _ => toDFGandCFG (PureJoinLeft.lhs_extract default).1 |>.get rfl
-  rhs := fun _ _ => toDFGandCFG (PureJoinLeft.rhs_extract default).1 |>.get rfl
+  params := 2
+  lhs := fun l _ => [graphv2|
+      i_0 [io]; i_1 [io]; o_out [io];
+
+      pure [type=$(.dfg (.pure (getPure l[0]).1 (getPure l[0]).2.1 (getPure l[0]).2.2))];
+      join [type=$(.dfg (.join (getPair l[1]).1 (getPair l[1]).2))];
+
+      i_0 -> pure.in1;
+      i_1 -> join.in2;
+      pure.out1 -> join.in1;
+      join.out1 -> o_out;
+    ]
+  rhs := fun l _ =>
+    let a := (getPure l[0]).1
+    let b := (getPure l[0]).2.1
+    let c := (getPair l[1]).2
+    [graphv2|
+      i_0 [io]; i_1 [io]; o_out [io];
+
+      pure [type=$(.dfg (.pure (.prod a c) (.prod b c) (.map (getPure l[0]).2.2 .id)))];
+      join [type=$(.dfg (.join a c))];
+
+      i_0 -> join.in1;
+      i_1 -> join.in2;
+      join.out1 -> pure.in1;
+      pure.out1 -> o_out;
+    ]
+  predicate := fun v => (getPair v[1].type).1 = (getPure v[0].type).2.1
   name := "pure-join-left"
 
 def DFGandCFG.PureJoinRight.rewrite : RewriteHigh String DFGandCFG where
-  params := _
-  lhs := fun _ _ => toDFGandCFG (PureJoinRight.lhs_extract default).1 |>.get rfl
-  rhs := fun _ _ => toDFGandCFG (PureJoinRight.rhs_extract default).1 |>.get rfl
+  params := 2
+  lhs := fun l _ => [graphv2|
+      i_0 [io]; i_1 [io]; o_out [io];
+
+      pure [type=$(.dfg (.pure (getPure l[0]).1 (getPure l[0]).2.1 (getPure l[0]).2.2))];
+      join [type=$(.dfg (.join (getPair l[1]).1 (getPair l[1]).2))];
+
+      i_0 -> join.in1;
+      i_1 -> pure.in1;
+      pure.out1 -> join.in2;
+      join.out1 -> o_out;
+    ]
+  rhs := fun l _ =>
+    let a := (getPure l[0]).1
+    let b := (getPure l[0]).2.1
+    let c := (getPair l[1]).1
+    [graphv2|
+      i_0 [io]; i_1 [io]; o_out [io];
+
+      pure [type=$(.dfg (.pure (.prod c a) (.prod c b) (.map .id (getPure l[0]).2.2)))];
+      join [type=$(.dfg (.join c a))];
+
+      i_0 -> join.in1;
+      i_1 -> join.in2;
+      join.out1 -> pure.in1;
+      pure.out1 -> o_out;
+    ]
+  predicate := fun v => (getPair v[1].type).2 = (getPure v[0].type).2.1
   name := "pure-join-right"
 
 def DFGandCFG.PureSplitRight.rewrite : RewriteHigh String DFGandCFG where
-  params := _
-  lhs := fun _ _ => toDFGandCFG (PureSplitRight.lhs_extract default).1 |>.get rfl
-  rhs := fun _ _ => toDFGandCFG (PureSplitRight.rhs_extract default).1 |>.get rfl
+  params := 2
+  lhs := fun l _ => [graphv2|
+      i [io]; o1 [io]; o2 [io];
+
+      split [type=$(.dfg (.split (getPair l[0]).1 (getPair l[0]).2))];
+      pure [type=$(.dfg (.pure (getPure l[1]).1 (getPure l[1]).2.1 (getPure l[1]).2.2))];
+
+      i -> split.in1;
+      split.out1 -> o1;
+      pure.out1 -> o2;
+      split.out2 -> pure.in1;
+    ]
+  rhs := fun l _ =>
+    let a := (getPure l[1]).1
+    let b := (getPure l[1]).2.1
+    let c := (getPair l[0]).1
+    [graphv2|
+      i [io]; o1 [io]; o2 [io];
+
+      split [type=$(.dfg (.split c b))];
+      pure [type=$(.dfg (.pure (.prod c a) (.prod c b) (.map .id (getPure l[1]).2.2)))];
+
+      i -> pure.in1;
+      pure.out1 -> split.in1;
+      split.out1 -> o1;
+      split.out2 -> o2;
+    ]
+  predicate := fun v => (getPair v[0].type).2 = (getPure v[1].type).1
   name := "pure-split-right"
 
 def DFGandCFG.PureSplitLeft.rewrite : RewriteHigh String DFGandCFG where
-  params := _
-  lhs := fun _ _ => toDFGandCFG (PureSplitLeft.lhs_extract default).1 |>.get rfl
-  rhs := fun _ _ => toDFGandCFG (PureSplitLeft.rhs_extract default).1 |>.get rfl
+  params := 2
+  lhs := fun l _ => [graphv2|
+      i [io]; o1 [io]; o2 [io];
+
+      split [type=$(.dfg (.split (getPair l[0]).1 (getPair l[0]).2))];
+      pure [type=$(.dfg (.pure (getPure l[1]).1 (getPure l[1]).2.1 (getPure l[1]).2.2))];
+
+      i -> split.in1;
+      pure.out1 -> o1;
+      split.out2 -> o2;
+      split.out1 -> pure.in1;
+    ]
+  rhs := fun l _ =>
+    let a := (getPure l[1]).1
+    let b := (getPure l[1]).2.1
+    let c := (getPair l[0]).2
+    [graphv2|
+      i [io]; o1 [io]; o2 [io];
+
+      split [type=$(.dfg (.split b c))];
+      pure [type=$(.dfg (.pure (.prod a c) (.prod b c) (.map (getPure l[1]).2.2 .id)))];
+
+      i -> pure.in1;
+      pure.out1 -> split.in1;
+      split.out1 -> o1;
+      split.out2 -> o2;
+    ]
+  predicate := fun v => (getPair v[0].type).1 = (getPure v[1].type).1
   name := "pure-split-left"
 
 def DFGandCFG.SplitSinkRight.rewrite : RewriteHigh String DFGandCFG where
-  params := _
-  lhs := fun _ _ => toDFGandCFG (SplitSinkRight.lhs_extract default).1 |>.get rfl
-  rhs := fun _ _ => toDFGandCFG (SplitSinkRight.rhs_extract default).1 |>.get rfl
+  params := 2
+  lhs := fun l _ => [graphv2|
+      i [io]; o [io];
+
+      split [type=$(.dfg (.split (getPair l[0]).1 (getPair l[0]).2))];
+      sink [type=$(.dfg (.sink (getTy l[1])))];
+
+      i -> split.in1;
+      split.out1 -> o;
+      split.out2 -> sink.in1;
+    ]
+  rhs := fun l _ =>
+    let a := (getPair l[0]).1
+    let b := (getPair l[0]).2
+    [graphv2|
+      i [io]; o [io];
+
+      pure [type=$(.dfg (.pure (.prod a b) a .fst))];
+
+      i -> pure.in1;
+      pure.out1 -> o;
+    ]
+  predicate := fun v => getTy v[1].type = (getPair v[0].type).2
   name := "split-sink-right"
 
 def DFGandCFG.SplitSinkLeft.rewrite : RewriteHigh String DFGandCFG where
-  params := _
-  lhs := fun _ _ => toDFGandCFG (SplitSinkRight.lhs_extract default).1 |>.get rfl
-  rhs := fun _ _ => toDFGandCFG (SplitSinkRight.rhs_extract default).1 |>.get rfl
+  params := 2
+  lhs := fun l _ => [graphv2|
+      i [io]; o [io];
+
+      split [type=$(.dfg (.split (getPair l[0]).1 (getPair l[0]).2))];
+      sink [type=$(.dfg (.sink (getTy l[1])))];
+
+      i -> split.in1;
+      split.out2 -> o;
+      split.out1 -> sink.in1;
+    ]
+  rhs := fun l _ =>
+    let a := (getPair l[0]).1
+    let b := (getPair l[0]).2
+    [graphv2|
+      i [io]; o [io];
+
+      pure [type=$(.dfg (.pure (.prod a b) b .snd))];
+
+      i -> pure.in1;
+      pure.out1 -> o;
+    ]
+  predicate := fun v => getTy v[1].type = (getPair v[0].type).1
   name := "split-sink-left"
 
 def DFGandCFG.PureSink.rewrite : RewriteHigh String DFGandCFG where
-  params := _
-  lhs := fun _ _ => toDFGandCFG (PureSink.lhs_extract default).1 |>.get rfl
-  rhs := fun _ _ => toDFGandCFG (PureSink.rhs_extract default).1 |>.get rfl
+  params := 2
+  lhs := fun l _ => [graphv2|
+      i [io];
+
+      pure [type=$(.dfg (.pure (getPure l[0]).1 (getPure l[0]).2.1 (getPure l[0]).2.2))];
+      sink [type=$(.dfg (.sink (getTy l[1])))];
+
+      i -> pure.in1;
+      pure.out1 -> sink.in1;
+    ]
+  rhs := fun l _ => [graphv2|
+      i [io];
+
+      sink [type=$(.dfg (.sink (getPure l[0]).1))];
+
+      i -> sink.in1;
+    ]
+  predicate := fun v => getTy v[1].type = (getPure v[0].type).2.1
   name := "pure-sink"
 
 def DFGandCFG.ForkPure.rewrite : RewriteHigh String DFGandCFG where
-  params := _
-  lhs := fun _ _ => toDFGandCFG (ForkPure.lhs_extract default).1 |>.get rfl
-  rhs := fun _ _ => toDFGandCFG (ForkPure.rhs_extract default).1 |>.get rfl
+  params := 2
+  lhs := fun l _ => [graphv2|
+      i [io]; o1 [io]; o2 [io];
+
+      pure [type=$(.dfg (.pure (getPure l[0]).1 (getPure l[0]).2.1 (getPure l[0]).2.2))];
+      fork [type=$(.dfg (.fork (getTy l[1])))];
+
+      i -> pure.in1;
+      pure.out1 -> fork.in1;
+      fork.out1 -> o1;
+      fork.out2 -> o2;
+    ]
+  rhs := fun l _ =>
+    let p := getPure l[0]
+    [graphv2|
+      i [io]; o1 [io]; o2 [io];
+
+      fork [type=$(.dfg (.fork p.1))];
+      pure1 [type=$(.dfg (.pure p.1 p.2.1 p.2.2))];
+      pure2 [type=$(.dfg (.pure p.1 p.2.1 p.2.2))];
+
+      i -> fork.in1;
+      fork.out1 -> pure1.in1;
+      fork.out2 -> pure2.in1;
+      pure1.out1 -> o1;
+      pure2.out1 -> o2;
+    ]
+  predicate := fun v => getTy v[1].type = (getPure v[0].type).2.1
   name := "fork-pure"
 
 def DFGandCFG.ForkJoin.rewrite : RewriteHigh String DFGandCFG where
-  params := _
-  lhs := fun _ _ => toDFGandCFG (ForkJoin.lhs_extract default).1 |>.get rfl
-  rhs := fun _ _ => toDFGandCFG (ForkJoin.rhs_extract default).1 |>.get rfl
+  params := 2
+  lhs := fun l _ => [graphv2|
+      i1 [io]; i2 [io]; o1 [io]; o2 [io];
+
+      join [type=$(.dfg (.join (getPair l[0]).1 (getPair l[0]).2))];
+      fork [type=$(.dfg (.fork (getTy l[1])))];
+
+      i1 -> join.in1;
+      i2 -> join.in2;
+      join.out1 -> fork.in1;
+      fork.out1 -> o1;
+      fork.out2 -> o2;
+    ]
+  rhs := fun l _ =>
+    let a := (getPair l[0]).1
+    let b := (getPair l[0]).2
+    [graphv2|
+      i1 [io]; i2 [io]; o1 [io]; o2 [io];
+
+      fork1 [type=$(.dfg (.fork a))];
+      fork2 [type=$(.dfg (.fork b))];
+      join1 [type=$(.dfg (.join a b))];
+      join2 [type=$(.dfg (.join a b))];
+
+      i1 -> fork1.in1;
+      i2 -> fork2.in1;
+      fork1.out1 -> join1.in1;
+      fork2.out1 -> join1.in2;
+      fork1.out2 -> join2.in1;
+      fork2.out2 -> join2.in2;
+      join1.out1 -> o1;
+      join2.out1 -> o2;
+    ]
+  predicate := fun v => getTy v[1].type = .prod (getPair v[0].type).1 (getPair v[0].type).2
   name := "fork-join"
 
 def DFGandCFG.ForkToPure.rewrite : RewriteHigh String DFGandCFG where
-  params := _
-  lhs := fun _ _ => toDFGandCFG (PureRewrites.Fork.lhs_extract default).1 |>.get rfl
-  rhs := fun _ _ => toDFGandCFG (PureRewrites.Fork.rhs_extract default).1 |>.get rfl
+  params := 1
+  lhs := fun l _ => [graphv2|
+      i [io]; o1 [io]; o2 [io];
+
+      fork [type=$(.dfg (.fork (getTy l[0])))];
+
+      i -> fork.in1;
+      fork.out1 -> o1;
+      fork.out2 -> o2;
+    ]
+  rhs := fun l _ =>
+    let t := getTy l[0]
+    [graphv2|
+      i [io]; o1 [io]; o2 [io];
+
+      op [type=$(.dfg (.pure t (.prod t t) .dup))];
+      split [type=$(.dfg (.split t t))];
+
+      i -> op.in1;
+      op.out1 -> split.in1;
+      split.out1 -> o1;
+      split.out2 -> o2;
+    ]
   name := "fork-to-pure"
 
-def DFGandCFG.ForkRewrite.rewrite (n : Nat) : RewriteHigh String DFGandCFG :=
-  let lhs : ExprHigh _ _ := ⟨[("fork", (PortMapping.generateTop 1 (n+3), DFGandCFG.dfg .fork))].toAssocList, []⟩
-  let pm := PortMapping.generateTop 1 (n+2) |>.replace ⟨.top, "in1"⟩ ⟨.internal "fork1", "in1"⟩
-  let pm2 := PortMapping.generateTop 1 2 |>.replace ⟨.top, "out2"⟩ ⟨.internal "fork2", "out2"⟩
-  let rhs : ExprHigh _ _ := ⟨[("fork1", (pm, DFGandCFG.dfg .fork)), ("fork2", (pm2, DFGandCFG.dfg .fork))].toAssocList,
-    [⟨⟨.internal "fork2", "out2"⟩, ⟨.internal "fork1", "in1"⟩⟩]⟩
-  {params := 1, lhs := fun _ _ => lhs, rhs := fun _ _ => rhs, name := s!"fork-rewrite-{n}"}
+/-- Replace a node with one input by a pure node.  `node` recovers the node from the matched type. -/
+def unaryToPure (name : String) (node : DFGandCFG → DFGandCFG) (a b : DFGandCFG → Ty) (f : DFGandCFG → Fn) :
+    RewriteHigh String DFGandCFG where
+  params := 1
+  lhs := fun l _ => [graphv2|
+      i [io]; o [io];
+      op [type=$(node l[0])];
+      i -> op.in1;
+      op.out1 -> o;
+    ]
+  rhs := fun l _ => [graphv2|
+      i [io]; o [io];
+      op [type=$(.dfg (.pure (a l[0]) (b l[0]) (f l[0])))];
+      i -> op.in1;
+      op.out1 -> o;
+    ]
+  name := name
 
-def DFGandCFG.OpToPure.rewrite (n : Nat) : RewriteHigh String DFGandCFG :=
-  let lhs (v : Vector DFGandCFG 1) : ExprHigh _ _ := ⟨[("op", (PortMapping.generateTop (n+1) 1, DFGandCFG.dfg (.op (getOp v[0]))))].toAssocList, []⟩
-  if n != 0 then
-    let pm := PortMapping.generateTop 1 1 |>.replace ⟨.top, "in1"⟩ ⟨.internal "op", "in1"⟩
-    let pm2 := PortMapping.generateTop (n+1) 1 |>.replace ⟨.top, "out1"⟩ ⟨.internal "join", "out1"⟩
-    let rhs : ExprHigh _ _ := ⟨[("op", (pm, DFGandCFG.dfg .pure)), ("join", (pm2, DFGandCFG.dfg .join))].toAssocList,
-      [⟨⟨.internal "join", "out1"⟩, ⟨.internal "op", "in1"⟩⟩]⟩
-    {params := 1, lhs := fun l _ => lhs l, rhs := fun _ _ => rhs, name := s!"op-to-pure-{n}"}
-  else
-    let rhs : ExprHigh _ _ := ⟨[("op", (PortMapping.generateTop (n+1) 1, DFGandCFG.dfg .pure))].toAssocList, []⟩
-    {params := 1, lhs := fun l _ => lhs l, rhs := fun _ _ => rhs, name := s!"op-to-pure-{n}"}
+/-- Replace a node with two inputs by a pure node that is applied to the pair of the inputs. -/
+def binaryToPure (name : String) (node : DFGandCFG → DFGandCFG) (a b c : DFGandCFG → Ty) (f : DFGandCFG → Fn) :
+    RewriteHigh String DFGandCFG where
+  params := 1
+  lhs := fun l _ => [graphv2|
+      i1 [io]; i2 [io]; o [io];
+      op [type=$(node l[0])];
+      i1 -> op.in1;
+      i2 -> op.in2;
+      op.out1 -> o;
+    ]
+  rhs := fun l _ => [graphv2|
+      i1 [io]; i2 [io]; o [io];
+      op [type=$(.dfg (.pure (.prod (a l[0]) (b l[0])) (c l[0]) (f l[0])))];
+      join [type=$(.dfg (.join (a l[0]) (b l[0])))];
+      i1 -> join.in1;
+      i2 -> join.in2;
+      join.out1 -> op.in1;
+      op.out1 -> o;
+    ]
+  name := name
 
-def DFGandCFG.TupleToPure.rewrite (n : Nat) : RewriteHigh String DFGandCFG :=
-  let lhs (v : Vector DFGandCFG 1) : ExprHigh _ _ := ⟨[("op", (PortMapping.generateTop (n+1) 1, DFGandCFG.dfg (.tuple (getTuple v[0]))))].toAssocList, []⟩
-  if n != 0 then
-    let pm := PortMapping.generateTop 1 1 |>.replace ⟨.top, "in1"⟩ ⟨.internal "op", "in1"⟩
-    let pm2 := PortMapping.generateTop (n+1) 1 |>.replace ⟨.top, "out1"⟩ ⟨.internal "join", "out1"⟩
-    let rhs : ExprHigh _ _ := ⟨[("op", (pm, DFGandCFG.dfg .pure)), ("join", (pm2, DFGandCFG.dfg .join))].toAssocList,
-      [⟨⟨.internal "join", "out1"⟩, ⟨.internal "op", "in1"⟩⟩]⟩
-    {params := 1, lhs := fun l _ => lhs l, rhs := fun _ _ => rhs, name := s!"tup-to-pure-{n}"}
-  else
-    let rhs : ExprHigh _ _ := ⟨[("op", (PortMapping.generateTop (n+1) 1, DFGandCFG.dfg .pure))].toAssocList, []⟩
-    {params := 1, lhs := fun l _ => lhs l, rhs := fun _ _ => rhs, name := s!"tup-to-pure-{n}"}
+/-- The types of the arguments and of the result. -/
+def TupOperation.types : TupOperation → List Ty × Ty
+| .take n size => ([.tup size], .tup n)
+| .drop n size => ([.tup size], .tup (size - n))
+| .at _ size => ([.tup size], .val)
+| .set _ size => ([.tup size, .val], .tup size)
+| .append m n => ([.tup m, .tup n], .tup (m + n))
 
-def DFGandCFG.CondToPure.rewrite (n : Nat) : RewriteHigh String DFGandCFG :=
-  let lhs (v : Vector DFGandCFG 1) : ExprHigh _ _ := ⟨[("op", (PortMapping.generateTop (n+1) 1, DFGandCFG.dfg (.cond (getIcond v[0]))))].toAssocList, []⟩
-  if n != 0 then
-    let pm := PortMapping.generateTop 1 1 |>.replace ⟨.top, "in1"⟩ ⟨.internal "op", "in1"⟩
-    let pm2 := PortMapping.generateTop (n+1) 1 |>.replace ⟨.top, "out1"⟩ ⟨.internal "join", "out1"⟩
-    let rhs : ExprHigh _ _ := ⟨[("op", (pm, DFGandCFG.dfg .pure)), ("join", (pm2, DFGandCFG.dfg .join))].toAssocList,
-      [⟨⟨.internal "join", "out1"⟩, ⟨.internal "op", "in1"⟩⟩]⟩
-    {params := 1, lhs := fun l _ => lhs l, rhs := fun _ _ => rhs, name := s!"cond-to-pure-{n}"}
-  else
-    let rhs : ExprHigh _ _ := ⟨[("op", (PortMapping.generateTop (n+1) 1, DFGandCFG.dfg .pure))].toAssocList, []⟩
-    {params := 1, lhs := fun l _ => lhs l, rhs := fun _ _ => rhs, name := s!"cond-to-pure-{n}"}
+def DFGandCFG.OpToPure1.rewrite : RewriteHigh String DFGandCFG :=
+  unaryToPure "op-to-pure-1" (fun t => .dfg (.op (getOp t))) (fun _ => .val) (fun _ => .val) (fun t => .op (getOp t))
+
+def DFGandCFG.OpToPure2.rewrite : RewriteHigh String DFGandCFG :=
+  binaryToPure "op-to-pure-2" (fun t => .dfg (.op (getOp t))) (fun _ => .val) (fun _ => .val) (fun _ => .val)
+    (fun t => .op (getOp t))
+
+def DFGandCFG.CondToPure1.rewrite : RewriteHigh String DFGandCFG :=
+  unaryToPure "cond-to-pure-1" (fun t => .dfg (.cond (getIcond t))) (fun _ => .val) (fun _ => .bool)
+    (fun t => .cond (getIcond t))
+
+def DFGandCFG.CondToPure2.rewrite : RewriteHigh String DFGandCFG :=
+  binaryToPure "cond-to-pure-2" (fun t => .dfg (.cond (getIcond t))) (fun _ => .val) (fun _ => .val) (fun _ => .bool)
+    (fun t => .cond (getIcond t))
+
+def DFGandCFG.TupleToPure1.rewrite : RewriteHigh String DFGandCFG :=
+  unaryToPure "tup-to-pure-1" (fun t => .dfg (.tuple (getTuple t))) (fun t => (getTuple t).types.1.headD default)
+    (fun t => (getTuple t).types.2) (fun t => .tup (getTuple t))
+
+def DFGandCFG.TupleToPure2.rewrite : RewriteHigh String DFGandCFG :=
+  binaryToPure "tup-to-pure-2" (fun t => .dfg (.tuple (getTuple t))) (fun t => (getTuple t).types.1.headD default)
+    (fun t => (getTuple t).types.1.tail.headD default) (fun t => (getTuple t).types.2) (fun t => .tup (getTuple t))
 
 def movePureJoin : RWTree (RewriteHigh String DFGandCFG) :=
   .fix (.base DFGandCFG.PureJoinLeft.rewrite)
@@ -197,13 +636,9 @@ def normPure : RWTree (RewriteHigh String DFGandCFG) := .fix <|
   ++ movePureJoin
   ++ reduceSink
 
-def DFGandCFG.forkRewrites := RWTree.fix <|
-  List.range 7 |>.reverse |>.map DFGandCFG.ForkRewrite.rewrite |>.toRWTreeFix |>.get rfl
-
 def nodesToPure : RWTree (RewriteHigh String DFGandCFG) :=
-  (List.range 2 |>.reverse |>.map DFGandCFG.OpToPure.rewrite)
-  ++ (List.range 2 |>.reverse |>.map DFGandCFG.CondToPure.rewrite)
-  ++ (List.range 2 |>.reverse |>.map DFGandCFG.TupleToPure.rewrite)
+  [DFGandCFG.OpToPure2.rewrite, DFGandCFG.OpToPure1.rewrite, DFGandCFG.CondToPure2.rewrite, DFGandCFG.CondToPure1.rewrite,
+    DFGandCFG.TupleToPure2.rewrite, DFGandCFG.TupleToPure1.rewrite]
   |>.toRWTreeFix |>.get rfl
 
 def moveForkUp : RWTree (RewriteHigh String DFGandCFG) := .fix <|
@@ -212,10 +647,11 @@ def moveForkUp : RWTree (RewriteHigh String DFGandCFG) := .fix <|
 def forkToPure : RWTree (RewriteHigh String DFGandCFG) :=
   .fix (.base DFGandCFG.ForkToPure.rewrite)
 
-def preprocessRewrites (g : ExprHigh String DFGandCFG) (slice : GraphSlice) : RWTree (Rewrite String DFGandCFG) :=
-  (fun r => let r := r.lower; r.withPattern fun g =>
-      let nodes := (regionToNodes g slice |>.getD [])
-      ofOption' (.error "could not extract nodes") (g.extract nodes) >>= fun x => r.pattern x.1)
-  <$> .seq nodesToPure (.seq moveForkUp forkToPure)
+/--
+Turn all nodes of a region into pure nodes, joins and splits.  The forks are not moved to the input of the region with
+`moveForkUp` first, because this copies every node in front of them, so that the size of the region is exponential.
+-/
+def preprocessRewrites (slice : GraphSlice) : RWTree (Rewrite String DFGandCFG) :=
+  (restrictToRegion slice ·.lower) <$> .seq nodesToPure forkToPure
 
 end Graphiti.CFG

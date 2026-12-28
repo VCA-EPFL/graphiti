@@ -8,8 +8,8 @@ weight = 40
 +++
 
 `Dataflow.lean` turns a Dynamatic circuit into one whose loops can hold several iterations at once. The change itself
-is a single rewrite, `loop-rewrite`. Almost everything else in the file brings the circuit into the one shape that
-rewrite can match. This page follows a circuit through the default pipeline.
+is a single rewrite, `loop-rewrite` or `while-loop-rewrite`. Almost everything else in the file brings the circuit into
+the one shape that this rewrite can match. This page follows a circuit through the default pipeline.
 
 ## The goal
 
@@ -24,6 +24,10 @@ front of it. Each value entering the loop gets a tag, which travels with it thro
 from different iterations can pass each other inside the loop, and the untagger releases finished results in the order
 their inputs arrived.
 
+This is the shape of a `do ... while` loop, whose whole body is in front of the `branch`. A `while` loop only computes
+its condition there, and the rest of its body is on the way from the `branch` back to the `mux`, the back edge.
+`WhileLoopRewrite.rewrite` matches such a loop once both parts are a single `pure` node each.
+
 The hard part is getting the body into a single `pure` node, and that is what the stages below do.
 
 ## Preparing the input
@@ -35,7 +39,8 @@ types to Graphiti types, and every node type gets its own number.
 
 ## Normalising the loop
 
-The first subsection of the progress output starts with `normaliseLoop`:
+The first section of the progress output runs `normaliseLoop` on the whole graph. It runs once, before the first loop is
+rewritten, because it is not undone and must not touch a loop that is already rewritten:
 
 - `forkRewrites` splits every wide fork into a chain of `fork2` nodes.
 - `combineRewrites` merges `mux` nodes that share a select signal into one `mux` over pairs, with `join` and `split`
@@ -45,8 +50,9 @@ The first subsection of the progress output starts with `normaliseLoop`:
 - `reduceRewrites` removes a `split` followed by a `join`, leaving a `queue`, and absorbs queues in front of joins and
   muxes.
 
-Still in that subsection, `pureGeneration` runs on the regions found by `BranchPureMuxLeft` and `BranchPureMuxRight`,
-the two sides of each conditional inside the body. This also runs under `withUndo`.
+Then there is one section for every loop. In its first subsection, `pureGeneration` runs on the regions found by
+`BranchPureMuxLeft` and `BranchPureMuxRight`, the two sides of each conditional inside the body. This runs under
+`withUndo`.
 
 ## Turning components into pure nodes
 
@@ -83,10 +89,17 @@ The second subsection of the progress output runs the oracle on both sides of ea
 conditionals into the body with `branch-pure-mux-left`, `branch-pure-mux-right` and `branch-mux-to-pure`, and then runs
 `pureGeneration` and the oracle once more on the whole loop body. All of it runs under `withUndo`.
 
+If the back edge has nodes, another subsection does the same for them: `boxBackEdge` finds the region, and
+`boxBackEdgeOther` passes it to the oracle in parts, starting with the last one.
+
+A region that contains anything else than `pure`, `split` and `join` nodes at this point, such as an inner loop, cannot
+be reduced. The tool prints a warning and the loop still executes in order.
+
 ## The loop rewrite
 
-With the body reduced to one `pure` node, the third subsection applies `LoopRewrite2.rewrite` to the ring around the
-current `initBool` node. It does not run under `withUndo`, so the tagged loop stays.
+With the body reduced to one `pure` node, the last subsection applies `LoopRewrite2.rewrite` to the ring around the
+current `initBool` node, or `WhileLoopRewrite.rewrite` if there is a second `pure` node on the back edge. It does not run
+under `withUndo`, so the tagged loop stays.
 
 ## Rebuilding the body
 

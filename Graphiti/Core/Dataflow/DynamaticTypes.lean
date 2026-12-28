@@ -66,6 +66,7 @@ def dynamatic_types : AssocList String (String × List (Option Nat) × List (Opt
   , ("output5", ("Exit", [.none, .none, .none, .none, .none], [.some 0]))
   , ("outputBool5", ("Exit", [.none, .none, .none, .none, .none], [.some 1]))
   , ("sink", ("Sink", [.none], []))
+  , ("queue", ("Queue", [.none], [.none]))
   , ("constantNat", ("Constant", [.some 0], [.some 32]))
   , ("constantBool", ("Constant", [.some 0], [.some 1]))
   , ("initBool", ("Init", [.some 1], [.some 1]))

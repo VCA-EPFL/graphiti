@@ -7,6 +7,7 @@ Authors: Yann Herklotz
 module
 
 public import Graphiti.Core.Dataflow.Rewrites.LoopRewrite2
+public import Graphiti.Core.Dataflow.Rewrites.WhileLoopRewrite
 public import Graphiti.Core.Dataflow.Rewrites.CombineBranch
 public import Graphiti.Core.Dataflow.Rewrites.CombineMux
 public import Graphiti.Core.Dataflow.Rewrites.JoinSplitLoopCond
@@ -51,6 +52,7 @@ namespace Graphiti
 def rewrite_index :=
   rewrites_to_map
     [ LoopRewrite2.rewrite .none
+    , WhileLoopRewrite.rewrite .none
     , CombineBranch.rewrite
     , CombineMux.rewrite
     , JoinSplitLoopCond.rewrite
@@ -108,7 +110,7 @@ The reverseRewrites function will look through the runtime trace and identify th
 -/
 def reverseRewrites (g : ExprHigh String (String × Nat)) : RewriteResult' String (String × Nat) ExprHigh := do
   let st ← get
-  let st_worklist := st.1.reverse.tail.filter (fun rinfo => rinfo.type != .debug)
+  let st_worklist := st.runtime_trace.toList.reverse.filter (fun rinfo => rinfo.type != .debug)
 
   let (_, _, st_worklist_to_be_inverted) := st_worklist.foldl (λ (reverse?, curr, list) entry =>
       if reverse? then

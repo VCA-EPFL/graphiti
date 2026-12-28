@@ -29,6 +29,10 @@ name = "Graphiti"
 name = "graphiti"
 root = "Dataflow"
 
+[[lean_exe]]
+name = "graphiti-cfg"
+root = "CFGToDFG"
+
 [[lean_lib]]
 name = "GraphitiCore"
 globs = ["Graphiti.Core.+"]

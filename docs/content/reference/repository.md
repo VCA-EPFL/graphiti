@@ -13,13 +13,14 @@ weight = 90
 | --- | --- |
 | `Graphiti.lean` | Root of the default `Graphiti` library. Imports `Graphiti.Core.Graph` and `Graphiti.Core.Dataflow`. |
 | `Dataflow.lean` | Source of the `graphiti` executable. |
+| `CFGToDFG.lean` | Source of the `graphiti-cfg` executable. |
 | `Graphiti/Core/` | Reusable definitions and proofs. |
 | `Graphiti/Projects/` | One file or directory per research effort. |
 | `Graphiti/Experimental/` | Work in progress. Not part of any Lake target and not guaranteed to build. |
 | `GraphitiTest/` | `#guard_msgs` tests. |
-| `scripts/` | Python conversion between Dynamatic and Graphiti DOT files. |
+| `scripts/` | Python conversion between Dynamatic and Graphiti DOT files, and a simulator for them. |
 | `benchmarks/dynamatic/` | Dynamatic circuits, their JSON settings and a Makefile that runs Graphiti on them. |
-| `tests/` | Sample DOT graphs. No target uses them. |
+| `tests/` | Sample DOT graphs, and CompCert RTL programs in `tests/cfg/` (used by `GraphitiTest/Projects/CFG.lean`). |
 | `examples/` | A Bluespec simulation comparing a static and a dynamic arbiter. |
 | `docs/` | This manual, a Hugo site. |
 | `bin/` | Created by `make build-exe` to hold `graphiti_oracle`. Ignored by git. |
@@ -39,6 +40,7 @@ weight = 90
 | `GraphitiProjects` | library | Modules matching `Graphiti.Projects.+`. |
 | `GraphitiTest` | library, test driver | Modules matching `GraphitiTest.+`. |
 | `graphiti` | executable | Root module `Dataflow`. |
+| `graphiti-cfg` | executable | Root module `CFGToDFG`. |
 
 `lakefile.toml` sets `autoImplicit = false` for every target and turns off a number of linters. The only dependency
 is mathlib, pinned to the same tag as the Lean version.
@@ -58,6 +60,8 @@ is mathlib, pinned to the same tag as the Lean version.
 | `Graph/ModuleReduction.lean` | `def_module`, `dr_reduce_module` and the simprocs behind them. |
 | `Graph/ExprLow.lean`, `Graph/ExprLowLemmas.lean` | `ExprLow`, its operations, `build_module` and the proofs that reordering preserves refinement. |
 | `Graph/ExprHigh.lean`, `Graph/ExprHighLemmas.lean` | `ExprHigh`, conversion to and from `ExprLow`, and naming. |
+| `Graph/KeyedList.lean`, `Graph/Index.lean` | O(1) keyed lists and indexed graph lookups (`GraphLookup`, `GraphIndex`, `IndexedGraph`). |
+| `Graph/Splice.lean`, `Graph/SpliceLemmas.lean` | Subgraph splicing on indexed graphs and its correctness proofs. |
 | `Graph/ExprHighElaborator.lean` | The `[graph| ... ]` syntax. |
 | `Graph/Environment.lean` | `Env` and `FinEnv`. |
 | `Graph/WellTyped.lean` | Well-typedness of graph expressions. |
@@ -67,6 +71,8 @@ is mathlib, pinned to the same tag as the Lean version.
 | `Dataflow/DotParser.lean` | DOT parser. |
 | `Dataflow/DynamaticTypes.lean` | Table between Dynamatic and Graphiti node types. |
 | `Dataflow/DynamaticPrinter.lean` | Dynamatic DOT printer. |
+| `Dataflow/BluespecPackage.lean` | Printer for complete Bluespec packages, used by `--bluespec`. |
+| `Dataflow/BufferPlacement.lean` | Placement of buffers for the Bluespec package. |
 | `Dataflow/BluespecPrinter.lean` | DOT printer with Bluespec types, used by `--bluespec-dot`. |
 | `Dataflow/TypeExpr.lean` | Type and value expressions and a parser for type strings. |
 | `Dataflow/InferTypes.lean` | Union-find inference of port types. |
@@ -100,5 +106,6 @@ for `ExprHigh`. The directory `README.md` says the files are not guaranteed to b
 | `dynamatic-to-graphiti.py` | Prepares a Dynamatic graph for Graphiti. Options `--output` and `--mux-ids`. |
 | `graphiti-to-dynamatic.py` | Converts a Graphiti graph back for Dynamatic. Options `--output` and `--tags`. |
 | `graphiti_conv.py` | Shared helpers for reading and writing DOT with `pydot` and `networkx`. |
+| `simulate-dot.py` | Runs a circuit in DOT, before or after `graphiti`, on a stream of calls. It only needs the standard library. See `--help`. |
 | `dynamatic-to-graphiti.md` | Manual checklist of the changes the first script makes. |
 | `notes.org` | Notes on benchmarks that did not convert. |

@@ -50,9 +50,17 @@ instance `inst` it belongs to and a port `name` of that instance.
 structure InternalPort (Ident : Type _) where
   inst : InstIdent Ident
   name : Ident
-deriving Repr, Hashable, Ord, Inhabited, DecidableEq
+deriving Repr, Hashable, Ord, Inhabited
 
 attribute [drcompute] InternalPort.mk.injEq
+
+/-- Ports are compared all the time, so this is inlined to compare the identifiers directly. -/
+@[inline] def InternalPort.decEq {Ident} [DecidableEq Ident] : (a b : InternalPort Ident) → Decidable (a = b)
+| ⟨.top, n⟩, ⟨.top, n'⟩ => decidable_of_iff (n = n') (by simp)
+| ⟨.internal i, n⟩, ⟨.internal i', n'⟩ => decidable_of_iff (i = i' ∧ n = n') (by simp)
+| ⟨.top, _⟩, ⟨.internal _, _⟩ | ⟨.internal _, _⟩, ⟨.top, _⟩ => isFalse (by simp)
+
+@[inline] instance {Ident} [DecidableEq Ident] : DecidableEq (InternalPort Ident) := InternalPort.decEq
 
 @[drcomponents]
 def InternalPort.map {α β} (f : α → β) : InternalPort α → InternalPort β
@@ -149,9 +157,6 @@ instance {Ident} [FromString Ident] [Lean.FromJson Ident] : Lean.FromJson (PortM
     let o ← a.getObjVal? "output" >>= Lean.fromJson?
     return PortMapping.mk i o
 
-instance (Ident) [Repr Ident] : ToString (InternalPort Ident) where
-  toString i := repr i |>.pretty
-
 instance (Ident) [Repr Ident] : ToString (PortMapping Ident) where
   toString i := repr i |>.pretty
 
@@ -177,8 +182,9 @@ def canonPortMapping [LE Ident] [DecidableLE Ident] (i : PortMapping Ident) : Po
   , (List.mergeSort (le := fun a b => a.1.2 ≤ b.1.2) i.output.toList).toAssocList
   ⟩
 
+/-- The name of a node with these ports.  It contains the whole hash, because two nodes must not get the same name. -/
 def hashPortMapping [Hashable Ident] [LE Ident] [DecidableLE Ident] (i : PortMapping Ident) : String :=
-  hash (canonPortMapping i) |>.toBitVec |>.toHex |>.take 8 |>.copy
+  hash (canonPortMapping i) |>.toBitVec |>.toHex
 
 def generateRenamingPortMap [DecidableEq Ident] (p1 p2 : PortMap Ident (InternalPort Ident))
     : Option (PortMap Ident (InternalPort Ident)) :=

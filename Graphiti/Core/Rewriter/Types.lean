@@ -9,6 +9,7 @@ module
 public import Lean.Data.Json
 
 public import Graphiti.Core.Graph.ExprHigh
+public import Graphiti.Core.Graph.Splice
 public import Graphiti.Core.Graph.WellTyped
 
 /-!
@@ -120,13 +121,15 @@ instance [Repr Ident] [Repr Typ] [Lean.ToJson Ident] [Lean.ToJson Typ] [ToString
       ]
 
 variable (Ident Typ) in
-@[simp] abbrev RuntimeTrace := List (RuntimeEntry Ident Typ)
+@[simp] abbrev RuntimeTrace := Array (RuntimeEntry Ident Typ)
 
 variable (Ident Typ) in
 structure RewriteState where
   runtime_trace : RuntimeTrace Ident Typ
   fresh_prefix : Nat
   fresh_type : Typ
+  /-- Store the graphs in the log.  A log with the graphs before and after every rewrite needs a lot of memory. -/
+  log_graphs : Bool := true
 deriving Repr, Inhabited, DecidableEq
 
 variable (Ident Typ) in
@@ -170,6 +173,9 @@ deriving Repr, Inhabited, DecidableEq
 structure Rewrite where
   params : Nat
   pattern : Pattern Ident Typ params
+  /-- The pattern for a graph that is only accessed with functions to look up its nodes, which may be faster than `pattern`. -/
+  search : GraphLookup Ident Typ → RewriteResultSL (List Ident × Vector Typ params) := fun l => pattern (l.graph ())
+  search_eq : ∀ l g, l.For g → search l = pattern g := by intro _ _ h; cases h.graph; rfl
   rewrite : Vector Typ params → Typ → DefiniteRewrite Ident Typ
   transformedNodes : List (Option (PortMapping Ident)) := []
   addedNodes : List (PortMapping Ident) := []
@@ -180,8 +186,11 @@ structure Rewrite where
 variable {Ident Typ}
 
 /-- Use another pattern for a rewrite. -/
-def Rewrite.withPattern (rw : Rewrite Ident Typ) (pattern : Pattern Ident Typ rw.params) : Rewrite Ident Typ :=
-  { rw with pattern }
+def Rewrite.withPattern (rw : Rewrite Ident Typ) (pattern : Pattern Ident Typ rw.params)
+    (search : GraphLookup Ident Typ → RewriteResultSL (List Ident × Vector Typ rw.params) := fun l => pattern (l.graph ()))
+    (search_eq : ∀ l g, l.For g → search l = pattern g := by intro _ _ h; cases h.graph; rfl) : Rewrite Ident Typ :=
+  { rw with pattern, search, search_eq }
+
 variable [Inhabited Ident]
 variable [Inhabited Typ]
 
@@ -198,30 +207,22 @@ def errorIfDone {α σ} (s : String) (rw : EStateM RewriteError σ α) : EStateM
 
 def addRuntimeEntry (rinfo : RuntimeEntry Ident Typ) : RewriteResult Ident Typ Unit := do
   let l ← EStateM.get
-  EStateM.set <| ⟨l.1.concat rinfo, l.2, l.3⟩
-
-def incrFreshType (f : Typ → Typ) : RewriteResult Ident Typ Unit := do
-  let l ← EStateM.get
-  EStateM.set <| ⟨l.1, l.2, f l.3⟩
+  EStateM.set <| { l with runtime_trace := l.runtime_trace.push rinfo }
 
 def addRuntimeMarker (s : String) : RewriteResult Ident Typ Unit := do
   let l ← EStateM.get
-  EStateM.set <| ⟨l.1.concat (RuntimeEntry.marker s), l.2, l.3⟩
-
-def rmRuntimeEntry : RewriteResult Ident Typ Unit := do
-  let l ← EStateM.get
-  EStateM.set <| ⟨l.1.dropLast, l.2, l.3⟩
-
-def updRuntimeEntry (f : RuntimeEntry Ident Typ → RuntimeEntry Ident Typ) : RewriteResult Ident Typ Unit := do
-  let l ← EStateM.get
-  let last ← ofOption (.error "last element in RewriteResult not available") <| l.1.getLast?
-  EStateM.set <| ⟨l.1.dropLast.concat (f last), l.2, l.3⟩
+  EStateM.set <| { l with runtime_trace := l.runtime_trace.push (RuntimeEntry.marker s) }
 
 def updFreshPrefix : RewriteResult Ident Typ Unit := do
   let l ← EStateM.get
-  EStateM.set ⟨l.1, l.2+1, l.3⟩
+  EStateM.set { l with fresh_prefix := l.fresh_prefix + 1 }
 
-def EStateM.guard {ε σ} (e : ε) (b : Bool) : EStateM ε σ Unit :=
+/-- The error is only computed if the check fails. -/
+@[macro_inline] def EStateM.guard {ε σ} (e : ε) (b : Bool) : EStateM ε σ Unit :=
   if b then pure () else EStateM.throw e
+
+/-- The error is only computed if the check fails. -/
+@[macro_inline] def Except.guard {ε} (e : ε) (b : Bool) : Except ε Unit :=
+  if b then .ok () else .error e
 
 end Graphiti

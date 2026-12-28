@@ -6,7 +6,9 @@ Authors: Yann Herklotz
 
 module
 
+public import Graphiti.Core.Dataflow.BluespecPackage
 public import Graphiti.Core.Dataflow.BluespecPrinter
+public import Graphiti.Core.Dataflow.BufferPlacement
 public import Graphiti.Core.Dataflow.Component
 public import Graphiti.Core.Dataflow.DotParser
 public import Graphiti.Core.Dataflow.DynamaticPrinter

@@ -11,7 +11,8 @@ public import Graphiti.Core.Rewriter.Engine
 /-!
 # Compositional rewrite trees (`RWTree`)
 
-Provides a small strategy DSL for composing rewrites sequentially (`seq`), with fallback (`par`), or to fixpoint (`fix`).
+Provides a small strategy DSL for composing rewrites sequentially (`seq`), with fallback (`par`), or to fixpoint
+(`fix`).
 -/
 
 @[expose] public section
@@ -72,29 +73,36 @@ def RWTree.execFuel {α β i} (runSingle : β → Rewrite i α → RewriteResult
     | _ => .error (.error "ran out of fuel") s'
   | .ok (.inr g') s' => .ok (.inr g') s'
 
-def computeOverSum {β α a b} (f : β → α → RewriteResult a b β) : β → α → RewriteResult a b (Sum β β) :=
-  fun a b s =>
-    match f a b s with
-    | .ok x y => .ok (.inl x) y
-    | .error .done y => .ok (.inr a) y
-    | .error x y => .error x y
-
 def computeUnderSum {β} {γ : Type _ → Type _} [Functor γ] (f : β → γ (Sum β β)) : β → γ β :=
   fun a => getVal <$> f a
 
-def RWTree.exec {α} [DecidableEq α] [Repr α] (g : ExprHigh String α) (r : RWTree (Rewrite String α))
-    : RewriteResult' String α ExprHigh :=
-  (computeUnderSum <| r.execFuel (computeOverSum Rewrite.run') 100000) g
+def RWTree.execWithFuel {α} [Inhabited α] [DecidableEq α] [Repr α] (fuel : Nat) (g : IndexedGraph α)
+    (r : RWTree (Rewrite String α)) : RewriteResult String α (IndexedGraph α) :=
+  (computeUnderSum <| r.execFuel (fun g rw => rw.tryRun g) fuel) g
 
-def rewriteAndUpd {α β} [DecidableEq β] [Repr β] (upd : AssocList String (Option String) → α → RewriteResult String β α) (ru : ExprHigh String β × α) (rw : Rewrite String β)
-  : RewriteResult String β (ExprHigh String β × α) := do
-  let g' ← rw.run' ru.1
-  let st' ← update_state upd ru.2
-  return (g', st')
+def RWTree.exec {α} [Inhabited α] [DecidableEq α] [Repr α] (g : IndexedGraph α) (r : RWTree (Rewrite String α))
+    : RewriteResult String α (IndexedGraph α) :=
+  r.execWithFuel 100000 g
 
-def RWTree.execUpd {α β} [DecidableEq α] [Repr α]
-    (upd : AssocList String (Option String) → β → RewriteResult String α β) (r : RWTree (Rewrite String α)) :=
-  (computeUnderSum <| r.execFuel (computeOverSum (rewriteAndUpd upd)) 100000)
+/-- Apply a rewrite and update the state `ru.2` with the names of the nodes that it renamed. -/
+def rewriteAndUpd {α β} [Inhabited β] [DecidableEq β] [Repr β]
+    (upd : AssocList String (Option String) → α → RewriteResult String β α)
+    (ru : IndexedGraph β × α) (rw : Rewrite String β)
+    : RewriteResult String β ((IndexedGraph β × α) ⊕ (IndexedGraph β × α)) := do
+  let (g, a) := ru
+  match ← rw.tryRun g with
+  | .inl g => return .inl (g, ← update_state upd a)
+  | .inr g => return .inr (g, a)
+
+def RWTree.execUpdWithFuel {α β} [Inhabited α] [DecidableEq α] [Repr α] (fuel : Nat)
+    (upd : AssocList String (Option String) → β → RewriteResult String α β)
+    (r : RWTree (Rewrite String α)) : IndexedGraph α × β → RewriteResult String α (IndexedGraph α × β) :=
+  computeUnderSum <| r.execFuel (rewriteAndUpd upd) fuel
+
+def RWTree.execUpd {α β} [Inhabited α] [DecidableEq α] [Repr α]
+    (upd : AssocList String (Option String) → β → RewriteResult String α β)
+    (r : RWTree (Rewrite String α)) : IndexedGraph α × β → RewriteResult String α (IndexedGraph α × β) :=
+  r.execUpdWithFuel 100000 upd
 
 def _root_.List.toRWTreeFix {α} (l : List α) : Option (RWTree α) :=
   match l with
@@ -106,5 +114,30 @@ def _root_.List.toRWTreeFix {α} (l : List α) : Option (RWTree α) :=
 def ofMatch {β γ δ} (msg : String) : δ ⊕ δ → RewriteResult β γ δ
 | .inl g => pure g
 | .inr _ => throw (.error msg)
+
+/-- Every rewrite in the tree satisfies `p`. -/
+def RWTree.All {α} (p : α → Prop) : RWTree α → Prop
+  | .base a => p a
+  | .seq a b | .par a b => a.All p ∧ b.All p
+  | .fix a => a.All p
+
+@[simp] theorem getVal_toInL {β} (x : Sum β β) : getVal (toInL x) = getVal x := by cases x <;> rfl
+
+@[simp] theorem map_toInL_ok {i α β} {f : RewriteResult i α (Sum β β)} {s s' y} :
+    (toInL <$> f) s = .ok y s' ↔ ∃ x, f s = .ok x s' ∧ toInL x = y := by
+  simp only [Functor.map, EStateM.map]; grind
+
+/-- If every single rewrite preserves an invariant of the graph, then so does the execution of the tree. -/
+theorem RWTree.execFuel_invariant {α β i} {run : β → Rewrite i α → RewriteResult i α (Sum β β)} (P : β → Prop)
+    {q : Rewrite i α → Prop} (hrun : ∀ g rw s g' s', q rw → P g → run g rw s = .ok g' s' → P (getVal g')) :
+    ∀ (fuel : Nat) (r : RWTree (Rewrite i α)) g s g' s', r.All q → P g → r.execFuel run fuel g s = .ok g' s' →
+      P (getVal g') := by
+  intro fuel
+  induction fuel <;> intro r <;> induction r <;> intro g s g' s' hq hg h <;> rw [RWTree.execFuel] at h <;>
+    grind [getVal, getVal_toInL, map_toInL_ok, RWTree.All]
+
+theorem RWTree.all_map {α β} {p : α → Prop} {q : β → Prop} {f : α → β} (hf : ∀ a, p a → q (f a)) {r : RWTree α}
+    (h : r.All p) : (f <$> r).All q := by
+  induction r <;> simp_all [RWTree.All, Functor.map, RWTree.map]
 
 end Graphiti
