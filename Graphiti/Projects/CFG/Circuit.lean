@@ -272,7 +272,7 @@ def expand (params : List Reg) (name : String) : DFGandCFG → BuildM (String �
 
 /-- Remove a node, and connect the source of its first input to its first output. -/
 def bypass (g : ExprHigh String DFGandCFG) (n : String) : ExprHigh String DFGandCFG where
-  modules := g.modules.eraseAll n
+  modules := g.modules.filter (·.1 ≠ n)
   connections := (g.connections.filter (·.input.inst ≠ .internal n)).filterMap fun c =>
     if c.output.inst ≠ .internal n then some c
     else if c.output.name = "out1" then (isInputConnected? g ⟨.internal n, "in1"⟩).map (⟨·, c.input⟩)
@@ -280,7 +280,7 @@ def bypass (g : ExprHigh String DFGandCFG) (n : String) : ExprHigh String DFGand
 
 /-- Remove the nodes that only pass on their values, which includes those that add the memory or take it away. -/
 def dropWires (g : ExprHigh String DFGandCFG) : ExprHigh String DFGandCFG :=
-  g.modules.foldl (init := g) fun g' n (_, t) =>
+  g.modules.foldl (init := g) fun g' (n, _, t) =>
     match t with
     | .dfg (.split _ .mem) | .dfg (.join _ .mem) => bypass g' n
     | .dfg (.pure _ _ (.exprs k es)) => if es = (List.range k).map .var then bypass g' n else g'
@@ -288,7 +288,7 @@ def dropWires (g : ExprHigh String DFGandCFG) : ExprHigh String DFGandCFG :=
 
 /-- The outputs that are not connected. -/
 def openOutputs (g : ExprHigh String DFGandCFG) : List Port :=
-  (g.modules.toList.flatMap fun (n, ports, _) => ports.output.keysList.map fun p => ⟨.internal n, p.name⟩).filter
+  (g.modules.flatMap fun (n, ports, _) => ports.output.keys.map fun p => ⟨.internal n, p.name⟩).filter
     fun p => !g.connections.any (·.output = p)
 
 /--
@@ -299,7 +299,7 @@ def visit (g : ExprHigh String DFGandCFG) : Nat → List (String × Nat) → Lis
   | 0, seen, _ | _, seen, [] => seen.reverse
   | fuel + 1, seen, (n, loops) :: todo =>
     if seen.any (·.1 = n) then visit g fuel seen todo else
-      let loops := if (g.modules.find? n).any (·.2 matches .dfg (.mux _)) then loops + 1 else loops
+      let loops := if (g.modules.lookup n).any (·.2 matches .dfg (.mux _)) then loops + 1 else loops
       let next := g.connections.filterMap fun c =>
         match c.output.inst, c.input.inst with
         | .internal n', .internal m => if n = n' then some (m, loops) else none
@@ -322,11 +322,11 @@ open Circuit in
 /-- Turn the graph for the function `f` into a circuit. -/
 def toCircuit (f : Function) (g : ExprHigh String DFGandCFG) : Except String Circuit := do
   let g ← dropWires <$> g.normaliseNames_fast.toExcept "the graph is not valid"
-  let roots := g.inputNodes ++ g.modules.keysList
+  let roots := g.inputNodes ++ (g.modules.map (·.1))
   let build : BuildM Unit := do
     let mut ports : List (String × (String → Port)) := []
     for (n, loops) in visit g (roots.length + g.connections.length + 1) [] (roots.map (·, 0)) do
-      let some (_, t) := g.modules.find? n | throw s!"node {n} does not exist"
+      let some (_, t) := g.modules.lookup n | throw s!"node {n} does not exist"
       let expanded ← try expand f.params (nodeName g n loops t) t catch e => throw s!"node {n}, {t}: {e}"
       ports := (n, expanded) :: ports
     let circuitPort (p : Port) : BuildM Port := do

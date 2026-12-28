@@ -30,7 +30,7 @@ theorem sigma_rw {S T : Type _} {m m' : Σ (y : Type _), S → y → T → Prop}
 
 namespace Graphiti
 
-variable {Ident S : Type _}
+variable {Ident : Type _} [Key Ident] {S : Type _}
 
 section Flushability
 
@@ -96,7 +96,7 @@ def isflushed (mod: Module Ident S) :=
 -- TODO: With all of these changes, should we make a hierarchy of flushes modules (weaker and stronger than the above definition)?
 def flushed (mod: Module Ident S): Module Ident S :=
   {
-    inputs     := mod.inputs.mapVal (λ _ v => rflushed mod v) -- transform all the rules to flushed rules
+    inputs     := mod.inputs.map (λ _ v => rflushed mod v) -- transform all the rules to flushed rules
     internals  := []                                          -- no more internal rules, inputs takes up the role of internals
     outputs    := mod.outputs                                 -- output rules remains unchanges
     init_state := isflushed mod                                -- Make sure the initial state is also flushed (use `iflushed`?)
@@ -109,10 +109,9 @@ section MatchInterface
 variable {mod: Module Ident S}
 
 theorem preserves_input_types:
-  (flushed mod).inputs.mapVal (λ _ v => Sigma.fst v) = mod.inputs.mapVal (λ _ v => Sigma.fst v) :=
+  (flushed mod).inputs.map (λ _ v => Sigma.fst v) = mod.inputs.map (λ _ v => Sigma.fst v) :=
 by
-  rw [flushed, Batteries.AssocList.mapVal_mapVal]
-  dsimp [rflushed]
+  simp [flushed, rflushed]
 
 theorem flushed_preserves_outputs:
   (flushed mod).outputs = mod.outputs :=
@@ -125,10 +124,8 @@ theorem flushed_preserves_input_over_getIO:
   ∀ {ident}, ((flushed mod).inputs.getIO ident).fst = (mod.inputs.getIO ident).fst :=
 by
   intro ident
-  unfold PortMap.getIO
-  iterate 2 rw [<- Option.getD_map Sigma.fst]
-  iterate 2 rw [Batteries.AssocList.find?_map_comm]
-  rw [preserves_input_types]
+  simp only [flushed, PortMap.getIO, Std.ExtTreeMap.getElem?_map]
+  cases mod.inputs[ident]? <;> rfl
 
 theorem flushed_preserves_input_over_getIO':
   ∀ {ident}, (mod.inputs.getIO ident).fst = ((flushed mod).inputs.getIO ident).fst :=
@@ -138,21 +135,10 @@ by
 theorem flushed_preserves_ports:
   ∀ ident, (flushed mod).inputs.contains ident ↔ mod.inputs.contains ident :=
 by
-  intro ident
-  dsimp [flushed]
-  cases mod.inputs with
-  | nil => simp [Batteries.AssocList.mapVal]
-  | cons k hd tl =>
-      dsimp [Batteries.AssocList.mapVal, Batteries.AssocList.contains, Batteries.AssocList.any] at *
-      by_cases h: k = ident
-      . subst h; simp
-      . have: (k == ident) = false := decide_eq_false h
-        simp [this]
+  simp [flushed]
 
 instance: MatchInterface (flushed mod) mod := by
-  rw [MatchInterface_simpler_iff]
-  rw [preserves_input_types, flushed_preserves_outputs]
-  intros <;> and_intros <;> rfl
+  simp [MatchInterface_iff, preserves_input_types, flushed_preserves_outputs]
 
 instance: MatchInterface mod (flushed mod) := by
   haveI: MatchInterface (flushed mod) mod := by infer_instance
@@ -318,7 +304,7 @@ by
         apply qc.internals <;> assumption
       obtain ⟨s₄, _, _⟩ := this
       have: s₃ = s₄ := by
-        apply pf_is_terminal <;> assumption
+        apply pf_is_terminal (mod := mod) <;> assumption
       subst this
       assumption
   . assumption
@@ -337,7 +323,7 @@ end QuasiConfluentModules
 section GloballyConfluentModules
 
 variable {Ident S: Type _}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 variable {mod: Module Ident S}
 variable [gc: GloballyConfluent mod]
 
@@ -356,9 +342,9 @@ by
     apply flushesTo_implies_reachable at h₁
     apply flushesTo_implies_reachable at h₂
     obtain ⟨w, _, _⟩ := gc.internals s s₂ y h₁ h₂
-    have: s₂ = w := by apply pf_is_terminal <;> assumption
+    have: s₂ = w := by apply pf_is_terminal (mod := mod) <;> assumption
     subst this
-    apply pf_is_terminal <;> assumption
+    apply pf_is_terminal (mod := mod) <;> assumption
 
 end GloballyConfluentModules
 
@@ -372,14 +358,8 @@ theorem flushed_inputs_are_rflushed: ∀ ident,
 by
   intros ident
   dsimp [flushed, rflushed, PortMap.getIO]
-  rw [Batteries.AssocList.find?_mapVal]
-  by_cases h: mod.inputs.contains ident
-  . rw [<- Batteries.AssocList.contains_find?_iff] at h
-    obtain ⟨_, h⟩ := h; rw [h]
-    dsimp only [Option.map_some, Option.getD_some]
-  . apply Batteries.AssocList.contains_none at h
-    rw [h]; dsimp
-    simp only [false_and, exists_false]
+  rw [Std.ExtTreeMap.getElem?_map]
+  cases mod.inputs[ident]? <;> simp
 
 -- TODO: LocalConfluence should be enough here if newrule holds with local confluence
 theorem flushed_reachable_from_nonflushed [lc: QuasiConfluent mod] : ∀ ident s₁ v s₂ s₃,
@@ -411,8 +391,8 @@ by
   have HContains: (flushed mod).inputs.contains ident := by
     apply PortMap.rule_contains <;> assumption
   simp only [flushed_preserves_ports] at HContains
-  have: ∃ mrule, mod.inputs.find? ident = some mrule := by
-    rw [Batteries.AssocList.contains_find?_iff] <;> assumption
+  have: ∃ mrule, mod.inputs[ident]? = some mrule := by
+    rwa [← Option.isSome_iff_exists, ← Std.ExtTreeMap.contains_eq_isSome_getElem?]
   obtain ⟨_, h₂⟩ := this
   apply PortMap.getIO_some at h₂
   subst h₂
@@ -493,10 +473,10 @@ by
   -- TODO: Why can't I merge both rw by giving both positions to the first one? Bug in the tactic?
   rw (occs := .pos [1]) [flushed]
   rw (occs := .pos [5]) [flushed]
-  ext
+  ext : 1
   . dsimp
     rw (occs := .pos [2]) [flushed] <;> dsimp
-    rw [Batteries.AssocList.mapVal_mapVal]
+    rw [Std.ExtTreeMap.map_map]
     congr <;> funext _ rule
     exact rflushed_idempotent' rule
   . dsimp [flushed]
@@ -604,7 +584,7 @@ end SimulationRelation
 section Lemmas
 
 variable {Ident S: Type _}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 variable (mod: Module Ident S)
 
 lemma m_imp_fm [f: Flushable mod] : ∀ ident s₁ v s₂,
@@ -634,7 +614,7 @@ end Lemmas
 section
 
   variable {Ident S : Type _}
-  variable [DecidableEq Ident]
+  variable [Key Ident] [DecidableEq Ident]
 
 -- TODO: If we build a hierarchy of flushable modules. Should we also define a typeclass
 --    for InputPreserversFlushability

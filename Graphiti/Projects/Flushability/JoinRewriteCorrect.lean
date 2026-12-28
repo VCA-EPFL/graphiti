@@ -28,9 +28,7 @@ public import Graphiti.Projects.Flushability.Outputability
 
 @[expose] public section
 
-open Batteries (AssocList)
-
-open Lean hiding AssocList
+open Lean
 open Meta Elab
 
 namespace Graphiti.JoinRewrite
@@ -48,54 +46,54 @@ variable (S₁ S₂ S₃ : String)
 @[drunfold_defs]
 def rewriteLhsRhs : DefiniteRewrite String String := ⟨lhsLower S₁ S₂ S₃, rhsLower S₁ S₂ S₃⟩
 
-def environmentLhs : IdentMap String (TModule1 String) := lhs T₁ T₂ T₃ S₁ S₂ S₃ |>.snd
-def environmentRhs : IdentMap String (TModule1 String) := rhs T₁ T₂ T₃ S₁ S₂ S₃ |>.snd
+def environmentLhs : FinEnv String String := lhs T₁ T₂ T₃ S₁ S₂ S₃ |>.snd
+def environmentRhs : FinEnv String String := rhs T₁ T₂ T₃ S₁ S₂ S₃ |>.snd
 
-@[drenv] theorem find?_join1_data : (Batteries.AssocList.find? ("join " ++ S₁ ++ " " ++ S₂) (@environmentLhs T₁ T₂ T₃ S₁ S₂ S₃)) = .some ⟨_, join T₁ T₂⟩ := by stop
+@[drenv] theorem find?_join1_data : ((@environmentLhs T₁ T₂ T₃ S₁ S₂ S₃)["join " ++ S₁ ++ " " ++ S₂]?) = .some ⟨_, join T₁ T₂⟩ := by stop
   dsimp [environmentLhs, lhs]
   have : ("join (" ++ S₁ ++ " × " ++ S₂ ++ ") " ++ S₃ == "join " ++ S₁ ++ " " ++ S₂) = false := by
     sorry
-  rw [Batteries.AssocList.find?.eq_2]; rw [this]; dsimp
+  rw [Std.ExtTreeMap.getElem?_ofList_cons]; rw [this]; dsimp
   have : ("join " ++ S₁ ++ " " ++ S₂ == "join " ++ S₁ ++ " " ++ S₂) = true := by simp
-  rw [Batteries.AssocList.find?.eq_2]; rw [this]
+  rw [Std.ExtTreeMap.getElem?_ofList_cons]; rw [this]
 
-@[drenv] theorem find?_join2_data : (Batteries.AssocList.find? ("join (" ++ S₁ ++ " × " ++ S₂ ++ ") " ++ S₃) (@environmentLhs T₁ T₂ T₃ S₁ S₂ S₃)) = .some ⟨_, join (T₁ × T₂) T₃⟩ := by stop
+@[drenv] theorem find?_join2_data : ((@environmentLhs T₁ T₂ T₃ S₁ S₂ S₃)["join (" ++ S₁ ++ " × " ++ S₂ ++ ") " ++ S₃]?) = .some ⟨_, join (T₁ × T₂) T₃⟩ := by stop
   dsimp [environmentLhs, lhs]
   have : ("join (" ++ S₁ ++ " × " ++ S₂ ++ ") " ++ S₃ == "join (" ++ S₁ ++ " × " ++ S₂ ++ ") " ++ S₃) = true := by simp
-  rw [Batteries.AssocList.find?.eq_2]; rw [this]
+  rw [Std.ExtTreeMap.getElem?_ofList_cons]; rw [this]
 
-@[drenv] theorem find?_join1_data2 : (Batteries.AssocList.find? ("join " ++ S₂ ++ " " ++ S₃) (@environmentRhs T₁ T₂ T₃ S₁ S₂ S₃)) = .some ⟨_, join T₂ T₃⟩ := by stop
+@[drenv] theorem find?_join1_data2 : ((@environmentRhs T₁ T₂ T₃ S₁ S₂ S₃)["join " ++ S₂ ++ " " ++ S₃]?) = .some ⟨_, join T₂ T₃⟩ := by stop
   dsimp [environmentRhs, rhs]
   have : (("join " ++ S₁ ++ " (" ++ S₂ ++ " × " ++ S₃ ++ ")") == "join " ++ S₂ ++ " " ++ S₃) = false := by
     sorry
-  rw [Batteries.AssocList.find?.eq_2]; rw [this]; dsimp
+  rw [Std.ExtTreeMap.getElem?_ofList_cons]; rw [this]; dsimp
   have : (s!"pure ({S₁}×({S₂}×{S₃})) (({S₁}×{S₂})×{S₃})" == "join " ++ S₂ ++ " " ++ S₃) = false := by sorry
-  rw [Batteries.AssocList.find?.eq_2]; rw [this]; dsimp
+  rw [Std.ExtTreeMap.getElem?_ofList_cons]; rw [this]; dsimp
   have : ("join " ++ S₂ ++ " " ++ S₃ == "join " ++ S₂ ++ " " ++ S₃) = true := by simp
-  rw [Batteries.AssocList.find?.eq_2]; rw [this]
+  rw [Std.ExtTreeMap.getElem?_ofList_cons]; rw [this]
 
-@[drenv] theorem find?_join2_data2 : (Batteries.AssocList.find? ("join " ++ S₁ ++ " (" ++ S₂ ++ " × " ++ S₃ ++ ")") (@environmentRhs T₁ T₂ T₃ S₁ S₂ S₃)) = .some ⟨_, join T₁ (T₂ × T₃)⟩ := by stop
+@[drenv] theorem find?_join2_data2 : ((@environmentRhs T₁ T₂ T₃ S₁ S₂ S₃)["join " ++ S₁ ++ " (" ++ S₂ ++ " × " ++ S₃ ++ ")"]?) = .some ⟨_, join T₁ (T₂ × T₃)⟩ := by stop
   dsimp [environmentRhs, rhs]
   have : (("join " ++ S₁ ++ " (" ++ S₂ ++ " × " ++ S₃ ++ ")") == ("join " ++ S₁ ++ " (" ++ S₂ ++ " × " ++ S₃ ++ ")")) = true := by simp
-  rw [Batteries.AssocList.find?.eq_2]; rw [this]
+  rw [Std.ExtTreeMap.getElem?_ofList_cons]; rw [this]
 
-@[drenv] theorem find?_pure_data2 : (Batteries.AssocList.find? ("pure (" ++ S₁ ++ "×(" ++ S₂ ++ "×" ++ S₃ ++ ")) ((" ++ S₁ ++ "×" ++ S₂ ++ ")×" ++ S₃ ++ ")") (@environmentRhs T₁ T₂ T₃ S₁ S₂ S₃)) = .some ⟨_, pure λ ((a, b, c) : T₁ × (T₂ × T₃)) => ((a, b), c)⟩ := by stop
+@[drenv] theorem find?_pure_data2 : ((@environmentRhs T₁ T₂ T₃ S₁ S₂ S₃)["pure (" ++ S₁ ++ "×(" ++ S₂ ++ "×" ++ S₃ ++ ")) ((" ++ S₁ ++ "×" ++ S₂ ++ ")×" ++ S₃ ++ ")"]?) = .some ⟨_, pure λ ((a, b, c) : T₁ × (T₂ × T₃)) => ((a, b), c)⟩ := by stop
   dsimp [environmentRhs, rhs]
   have : (("join " ++ S₁ ++ " (" ++ S₂ ++ " × " ++ S₃ ++ ")") == s!"pure ({S₁}×({S₂}×{S₃})) (({S₁}×{S₂})×{S₃})") = false := by sorry
-  rw [Batteries.AssocList.find?.eq_2]; rw [this]; dsimp
+  rw [Std.ExtTreeMap.getElem?_ofList_cons]; rw [this]; dsimp
   have : (s!"pure ({S₁}×({S₂}×{S₃})) (({S₁}×{S₂})×{S₃})" == s!"pure ({S₁}×({S₂}×{S₃})) (({S₁}×{S₂})×{S₃})") = true := by simp
-  rw [Batteries.AssocList.find?.eq_2]; rw [this]
+  rw [Std.ExtTreeMap.getElem?_ofList_cons]; rw [this]
 
 variable (T₁ T₂ T₃) in
 include T₁ T₂ T₃ in
 seal environmentLhs in
 @[reducible] def_module lhsModuleType : Type :=
-  [T| (rewriteLhsRhs S₁ S₂ S₃).input_expr, (@environmentLhs T₁ T₂ T₃ S₁ S₂ S₃).find? ]
+  [T| (rewriteLhsRhs S₁ S₂ S₃).input_expr, (@environmentLhs T₁ T₂ T₃ S₁ S₂ S₃).toEnv ]
 
 variable (T₁ T₂ T₃) in
 seal environmentLhs in
 def_module lhsModule : StringModule (lhsModuleType T₁ T₂ T₃) :=
-  [e| (rewriteLhsRhs S₁ S₂ S₃).input_expr, (@environmentLhs T₁ T₂ T₃ S₁ S₂ S₃).find? ]
+  [e| (rewriteLhsRhs S₁ S₂ S₃).input_expr, (@environmentLhs T₁ T₂ T₃ S₁ S₂ S₃).toEnv ]
 reduction_by
   dr_reduce_module
   dsimp -failIfUnchanged [Module.liftL, Module.liftR]
@@ -103,12 +101,12 @@ reduction_by
 variable (T₁ T₂ T₃) in
 seal environmentRhs in
 @[reducible] def_module rhsModuleType : Type :=
-  [T| (rewriteLhsRhs S₁ S₂ S₃).output_expr, (@environmentRhs T₁ T₂ T₃ S₁ S₂ S₃).find? ]
+  [T| (rewriteLhsRhs S₁ S₂ S₃).output_expr, (@environmentRhs T₁ T₂ T₃ S₁ S₂ S₃).toEnv ]
 
 variable (T₁ T₂ T₃) in
 seal environmentRhs in
 def_module rhsModule : StringModule (rhsModuleType T₁ T₂ T₃) :=
-  [e| (rewriteLhsRhs S₁ S₂ S₃).output_expr, (@environmentRhs T₁ T₂ T₃ S₁ S₂ S₃).find? ]
+  [e| (rewriteLhsRhs S₁ S₂ S₃).output_expr, (@environmentRhs T₁ T₂ T₃ S₁ S₂ S₃).toEnv ]
 reduction_by
   dr_reduce_module
   dsimp -failIfUnchanged [Module.liftL, Module.liftR]
@@ -600,6 +598,7 @@ theorem refines₀: rhsModule T₁ T₂ T₃ ⊑_{φ} lhsModule T₁ T₂ T₃ :
 
       rcases HContains with h | h | h
         <;> subst_vars <;> simp [-Prod.exists] <;> rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at a <;> simp at a
+      rotate_left -- `i_1` and `i_2` come before `i_0`
       . obtain ⟨⟨⟨_, _⟩, _, _⟩, _⟩ := a
         subst_vars
         have_hole heq : ((rhsModule T₁ T₂ T₃).inputs.getIO { inst := InstIdent.top, name := "i_1" }).fst = _ := by dsimp [reducePortMapgetIO]
@@ -837,6 +836,7 @@ theorem refines₃: rhsModule T₁ T₂ T₃ ⊑_{φ₃} lhsModule T₁ T₂ T�
 
       unfold rhsModule at HContains; simp at HContains
       rcases HContains with h | h | h <;> subst_vars <;> simp [-Prod.exists]
+      rotate_left -- `i_1` and `i_2` come before `i_0`
       . rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at a
         dsimp [Module.liftL, Module.liftR] at a
         simp only [Prod.mk.injEq] at a
@@ -973,7 +973,7 @@ by
       apply flhs_can_always_input
       apply PortMap.rule_contains at h₁
       rw [flushed_preserves_ports] at h₁
-      rwa [@match_interface_inputs_contains _ _ _ _ (rhsModule T₁ T₂ T₃) (lhsModule T₁ T₂ T₃)] at h₁
+      rwa [@match_interface_inputs_contains _ _ _ _ _ (rhsModule T₁ T₂ T₃) (lhsModule T₁ T₂ T₃)] at h₁
     use s', s'
     apply And.intro
     . assumption

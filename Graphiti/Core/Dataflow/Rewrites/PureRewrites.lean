@@ -69,7 +69,7 @@ def unaryRhsExtract (M : Nat) := (unaryRhs M).extract ["op"] |>.get rfl
 @[drunfold_defs]
 def unaryRhsLower (M : Nat) := (unaryRhsExtract M).fst.lower_TR.get rfl
 
-def unaryFindRhs (mod : String) := (unaryRhsExtract 0).fst.modules.find? mod |>.map Prod.fst
+def unaryFindRhs (mod : String) := (unaryRhsExtract 0).fst.modules.lookup mod |>.map Prod.fst
 
 abbrev mkUnaryRewrite (ty rwName : String) (matcher : Pattern String (String × Nat) 1) :
     Rewrite String (String × Nat) where
@@ -121,7 +121,7 @@ def binaryRhsExtract (M : Nat) := (binaryRhs M).extract ["op", "join"] |>.get rf
 @[drunfold_defs]
 def binaryRhsLower (M : Nat) := (binaryRhsExtract M).fst.lower_TR.get rfl
 
-def binaryFindRhs (mod : String) := (binaryRhsExtract 0).fst.modules.find? mod |>.map Prod.fst
+def binaryFindRhs (mod : String) := (binaryRhsExtract 0).fst.modules.lookup mod |>.map Prod.fst
 
 abbrev mkBinaryRewrite (ty rwName : String) (matcher : Pattern String (String × Nat) 1) :
     Rewrite String (String × Nat) where
@@ -290,7 +290,7 @@ def rhs : ExprHigh String (String × Nat) := [graph|
 def rhs_extract := (rhs M).extract ["op", "join1", "join2"] |>.get rfl
 @[drunfold_defs]
 def rhsLower := (rhs_extract M).fst.lower_TR.get rfl
-def findRhs mod := (rhs_extract 0).fst.modules.find? mod |>.map Prod.fst
+def findRhs mod := (rhs_extract 0).fst.modules.lookup mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) :=
   { abstractions := []
@@ -352,7 +352,7 @@ def rhs : ExprHigh String (String × Nat) := [graph|
 def rhs_extract := (rhs M).extract ["op", "split"] |>.get rfl
 @[drunfold_defs]
 def rhsLower := (rhs_extract M).fst.lower_TR.get rfl
-def findRhs mod := (rhs_extract 0).fst.modules.find? mod |>.map Prod.fst
+def findRhs mod := (rhs_extract 0).fst.modules.lookup mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) :=
   { abstractions := [],

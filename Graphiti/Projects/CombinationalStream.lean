@@ -10,12 +10,10 @@ public import Graphiti.Core.Graph.ModuleLemmas
 public import Graphiti.Core.Graph.ModuleReduction
 public import Graphiti.Core.Simp
 public import Graphiti.Core.Graph.ExprHighElaborator
-public import Graphiti.Core.AssocList.Basic
+public import Graphiti.Core.TreeMap.Lemmas
 public import Graphiti.Core.Netlist.VerilogExport
 
 @[expose] public section
-
-open Batteries (AssocList)
 
 namespace Graphiti.CombModule
 
@@ -499,8 +497,8 @@ open VerilogExport
 abbrev Named (s : String) (T : Type _) := T
 
 def not_m : NatModule D :=
-  { inputs := [(0, ⟨ D, λ s tt s' => s <<: tt ∧ s' = tt ⟩)].toAssocList,
-    outputs := [(0, ⟨ D, λ s tt s' => s = s' ∧ not (delay false s) = tt⟩)].toAssocList
+  { inputs := .ofList [(0, ⟨ D, λ s tt s' => s <<: tt ∧ s' = tt ⟩)],
+    outputs := .ofList [(0, ⟨ D, λ s tt s' => s = s' ∧ not (delay false s) = tt⟩)]
     init_state := λ s => s = default
   }
 
@@ -509,7 +507,7 @@ def not_m_template : VerilogTemplate where
   instantiation name inst := format_instantiation "not_m" name inst
 
 def sink_m : NatModule Unit :=
-  { inputs := [(0, ⟨ D, λ s tt s' => True ⟩)].toAssocList,
+  { inputs := .ofList [(0, ⟨ D, λ s tt s' => True ⟩)],
     outputs := ∅
     init_state := λ s => s = default
   }
@@ -519,9 +517,9 @@ def sink_m_template : VerilogTemplate where
   instantiation name inst := format_instantiation "sink_m" name inst
 
 def nand_m (s : String) : NatModule (Named s (D × D)) :=
-  { inputs := [(0, ⟨ Named s!"{s}.in1" D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩),
-               (1, ⟨ Named s!"{s}.in2" D, λ s tt s' => s.2 <<: tt ∧ s'.2 = tt ∧ s'.1 = s.1 ⟩)].toAssocList,
-    outputs := [(0, ⟨ Named s!"{s}.out1" D, λ s tt s' => s = s' ∧ tt = delay false (nand s.1 s.2) ⟩)].toAssocList
+  { inputs := .ofList [(0, ⟨ Named s!"{s}.in1" D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩),
+               (1, ⟨ Named s!"{s}.in2" D, λ s tt s' => s.2 <<: tt ∧ s'.2 = tt ∧ s'.1 = s.1 ⟩)],
+    outputs := .ofList [(0, ⟨ Named s!"{s}.out1" D, λ s tt s' => s = s' ∧ tt = delay false (nand s.1 s.2) ⟩)]
     init_state := λ s => s = default
   }
 
@@ -530,10 +528,10 @@ def nand_m_template : VerilogTemplate where
   instantiation name inst := format_instantiation "nand_m" name inst
 
 def nand3_m : NatModule (D × D × D) :=
-  { inputs := [(0, ⟨ D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩),
+  { inputs := .ofList [(0, ⟨ D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩),
                (1, ⟨ D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ⟩),
-               (2, ⟨ D, λ s tt s' => s.2.2 <<: tt ∧ s'.2.2 = tt ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ⟩)].toAssocList,
-    outputs := [(0, ⟨ D, λ s tt s' => s = s' ∧ tt = delay false (nand3 s.1 s.2.1 s.2.2) ⟩)].toAssocList
+               (2, ⟨ D, λ s tt s' => s.2.2 <<: tt ∧ s'.2.2 = tt ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ⟩)],
+    outputs := .ofList [(0, ⟨ D, λ s tt s' => s = s' ∧ tt = delay false (nand3 s.1 s.2.1 s.2.2) ⟩)]
     init_state := λ s => s = default
   }
 
@@ -542,9 +540,9 @@ def nand3_m_template : VerilogTemplate where
   instantiation name inst := format_instantiation "nand3_m" name inst
 
 def and_m : NatModule (D × D) :=
-  { inputs := [(0, ⟨ D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩),
-               (1, ⟨ D, λ s tt s' => s.2 <<: tt ∧ s'.2 = tt ∧ s'.1 = s.1 ⟩)].toAssocList,
-    outputs := [(0, ⟨ D, λ s tt s' => s = s' ∧ tt = delay false (nand s.1 s.2) ⟩)].toAssocList
+  { inputs := .ofList [(0, ⟨ D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩),
+               (1, ⟨ D, λ s tt s' => s.2 <<: tt ∧ s'.2 = tt ∧ s'.1 = s.1 ⟩)],
+    outputs := .ofList [(0, ⟨ D, λ s tt s' => s = s' ∧ tt = delay false (nand s.1 s.2) ⟩)]
     init_state := λ s => s = default
   }
 
@@ -553,8 +551,8 @@ def and_m_template : VerilogTemplate where
   instantiation name inst := format_instantiation "and_m" name inst
 
 def fork_m (s : String) : NatModule (Named s D) :=
-  { inputs := [(0, ⟨ Named s!"{s}.in1" D, λ s tt s' => s <<: tt ∧ s' = tt ⟩)].toAssocList,
-    outputs := [(0, ⟨ Named s!"{s}.out1" D, λ s tt s' => s = s' ∧ tt = s ⟩), (1, ⟨ Named s!"{s}.out2" D, λ s tt s' => s = s' ∧ tt = s ⟩)].toAssocList
+  { inputs := .ofList [(0, ⟨ Named s!"{s}.in1" D, λ s tt s' => s <<: tt ∧ s' = tt ⟩)],
+    outputs := .ofList [(0, ⟨ Named s!"{s}.out1" D, λ s tt s' => s = s' ∧ tt = s ⟩), (1, ⟨ Named s!"{s}.out2" D, λ s tt s' => s = s' ∧ tt = s ⟩)]
     init_state := λ s => s = default
   }
 
@@ -563,8 +561,8 @@ def fork_m_template : VerilogTemplate where
   instantiation name inst := format_instantiation "fork_m" name inst
 
 def fork3_m : NatModule D :=
-  { inputs := [(0, ⟨ D, λ s tt s' => s <<: tt ∧ s' = tt ⟩)].toAssocList,
-    outputs := [(0, ⟨ D, λ s tt s' => s = s' ∧ tt = s ⟩), (1, ⟨ D, λ s tt s' => s = s' ∧ tt = s ⟩), (2, ⟨ D, λ s tt s' => s = s' ∧ tt = s ⟩)].toAssocList
+  { inputs := .ofList [(0, ⟨ D, λ s tt s' => s <<: tt ∧ s' = tt ⟩)],
+    outputs := .ofList [(0, ⟨ D, λ s tt s' => s = s' ∧ tt = s ⟩), (1, ⟨ D, λ s tt s' => s = s' ∧ tt = s ⟩), (2, ⟨ D, λ s tt s' => s = s' ∧ tt = s ⟩)]
     init_state := λ s => s = default
   }
 
@@ -580,8 +578,8 @@ def nand3_sm := nand3_m.stringify
 def fork_sm (s : String := "") := (fork_m s).stringify
 def fork3_sm := fork3_m.stringify
 
-def env : IdentMap String VerilogTemplate :=
-  [("sink_m", sink_m_template), ("and_m", and_m_template), ("nand_m", nand_m_template), ("nand3_m", nand3_m_template), ("fork_m", fork_m_template), ("fork3_m", fork3_m_template), ("not_m", not_m_template)].toAssocList
+def env : List (String × VerilogTemplate) :=
+  [("sink_m", sink_m_template), ("and_m", and_m_template), ("nand_m", nand_m_template), ("nand3_m", nand3_m_template), ("fork_m", fork_m_template), ("fork3_m", fork3_m_template), ("not_m", not_m_template)]
 
 namespace FlipFlop
 
@@ -725,7 +723,7 @@ def et_flip_flop_m := [graphEnv|
     n6F -> sink [from="out2", to="in1"];
   ]
 
-def env' := env.cons "d_latch_m" d_latch_m_template
+def env' := ("d_latch_m", d_latch_m_template) :: env
 
 def dff_step (st : Bool × Bool) (pair : Bool × Bool) : Bool × Bool :=
   -- let (q, prev_c) := st
@@ -826,24 +824,24 @@ theorem dff_filter_take (clk d : D) (a b i : ℕ) (h : i < min (min a clk.length
   )
 
 def et_flip_flop_spec : StringModule (D × D) :=
-  { inputs := [ (↑"clk", ⟨ D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s.2 = s'.2 ⟩)
-              , (↑"d", ⟨ D, λ s tt s' => s.2 <<: tt ∧ s'.2 = tt ∧ s.1 = s'.1 ⟩)].toAssocList,
-    outputs := [ (↑"q", ⟨ D, λ s tt s' => filtered_eq (dff_filter s.1 s.2) (dff_raw s.1 s.2) tt ∧ s = s' ⟩)
-               , (↑"q_bar", ⟨ D, λ s tt s' => filtered_eq (dff_filter s.1 s.2) (List.not (dff_raw s.1 s.2)) tt ∧ s = s' ⟩)].toAssocList,
+  { inputs := .ofList [ (↑"clk", ⟨ D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s.2 = s'.2 ⟩)
+              , (↑"d", ⟨ D, λ s tt s' => s.2 <<: tt ∧ s'.2 = tt ∧ s.1 = s'.1 ⟩)],
+    outputs := .ofList [ (↑"q", ⟨ D, λ s tt s' => filtered_eq (dff_filter s.1 s.2) (dff_raw s.1 s.2) tt ∧ s = s' ⟩)
+               , (↑"q_bar", ⟨ D, λ s tt s' => filtered_eq (dff_filter s.1 s.2) (List.not (dff_raw s.1 s.2)) tt ∧ s = s' ⟩)],
     init_state := λ s => s = default
   }
 
 def future_sight_m (s : String := "") (n : Nat) : StringModule (Named s D) :=
   {
-    inputs := [(↑"in", ⟨ Named s!"{s}.in" D, λ s tt s' => s <<: tt ∧ s' = tt⟩)].toAssocList,
-    outputs := [(↑"out", ⟨ Named s!"{s}.out" D, λ s tt s' => s = s' ∧ (∃x, x.length <= n ∧ s ++ x = tt)⟩)].toAssocList,
+    inputs := .ofList [(↑"in", ⟨ Named s!"{s}.in" D, λ s tt s' => s <<: tt ∧ s' = tt⟩)],
+    outputs := .ofList [(↑"out", ⟨ Named s!"{s}.out" D, λ s tt s' => s = s' ∧ (∃x, x.length <= n ∧ s ++ x = tt)⟩)],
     init_state := λ s => s = default
   }
 
 def buffer_spec_m (s : String := "") : StringModule (Named s (D × D)) :=
   {
-    inputs := [(↑"in", ⟨ Named s!"{s}.in" D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩)].toAssocList,
-    outputs := [(↑"out", ⟨ Named s!"{s}.out" D, λ s tt s' => s.2 <<: tt ∧ s'.2 = tt ∧ tt <+: s.1 ∧ s'.1 = s.1⟩)].toAssocList,
+    inputs := .ofList [(↑"in", ⟨ Named s!"{s}.in" D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩)],
+    outputs := .ofList [(↑"out", ⟨ Named s!"{s}.out" D, λ s tt s' => s.2 <<: tt ∧ s'.2 = tt ∧ tt <+: s.1 ∧ s'.1 = s.1⟩)],
     init_state := λ s => s = default
   }
 
@@ -877,8 +875,8 @@ def et_ms_flip_flop_m := [graphEnv|
     q [type="io"];
     q_bar [type="io"];
 
-    latch1 [type="d_latch_m", typeImp=$(ExprHigh.build_module d_latch_m.2.find? d_latch_m.1)];
-    latch2 [type="d_latch_m", typeImp=$(ExprHigh.build_module d_latch_m.2.find? d_latch_m.1)];
+    latch1 [type="d_latch_m", typeImp=$(ExprHigh.build_module d_latch_m.2.toEnv d_latch_m.1)];
+    latch2 [type="d_latch_m", typeImp=$(ExprHigh.build_module d_latch_m.2.toEnv d_latch_m.1)];
     sink [type="sink_m", typeImp=$(⟨_, sink_sm⟩)];
 
     n1 [type="not_m", typeImp=$(⟨_, not_sm⟩)];
@@ -908,45 +906,45 @@ def et_ff_buffered_s_lowered := et_ff_buffered_s.1.lower_TR |>.get rfl
 
 def env := (et_flip_flop_m).2
 
-@[drenv] theorem find?_nand1_m : (Batteries.AssocList.find? "nand_m1" env) = .some ⟨_, nand_sm "nand1"⟩ := rfl
-@[drenv] theorem find?_nand2_m : (Batteries.AssocList.find? "nand_m2" env) = .some ⟨_, nand_sm "nand2"⟩ := rfl
-@[drenv] theorem find?_nand3_m : (Batteries.AssocList.find? "nand_m4" env) = .some ⟨_, nand_sm "nand4"⟩ := rfl
-@[drenv] theorem find?_nand4_m : (Batteries.AssocList.find? "nand_m5" env) = .some ⟨_, nand_sm "nand5"⟩ := rfl
-@[drenv] theorem find?_nand5_m : (Batteries.AssocList.find? "nand_m6" env) = .some ⟨_, nand_sm "nand6"⟩ := rfl
-@[drenv] theorem find?_nand_3_m : (Batteries.AssocList.find? "nand3_m" env) = .some ⟨_, nand3_sm⟩ := rfl
-@[drenv] theorem find?_clkF_m : (Batteries.AssocList.find? "clkF" env) = .some ⟨_, fork_sm "clkF"⟩ := rfl
-@[drenv] theorem find?_n3_f_m : (Batteries.AssocList.find? "n3_f" env) = .some ⟨_, fork_sm "n3_f"⟩ := rfl
-@[drenv] theorem find?_n4_f_m : (Batteries.AssocList.find? "n4_f" env) = .some ⟨_, fork_sm "n4_f"⟩ := rfl
-@[drenv] theorem find?_n5_f_m : (Batteries.AssocList.find? "n5_f" env) = .some ⟨_, fork_sm "n5_f"⟩ := rfl
-@[drenv] theorem find?_n6_f_m : (Batteries.AssocList.find? "n6_f" env) = .some ⟨_, fork_sm "n6_f"⟩ := rfl
--- @[drenv] theorem find?_fork_m : (Batteries.AssocList.find? "fork_m" env) = .some ⟨_, fork_sm⟩ := rfl
-@[drenv] theorem find?_fork3_m : (Batteries.AssocList.find? "fork3_m" env) = .some ⟨_, fork3_sm⟩ := rfl
-@[drenv] theorem find?_sink_m : (Batteries.AssocList.find? "sink" env) = .some ⟨_, sink_sm⟩ := rfl
+@[drenv] theorem find?_nand1_m : (env["nand_m1"]?) = .some ⟨_, nand_sm "nand1"⟩ := rfl
+@[drenv] theorem find?_nand2_m : (env["nand_m2"]?) = .some ⟨_, nand_sm "nand2"⟩ := rfl
+@[drenv] theorem find?_nand3_m : (env["nand_m4"]?) = .some ⟨_, nand_sm "nand4"⟩ := rfl
+@[drenv] theorem find?_nand4_m : (env["nand_m5"]?) = .some ⟨_, nand_sm "nand5"⟩ := rfl
+@[drenv] theorem find?_nand5_m : (env["nand_m6"]?) = .some ⟨_, nand_sm "nand6"⟩ := rfl
+@[drenv] theorem find?_nand_3_m : (env["nand3_m"]?) = .some ⟨_, nand3_sm⟩ := rfl
+@[drenv] theorem find?_clkF_m : (env["clkF"]?) = .some ⟨_, fork_sm "clkF"⟩ := rfl
+@[drenv] theorem find?_n3_f_m : (env["n3_f"]?) = .some ⟨_, fork_sm "n3_f"⟩ := rfl
+@[drenv] theorem find?_n4_f_m : (env["n4_f"]?) = .some ⟨_, fork_sm "n4_f"⟩ := rfl
+@[drenv] theorem find?_n5_f_m : (env["n5_f"]?) = .some ⟨_, fork_sm "n5_f"⟩ := rfl
+@[drenv] theorem find?_n6_f_m : (env["n6_f"]?) = .some ⟨_, fork_sm "n6_f"⟩ := rfl
+-- @[drenv] theorem find?_fork_m : (env["fork_m"]?) = .some ⟨_, fork_sm⟩ := rfl
+@[drenv] theorem find?_fork3_m : (env["fork3_m"]?) = .some ⟨_, fork3_sm⟩ := rfl
+@[drenv] theorem find?_sink_m : (env["sink"]?) = .some ⟨_, sink_sm⟩ := rfl
 
 seal env in
 @[reducible] def_module lhsModuleType : Type :=
-  [T| et_flip_flop_m_lowered, env.find? ]
+  [T| et_flip_flop_m_lowered, env.toEnv ]
 
 seal env in
 def_module lhsModule : StringModule lhsModuleType :=
-  [e| et_flip_flop_m_lowered, env.find? ]
+  [e| et_flip_flop_m_lowered, env.toEnv ]
 
 
 def env_s := (et_ff_buffered_s).2
 
-@[drenv] theorem find?_bclk_s : (Batteries.AssocList.find? "b_clk" env_s) = .some ⟨_, buffer_spec_m "b_clk"⟩ := rfl
-@[drenv] theorem find?_bd_s : (Batteries.AssocList.find? "b_d" env_s) = .some ⟨_, buffer_spec_m "b_d"⟩ := rfl
-@[drenv] theorem find?_sink_s : (Batteries.AssocList.find? "sink" env_s) = .some ⟨_, sink_sm⟩ := rfl
-@[drenv] theorem find?_fs_s : (Batteries.AssocList.find? "fs" env_s) = .some ⟨_, future_sight_m "fs" 4⟩ := rfl
-@[drenv] theorem find?_dff_s : (Batteries.AssocList.find? "dff" env_s) = .some ⟨_, et_flip_flop_spec⟩ := rfl
+@[drenv] theorem find?_bclk_s : (env_s["b_clk"]?) = .some ⟨_, buffer_spec_m "b_clk"⟩ := rfl
+@[drenv] theorem find?_bd_s : (env_s["b_d"]?) = .some ⟨_, buffer_spec_m "b_d"⟩ := rfl
+@[drenv] theorem find?_sink_s : (env_s["sink"]?) = .some ⟨_, sink_sm⟩ := rfl
+@[drenv] theorem find?_fs_s : (env_s["fs"]?) = .some ⟨_, future_sight_m "fs" 4⟩ := rfl
+@[drenv] theorem find?_dff_s : (env_s["dff"]?) = .some ⟨_, et_flip_flop_spec⟩ := rfl
 
 seal env_s in
 @[reducible] def_module rhsModuleType : Type :=
-  [T| et_ff_buffered_s_lowered, env_s.find? ]
+  [T| et_ff_buffered_s_lowered, env_s.toEnv ]
 
 seal env_s in
 def_module rhsModule : StringModule rhsModuleType :=
-  [e| et_ff_buffered_s_lowered, env_s.find? ]
+  [e| et_ff_buffered_s_lowered, env_s.toEnv ]
 
 macro "destruct_ands_eqs" : tactic =>
   `(tactic| with_reducible (repeat cases ‹_ ∧ _›); subst_vars; with_reducible (repeat cases ‹_ = _›))
@@ -2036,17 +2034,17 @@ namespace FullAdder
 def monotonic_output (s s' tt goal : D) : Prop := s <<: s' ∧ s' = tt ∧ tt = goal
 
 def half_adder_m (s : String := "") : StringModule (Named s (D × D)) :=
-  { inputs := [(↑"a", ⟨ Named s!"{s}.a" D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩),
-               (↑"b", ⟨ Named s!"{s}.b" D, λ s tt s' => s.2 <<: tt ∧ s'.2 = tt ∧ s'.1 = s.1 ⟩)].toAssocList,
-    outputs := [ (↑"s", ⟨ Named s!"{s}.s" D, λ s tt s' => s = s' ∧ tt = (delay false (xor s.1 s.2)) ⟩)
-               , (↑"c", ⟨ Named s!"{s}.c" D, λ s tt s' => s = s' ∧ tt = (delay false (and s.1 s.2)) ⟩)].toAssocList
+  { inputs := .ofList [(↑"a", ⟨ Named s!"{s}.a" D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩),
+               (↑"b", ⟨ Named s!"{s}.b" D, λ s tt s' => s.2 <<: tt ∧ s'.2 = tt ∧ s'.1 = s.1 ⟩)],
+    outputs := .ofList [ (↑"s", ⟨ Named s!"{s}.s" D, λ s tt s' => s = s' ∧ tt = (delay false (xor s.1 s.2)) ⟩)
+               , (↑"c", ⟨ Named s!"{s}.c" D, λ s tt s' => s = s' ∧ tt = (delay false (and s.1 s.2)) ⟩)]
     init_state := λ s => s = default
   }
 
 def or_m (s : String := "") : StringModule (D × D) :=
-  { inputs := [(↑"a", ⟨ D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩),
-               (↑"b", ⟨ D, λ s tt s' => s.2 <<: tt ∧ s'.2 = tt ∧ s'.1 = s.1 ⟩)].toAssocList,
-    outputs := [(↑"c", ⟨ D, λ s tt s' => s = s' ∧ tt = delay false (or s.1 s.2) ⟩)].toAssocList
+  { inputs := .ofList [(↑"a", ⟨ D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩),
+               (↑"b", ⟨ D, λ s tt s' => s.2 <<: tt ∧ s'.2 = tt ∧ s'.1 = s.1 ⟩)],
+    outputs := .ofList [(↑"c", ⟨ D, λ s tt s' => s = s' ∧ tt = delay false (or s.1 s.2) ⟩)]
     init_state := λ s => s = default
   }
 
@@ -2068,30 +2066,30 @@ theorem length_adcb_2 :
   rw [List.length_map, List.length_zip, List.length_zip]
 
 def full_adder_spec_m (s : String := "") : StringModule (Named s (D × D × D)) :=
-  { inputs := [(↑"a", ⟨ Named s!"{s}.a" D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩),
+  { inputs := .ofList [(↑"a", ⟨ Named s!"{s}.a" D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩),
                (↑"b", ⟨ Named s!"{s}.b" D, λ s tt s' => s.2.1 <<: tt ∧ s'.2.1 = tt ∧ s'.1 = s.1 ∧ s'.2.2 = s.2.2 ⟩),
-               (↑"cin", ⟨ Named s!"{s}.c" D, λ s tt s' => s.2.2 <<: tt ∧ s'.2.2 = tt ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ⟩)].toAssocList,
-    outputs := [ (↑"s", ⟨ Named s!"{s}.s" D, λ s tt s' => s = s' ∧ filtered_eq (filter_window3 3 s.1 s.2.1 s.2.2) (adcb s.1 s.2.1 s.2.2).2 tt ⟩)
-               , (↑"cout", ⟨ Named s!"{s}.c" D, λ s tt s' => s = s' ∧ filtered_eq (filter_window3 3 s.1 s.2.1 s.2.2) (adcb s.1 s.2.1 s.2.2).1 tt ⟩)].toAssocList
+               (↑"cin", ⟨ Named s!"{s}.c" D, λ s tt s' => s.2.2 <<: tt ∧ s'.2.2 = tt ∧ s'.1 = s.1 ∧ s'.2.1 = s.2.1 ⟩)],
+    outputs := .ofList [ (↑"s", ⟨ Named s!"{s}.s" D, λ s tt s' => s = s' ∧ filtered_eq (filter_window3 3 s.1 s.2.1 s.2.2) (adcb s.1 s.2.1 s.2.2).2 tt ⟩)
+               , (↑"cout", ⟨ Named s!"{s}.c" D, λ s tt s' => s = s' ∧ filtered_eq (filter_window3 3 s.1 s.2.1 s.2.2) (adcb s.1 s.2.1 s.2.2).1 tt ⟩)]
     init_state := λ s => s = default
   }
 
 def future_sight_m (s : String := "") (n : Nat) : StringModule (Named s D) :=
   {
-    inputs := [(↑"in", ⟨ Named s!"{s}.in" D, λ s tt s' => s <<: tt ∧ s' = tt⟩)].toAssocList,
-    outputs := [(↑"out", ⟨ Named s!"{s}.out" D, λ s tt s' => s = s' ∧ (∃x, x.length <= n ∧ s ++ x = tt)⟩)].toAssocList,
+    inputs := .ofList [(↑"in", ⟨ Named s!"{s}.in" D, λ s tt s' => s <<: tt ∧ s' = tt⟩)],
+    outputs := .ofList [(↑"out", ⟨ Named s!"{s}.out" D, λ s tt s' => s = s' ∧ (∃x, x.length <= n ∧ s ++ x = tt)⟩)],
     init_state := λ s => s = default
   }
 
 def buffer_spec_m (s : String := "") : StringModule (Named s (D × D)) :=
  {
-  inputs := [(↑"in", ⟨ Named s!"{s}.in" D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩)].toAssocList,
-  outputs := [(↑"out", ⟨ Named s!"{s}.out" D, λ s tt s' => s.2 <<: tt ∧ s'.2 = tt ∧ tt <+: s.1 ∧ s'.1 = s.1⟩)].toAssocList,
+  inputs := .ofList [(↑"in", ⟨ Named s!"{s}.in" D, λ s tt s' => s.1 <<: tt ∧ s'.1 = tt ∧ s'.2 = s.2 ⟩)],
+  outputs := .ofList [(↑"out", ⟨ Named s!"{s}.out" D, λ s tt s' => s.2 <<: tt ∧ s'.2 = tt ∧ tt <+: s.1 ∧ s'.1 = s.1⟩)],
   init_state := λ s => s = default
  }
 
 def sink_m : StringModule Unit :=
-  { inputs := [(↑"in", ⟨ D, λ s tt s' => True ⟩)].toAssocList,
+  { inputs := .ofList [(↑"in", ⟨ D, λ s tt s' => True ⟩)],
     outputs := ∅
     init_state := λ s => s = default
   }
@@ -2134,22 +2132,22 @@ def buffered_full_adder_m_lowered := buffered_full_adder_m.1.lower_TR |>.get rfl
 
 def env_bfam := buffered_full_adder_m.2
 
-@[drenv] theorem find?_fa_m : (Batteries.AssocList.find? "fa" env_bfam) = .some ⟨_, full_adder_spec_m "fa"⟩ := rfl
-@[drenv] theorem find?_b_a_m : (Batteries.AssocList.find? "b_a" env_bfam) = .some ⟨_, buffer_spec_m "b_a"⟩ := rfl
-@[drenv] theorem find?_b_b_m : (Batteries.AssocList.find? "b_b" env_bfam) = .some ⟨_, buffer_spec_m "b_b"⟩ := rfl
-@[drenv] theorem find?_b_c_m : (Batteries.AssocList.find? "b_c" env_bfam) = .some ⟨_, buffer_spec_m "b_c"⟩ := rfl
-@[drenv] theorem find?_fs1_m : (Batteries.AssocList.find? "fs_1" env_bfam) = .some ⟨_, future_sight_m "fs_1" 3⟩ := rfl
-@[drenv] theorem find?_fs2_m : (Batteries.AssocList.find? "fs_2" env_bfam) = .some ⟨_, future_sight_m "fs_2" 3⟩ := rfl
-@[drenv] theorem find?_sink_s_m : (Batteries.AssocList.find? "sink" env_bfam) = .some ⟨_, sink_m⟩ := rfl
+@[drenv] theorem find?_fa_m : (env_bfam["fa"]?) = .some ⟨_, full_adder_spec_m "fa"⟩ := rfl
+@[drenv] theorem find?_b_a_m : (env_bfam["b_a"]?) = .some ⟨_, buffer_spec_m "b_a"⟩ := rfl
+@[drenv] theorem find?_b_b_m : (env_bfam["b_b"]?) = .some ⟨_, buffer_spec_m "b_b"⟩ := rfl
+@[drenv] theorem find?_b_c_m : (env_bfam["b_c"]?) = .some ⟨_, buffer_spec_m "b_c"⟩ := rfl
+@[drenv] theorem find?_fs1_m : (env_bfam["fs_1"]?) = .some ⟨_, future_sight_m "fs_1" 3⟩ := rfl
+@[drenv] theorem find?_fs2_m : (env_bfam["fs_2"]?) = .some ⟨_, future_sight_m "fs_2" 3⟩ := rfl
+@[drenv] theorem find?_sink_s_m : (env_bfam["sink"]?) = .some ⟨_, sink_m⟩ := rfl
 
 seal env_bfam in
 @[reducible] def_module full_adder_spec_t : Type :=
-  [T| buffered_full_adder_m_lowered, env_bfam.find? ]
+  [T| buffered_full_adder_m_lowered, env_bfam.toEnv ]
 
 
 seal env_bfam in
 def_module full_adder_spec : StringModule full_adder_spec_t :=
-  [e| buffered_full_adder_m_lowered, env_bfam.find? ]
+  [e| buffered_full_adder_m_lowered, env_bfam.toEnv ]
 
 /--
 Equivalent to just xor.
@@ -2182,18 +2180,18 @@ def full_adder_s_lowered := full_adder_s.1.lower_TR |>.get rfl
 
 def env_fas := full_adder_s.2
 
-@[drenv] theorem find?_ha1_m : (Batteries.AssocList.find? "ha_1" env_fas) = .some ⟨_, half_adder_m "ha_1"⟩ := rfl
-@[drenv] theorem find?_ha2_m : (Batteries.AssocList.find? "ha_2" env_fas) = .some ⟨_, half_adder_m "ha_2"⟩ := rfl
-@[drenv] theorem find?_or_m : (Batteries.AssocList.find? "or" env_fas) = .some ⟨_, or_m⟩ := rfl
-@[drenv] theorem find?_sink_i_m : (Batteries.AssocList.find? "sink" env_fas) = .some ⟨_, sink_m⟩ := rfl
+@[drenv] theorem find?_ha1_m : (env_fas["ha_1"]?) = .some ⟨_, half_adder_m "ha_1"⟩ := rfl
+@[drenv] theorem find?_ha2_m : (env_fas["ha_2"]?) = .some ⟨_, half_adder_m "ha_2"⟩ := rfl
+@[drenv] theorem find?_or_m : (env_fas["or"]?) = .some ⟨_, or_m⟩ := rfl
+@[drenv] theorem find?_sink_i_m : (env_fas["sink"]?) = .some ⟨_, sink_m⟩ := rfl
 
 seal env_fas in
 @[reducible] def_module full_adder_imp_t : Type :=
-  [T| full_adder_s_lowered, env_fas.find? ]
+  [T| full_adder_s_lowered, env_fas.toEnv ]
 
 seal env_fas in
 def_module full_adder_imp : StringModule full_adder_imp_t :=
-  [e| full_adder_s_lowered, env_fas.find? ]
+  [e| full_adder_s_lowered, env_fas.toEnv ]
 
 instance : MatchInterface full_adder_imp full_adder_spec := by
   dsimp [full_adder_imp,full_adder_spec]

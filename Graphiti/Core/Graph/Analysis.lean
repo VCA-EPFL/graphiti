@@ -21,7 +21,7 @@ namespace Graphiti
 
 def calcSucc {Typ} (g : ExprHigh String Typ) : Option (Std.HashMap String (Array (NextNode String Typ))) :=
   let lookup := g.lookup
-  g.modules.foldlM (λ succ k v => do
+  g.modules.foldlM (λ succ (k, v) => do
       let next ← v.fst.output.toList.filter (!lookup.portIsIO ·.2) |>.mapM (lookup.followOutput k ·.1)
       return succ.insert k next.toArray
     ) ∅
@@ -155,7 +155,7 @@ a node has two ports with the same name.
 -/
 def findClosedRegion {Typ} (g : ExprHigh String Typ) (startN endN : String) : Option (List String) :=
   let l := g.lookup
-  if g.modules.toList.all fun x => (l.nextNodes x.1).isSome && (l.previousNodes x.1).isSome then
+  if g.modules.all fun x => (l.nextNodes x.1).isSome && (l.previousNodes x.1).isSome then
     l.findClosedRegion startN endN
   else none
 

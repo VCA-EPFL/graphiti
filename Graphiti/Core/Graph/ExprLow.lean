@@ -8,7 +8,7 @@ module
 
 public import Graphiti.Core.Simp
 public import Graphiti.Core.Types
-public import Graphiti.Core.AssocList
+public import Graphiti.Core.TreeMap.Lemmas
 
 @[expose] public section
 
@@ -30,24 +30,24 @@ uniform, however, when building a `Module` from an `ExprLow`, one would have
 additional state to be able to communicate from an input to the input for the
 module.
 -/
-inductive ExprLow (Ident Typ : Type _) : Type _ where
+inductive ExprLow (Ident : Type _) [Key Ident] (Typ : Type _) : Type _ where
 | base (map : PortMapping Ident) (typ : Typ)
 | product (l r : ExprLow Ident Typ)
 | connect (c : Connection Ident) (e : ExprLow Ident Typ)
 deriving Repr, Inhabited, DecidableEq
 
-def ExprLow.map {Ident α β} (f : α → β) : ExprLow Ident α → ExprLow Ident β
+def ExprLow.map {Ident α β} [Key Ident] (f : α → β) : ExprLow Ident α → ExprLow Ident β
 | .base map typ => .base map (f typ)
 | .product e₁ e₂ => .product (map f e₁) (map f e₂)
 | .connect c e₁ => .connect c (map f e₁)
 
-instance {Ident} : Functor (ExprLow Ident) where
+instance {Ident} [Key Ident] : Functor (ExprLow Ident) where
   map := ExprLow.map
 
 namespace ExprLow
 
 variable {Ident Typ}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 variable [DecidableEq Typ]
 
 /-- The error is only computed if there is no value. -/
@@ -56,20 +56,14 @@ variable [DecidableEq Typ]
 | none => .error e
 
 @[drunfold] def build_mapping [Repr Ident] (map map' : PortMapping Ident) : Except String (PortMapping Ident) := do
-  unless map.input.keysList.isPerm map'.input.keysList do
-    throw s!"build_mapping error: input {repr map.input.keysList} is not a permutation of {repr map'.input.keysList}"
-  unless map.output.keysList.isPerm map'.output.keysList do
-    throw s!"build_mapping error: output {repr map.output.keysList} is not a permutation of {repr map'.output.keysList}"
-  let inputMap ← map.input.foldlM
-    (λ (a : PortMap Ident (InternalPort Ident)) k v => do
-      let v' ← ofOption s!"build_mapping error: input: could not find {repr k} in {map'}" <| map'.input.find? k
-      return a.cons v v'
-    ) ∅
-  let outputMap ← map.output.foldlM
-    (λ (a : PortMap Ident (InternalPort Ident)) k v => do
-      let v' ← ofOption s!"build_mapping error: output could not find {repr k} in {map'}" <| map'.output.find? k
-      return a.cons v v'
-    ) ∅
+  unless map.input.keys = map'.input.keys do
+    throw s!"build_mapping error: input {repr map.input.keys} is not a permutation of {repr map'.input.keys}"
+  unless map.output.keys = map'.output.keys do
+    throw s!"build_mapping error: output {repr map.output.keys} is not a permutation of {repr map'.output.keys}"
+  let inputMap ← map.input.foldlM (init := ∅) fun (a : PortMap Ident (InternalPort Ident)) k v => do
+    return a.insert v (← ofOption s!"build_mapping error: input: could not find {repr k} in {map'}" map'.input[k]?)
+  let outputMap ← map.output.foldlM (init := ∅) fun (a : PortMap Ident (InternalPort Ident)) k v => do
+    return a.insert v (← ofOption s!"build_mapping error: output could not find {repr k} in {map'}" map'.output[k]?)
   return ⟨inputMap, outputMap⟩
 
 @[drunfold] def beq [Repr Ident] [Repr Typ] : (e e' : ExprLow Ident Typ) → Except String (PortMapping Ident × PortMapping Ident)
@@ -78,22 +72,22 @@ variable [DecidableEq Typ]
   build_mapping map map' |>.map (Prod.mk · ∅)
 | .connect c e, .connect c' e' => do
   let (map, int_map) ← e.beq e'
-  let o_in_map ← ofOption "beq error: could not find output in map" <| map.output.find? c.output
-  let i_in_map ← ofOption "beq error: could not find input in map" <| map.input.find? c.input
+  let o_in_map ← ofOption "beq error: could not find output in map" <| map.output[c.output]?
+  let i_in_map ← ofOption "beq error: could not find input in map" <| map.input[c.input]?
   unless o_in_map = c'.output do throw s!"beq error: o_in_map ({repr o_in_map}) ≠ c'.output ({repr c'.output})"
   unless i_in_map = c'.input do throw s!"beq error: i_in_map ({repr i_in_map}) ≠ c'.input ({repr c'.input})"
-  return ( {map with input := map.input.eraseAll c.input, output := map.output.eraseAll c.output}
-         , {int_map with input := int_map.input.cons c.input c'.input, output := int_map.output.cons c.output c'.output}
+  return ( {map with input := map.input.erase c.input, output := map.output.erase c.output}
+         , {int_map with input := int_map.input.insert c.input c'.input, output := int_map.output.insert c.output c'.output}
          )
 | .product e₁ e₂, .product e₁' e₂' => do
   let (map₁, int_map₁) ← e₁.beq e₁'
   let (map₂, int_map₂) ← e₂.beq e₂'
-  unless map₁.input.disjoint_keys map₂.input do throw "beq error: map₁.input not disjoint from map₂.input"
-  unless map₁.output.disjoint_keys map₂.output do throw "beq error: map₁.output not disjoint from map₂.output"
-  unless int_map₁.input.disjoint_keys int_map₂.input do throw "beq error: int_map₁.input not disjoint from int_map₂.input"
-  unless int_map₁.output.disjoint_keys int_map₂.output do do throw "beq error: int_map₁.output not disjoint from int_map₂.output"
-  return ( ⟨map₁.input.append map₂.input, map₁.output.append map₂.output⟩
-         , ⟨int_map₁.input.append int_map₂.input, int_map₁.output.append int_map₂.output⟩
+  unless map₁.input.disjointKeys map₂.input do throw "beq error: map₁.input not disjoint from map₂.input"
+  unless map₁.output.disjointKeys map₂.output do throw "beq error: map₁.output not disjoint from map₂.output"
+  unless int_map₁.input.disjointKeys int_map₂.input do throw "beq error: int_map₁.input not disjoint from int_map₂.input"
+  unless int_map₁.output.disjointKeys int_map₂.output do do throw "beq error: int_map₁.output not disjoint from int_map₂.output"
+  return ( ⟨map₁.input ∪ map₂.input, map₁.output ∪ map₂.output⟩
+         , ⟨int_map₁.input ∪ int_map₂.input, int_map₁.output ∪ int_map₂.output⟩
          )
 | _, _ => throw "beq error: expressions are structurally not similar"
 
@@ -103,22 +97,22 @@ variable [DecidableEq Typ]
   build_mapping map map' |>.map (Prod.mk · ∅)
 | .connect c e, .connect c' e' => do
   let (map, int_map) ← e.weak_beq e'
-  let o_in_map ← ofOption "beq error: could not find output in map" <| map.output.find? c.output
-  let i_in_map ← ofOption "beq error: could not find input in map" <| map.input.find? c.input
+  let o_in_map ← ofOption "beq error: could not find output in map" <| map.output[c.output]?
+  let i_in_map ← ofOption "beq error: could not find input in map" <| map.input[c.input]?
   -- unless o_in_map = o' do throw s!"beq error: o_in_map ({o_in_map}) ≠ o' ({o'})"
   -- unless i_in_map = i' do throw s!"beq error: i_in_map ({i_in_map}) ≠ i' ({i'})"
-  return ( {map with input := map.input.eraseAll c.input, output := map.output.eraseAll c.output}
-         , {int_map with input := int_map.input.cons c.input i_in_map, output := int_map.output.cons c.output o_in_map}
+  return ( {map with input := map.input.erase c.input, output := map.output.erase c.output}
+         , {int_map with input := int_map.input.insert c.input i_in_map, output := int_map.output.insert c.output o_in_map}
          )
 | .product e₁ e₂, .product e₁' e₂' => do
   let (map₁, int_map₁) ← e₁.weak_beq e₁'
   let (map₂, int_map₂) ← e₂.weak_beq e₂'
-  unless map₁.input.disjoint_keys map₂.input do throw "beq error: map₁.input not disjoint from map₂.input"
-  unless map₁.output.disjoint_keys map₂.output do throw "beq error: map₁.output not disjoint from map₂.output"
-  unless int_map₁.input.disjoint_keys int_map₂.input do throw "beq error: int_map₁.input not disjoint from int_map₂.input"
-  unless int_map₁.output.disjoint_keys int_map₂.output do do throw "beq error: int_map₁.output not disjoint from int_map₂.output"
-  return ( ⟨map₁.input.append map₂.input, map₁.output.append map₂.output⟩
-         , ⟨int_map₁.input.append int_map₂.input, int_map₁.output.append int_map₂.output⟩
+  unless map₁.input.disjointKeys map₂.input do throw "beq error: map₁.input not disjoint from map₂.input"
+  unless map₁.output.disjointKeys map₂.output do throw "beq error: map₁.output not disjoint from map₂.output"
+  unless int_map₁.input.disjointKeys int_map₂.input do throw "beq error: int_map₁.input not disjoint from int_map₂.input"
+  unless int_map₁.output.disjointKeys int_map₂.output do do throw "beq error: int_map₁.output not disjoint from int_map₂.output"
+  return ( ⟨map₁.input ∪ map₂.input, map₁.output ∪ map₂.output⟩
+         , ⟨int_map₁.input ∪ int_map₂.input, int_map₁.output ∪ int_map₂.output⟩
          )
 | _, _ => throw "beq error: expressions are structurally not similar"
 
@@ -134,7 +128,7 @@ variable [DecidableEq Typ]
 
 @[drunfold] def allVars : ExprLow Ident Typ → (List (InternalPort Ident) × List (InternalPort Ident))
 | .base map typ =>
-  (map.input.toList.map Prod.snd, map.output.toList.map Prod.snd)
+  (map.input.values, map.output.values)
 | .connect _ e => e.allVars
 | .product e₁ e₂ =>
   let (e₁i, e₁o) := e₁.allVars
@@ -150,25 +144,10 @@ variable [DecidableEq Typ]
   .product e₁' e₂'
 
 /--
-Check that two expressions are equal, assuming that the port assignments are
-fully specified and therefore symmetric in both expressions.
+Check that two expressions are equal, assuming that the port assignments are fully specified and therefore symmetric in
+both expressions.  The order of the ports is not relevant, because it is not part of a `PortMapping`.
 -/
-@[drunfold] def check_eq : ExprLow Ident Typ → ExprLow Ident Typ → Bool
-| .base inst typ, .base inst' typ' =>
-  -- let inst_i := inst.input.filterId
-  -- let inst_o := inst.output.filterId
-  -- let inst'_i := inst'.input.filterId
-  -- let inst'_o := inst'.output.filterId
-  typ = typ'
-  ∧ inst'.input.EqExt inst.input ∧ inst'.output.EqExt inst.output
-  ∧ inst'.input.keysList.Nodup ∧ inst.output.keysList.Nodup
-  ∧ inst'.output.keysList.Nodup ∧ inst.input.keysList.Nodup
-  -- ∧ inst'_i.EqExt inst_i ∧ inst'_o.EqExt inst_o
-  -- ∧ inst'_i.keysList.Nodup ∧ inst_i.keysList.Nodup
-  -- ∧ inst'_o.keysList.Nodup ∧ inst_o.keysList.Nodup
-| .connect c e, .connect c' e' => c = c' ∧ e.check_eq e'
-| .product e₁ e₂, .product e₁' e₂' => e₁.check_eq e₁' ∧ e₂.check_eq e₂'
-| _, _ => false
+@[drunfold] def check_eq (e e' : ExprLow Ident Typ) : Bool := e = e'
 
 @[drunfold] def replace (e e_sub e_new : ExprLow Ident Typ) : ExprLow Ident Typ :=
   if e.check_eq e_sub then e_new else
@@ -235,7 +214,7 @@ def findBase (typ : Typ) : ExprLow Ident Typ → Option (PortMapping Ident)
 @[drunfold]
 def mapInputPorts (f : InternalPort Ident → InternalPort Ident) : ExprLow Ident Typ → Option (ExprLow Ident Typ)
 | .base map typ' => do
-  let res := map.input |>.mapVal (fun _ => f)
+  let res := map.input |>.map (fun _ => f)
   guard res.invertible
   return .base ⟨res, map.output⟩ typ'
 | .connect c e => do
@@ -249,7 +228,7 @@ def mapInputPorts (f : InternalPort Ident → InternalPort Ident) : ExprLow Iden
 @[drunfold]
 def mapOutputPorts (f : InternalPort Ident → InternalPort Ident) : ExprLow Ident Typ → Option (ExprLow Ident Typ)
 | .base map typ' => do
-  let res := map.output |>.mapVal (fun _ => f)
+  let res := map.output |>.map (fun _ => f)
   guard res.invertible
   return .base ⟨map.input, res⟩ typ'
 | .connect c e => do
@@ -275,15 +254,15 @@ def renamePortsOnce (m : ExprLow Ident Typ) (p : PortMapping Ident) : Option (Ex
   m.mapPorts2 (fun i => input.rename i) (fun i => output.rename i)
 
 @[csimp] theorem renamePorts_eq_renamePortsOnce : @renamePorts = @renamePortsOnce := by
-  funext; simp [renamePorts, renamePortsOnce, Batteries.AssocList.bijectivePortRenaming_eq]
+  funext; rfl
 
 def mapInputPorts' (f : InternalPort Ident → InternalPort Ident) : ExprLow Ident Typ → ExprLow Ident Typ
-| .base map typ' => .base ⟨map.input.mapVal (λ _ => f), map.output⟩ typ'
+| .base map typ' => .base ⟨map.input.map (λ _ => f), map.output⟩ typ'
 | .connect c e => e.mapInputPorts' f |> .connect { c with input := f c.input }
 | .product e₁ e₂ => .product (e₁.mapInputPorts' f) (e₂.mapInputPorts' f)
 
 def mapOutputPorts' (f : InternalPort Ident → InternalPort Ident) : ExprLow Ident Typ → ExprLow Ident Typ
-| .base map typ' => .base ⟨map.input, map.output.mapVal (λ _ => f)⟩ typ'
+| .base map typ' => .base ⟨map.input, map.output.map (λ _ => f)⟩ typ'
 | .connect c e => e.mapOutputPorts' f |> .connect { c with output := f c.output }
 | .product e₁ e₂ => .product (e₁.mapOutputPorts' f) (e₂.mapOutputPorts' f)
 
@@ -299,8 +278,8 @@ Assume that the input is currently not mapped.
 @[drunfold]
 def renameUnmappedInput (typ : Typ) (a b : InternalPort Ident) : ExprLow Ident Typ → ExprLow Ident Typ
 | .base map typ' =>
-  if typ = typ' && (map.input.find? a).isNone then
-    .base {map with input := map.input |>.cons a b} typ
+  if typ = typ' && !map.input.contains a then
+    .base {map with input := map.input.insert a b} typ
   else
     .base map typ'
 | .connect c e =>
@@ -315,7 +294,7 @@ Assume that the input is mapped.
 @[drunfold]
 def renameMappedInput (a b : InternalPort Ident) : ExprLow Ident Typ → ExprLow Ident Typ
 | .base map typ =>
-  .base {map with input := map.input.mapVal (λ k v => if v = a then b else v)} typ
+  .base {map with input := map.input.map (λ k v => if v = a then b else v)} typ
 | .connect c e =>
   let e' := e.renameMappedInput a b
   if c.input = a then .connect { c with input := b } e' else .connect c e'
@@ -349,12 +328,12 @@ def excludes (ident : Typ) : ExprLow Ident Typ → Bool := all (· ≠ ident)
 Find input and find output imply that build_module will contain that key
 -/
 def findInput (i : InternalPort Ident) : ExprLow Ident Typ → Bool
-| .base inst _typ => inst.input.any (λ _ a => a = i)
+| .base inst _typ => i ∈ inst.input.values
 | .product e₁ e₂ => findInput i e₁ ∨ findInput i e₂
 | .connect c e => c.input ≠ i ∧ findInput i e
 
 def findOutput (o : InternalPort Ident) : ExprLow Ident Typ → Bool
-| .base inst _typ => inst.output.any (λ _ a => a = o)
+| .base inst _typ => o ∈ inst.output.values
 | .product e₁ e₂ => findOutput o e₁ ∨ findOutput o e₂
 | .connect c e => c.output ≠ o ∧ findOutput o e
 
@@ -362,7 +341,7 @@ def findOutput (o : InternalPort Ident) : ExprLow Ident Typ → Bool
 Find input and find output imply that build_module will contain that key
 -/
 def findInputInst (i : InternalPort Ident) : ExprLow Ident Typ → Option (PortMapping Ident × Typ)
-| .base inst typ => if inst.input.any (λ _ a => a = i) then some (inst, typ) else none
+| .base inst typ => if i ∈ inst.input.values then some (inst, typ) else none
 | .product e₁ e₂ =>
   match findInputInst i e₁ with
   | some x => some x
@@ -370,7 +349,7 @@ def findInputInst (i : InternalPort Ident) : ExprLow Ident Typ → Option (PortM
 | .connect c e => if c.input ≠ i then findInputInst i e else none
 
 def findOutputInst (i : InternalPort Ident) : ExprLow Ident Typ → Option (PortMapping Ident × Typ)
-| .base inst typ => if inst.output.any (λ _ a => a = i) then some (inst, typ) else none
+| .base inst typ => if i ∈ inst.output.values then some (inst, typ) else none
 | .product e₁ e₂ =>
   match findOutputInst i e₁ with
   | some x => some x
@@ -378,10 +357,10 @@ def findOutputInst (i : InternalPort Ident) : ExprLow Ident Typ → Option (Port
 | .connect c e => if c.output ≠ i then findOutputInst i e else none
 
 def ensureIOUnmodified (p : PortMapping Ident) (e : ExprLow Ident Typ) : Bool :=
-  p.input.keysList.all (e.findInput · == false)
-  ∧ p.input.valsList.all (e.findInput · == false)
-  ∧ p.output.keysList.all (e.findOutput · == false)
-  ∧ p.output.valsList.all (e.findOutput · == false)
+  p.input.keys.all (e.findInput · == false)
+  ∧ p.input.values.all (e.findInput · == false)
+  ∧ p.output.keys.all (e.findOutput · == false)
+  ∧ p.output.values.all (e.findOutput · == false)
 
 def fix_point (f : ExprLow Ident Typ → ExprLow Ident Typ) (e : ExprLow Ident Typ): Nat → ExprLow Ident Typ
 | 0 => e
@@ -395,7 +374,7 @@ def fix_point_opt (f : ExprLow Ident Typ → Option (ExprLow Ident Typ)) (e : Ex
   | .none => e
 
 def inst_disjoint (inst inst' : PortMapping Ident) : Bool :=
-  inst'.input.disjoint_vals inst.input ∧ inst'.output.disjoint_vals inst.output
+  inst'.input.disjointValues inst.input ∧ inst'.output.disjointValues inst.output
 
 def comm_connection'_ (conn : Connection Ident) : ExprLow Ident Typ → Option (ExprLow Ident Typ)
 | .connect c e =>
@@ -442,7 +421,7 @@ def comm_connection_ (conn : Connection Ident) : ExprLow Ident Typ → ExprLow I
 def comm_connection (conn : Connection Ident) (e : ExprLow Ident Typ) := fix_point (comm_connection_ conn) e 10000
 
 /- Assuming a left-associative expression. -/
-def comm_base_ {Ident} [DecidableEq Ident] (binst : PortMapping Ident) (btyp : Typ) : ExprLow Ident Typ → Option (ExprLow Ident Typ)
+def comm_base_ {Ident} [Key Ident] [DecidableEq Ident] (binst : PortMapping Ident) (btyp : Typ) : ExprLow Ident Typ → Option (ExprLow Ident Typ)
 | .product e₁ e₂ =>
   if e₁ = .base binst btyp then
     match e₂ with
@@ -451,7 +430,7 @@ def comm_base_ {Ident} [DecidableEq Ident] (binst : PortMapping Ident) (btyp : T
         .some <| .product (.base binst' btyp') (.product e₁ e₂')
       else .none
     | .connect c e =>
-      if c.output ∉ binst.output.valsList ∧ c.input ∉ binst.input.valsList then
+      if c.output ∉ binst.output.values ∧ c.input ∉ binst.input.values then
         .some <| .connect c (.product e₁ e)
       else .none
     | .base binst' btyp' =>
@@ -463,15 +442,15 @@ def comm_base_ {Ident} [DecidableEq Ident] (binst : PortMapping Ident) (btyp : T
 
 def comm_base (binst : PortMapping Ident) (btyp : Typ) e := fix_point_opt (comm_base_ binst btyp) e 10000
 
-def comm_connections {Ident} [DecidableEq Ident] (conn : List (Connection Ident)) (e : ExprLow Ident Typ): ExprLow Ident Typ :=
+def comm_connections {Ident} [Key Ident] [DecidableEq Ident] (conn : List (Connection Ident)) (e : ExprLow Ident Typ): ExprLow Ident Typ :=
   conn.foldr comm_connection e
 
-def getPortMaps {α β} : ExprLow α β → List (PortMapping α)
+def getPortMaps {α β} [Key α] : ExprLow α β → List (PortMapping α)
 | .base inst typ => [inst]
 | .connect c e => getPortMaps e
 | .product e₁ e₂ => getPortMaps e₁ ++ getPortMaps e₂
 
-def comm_base_fast {Ident Typ} [DecidableEq Ident] [DecidableEq Typ]
+def comm_base_fast {Ident Typ} [Key Ident] [DecidableEq Ident] [DecidableEq Typ]
   (binst : PortMapping Ident) (btyp : Typ) (e : ExprLow Ident Typ) : Nat → ExprLow Ident Typ
 | 0 => e
 | n+1 =>
@@ -480,7 +459,7 @@ def comm_base_fast {Ident Typ} [DecidableEq Ident] [DecidableEq Typ]
     if e₁ = .base binst btyp then
       match e₂ with
       | .connect c e =>
-        if c.output ∉ binst.output.valsList ∧ c.input ∉ binst.input.valsList then
+        if c.output ∉ binst.output.values ∧ c.input ∉ binst.input.values then
           .connect c <| (comm_base_fast binst btyp (.product e₁ e) n)
         else .product e₁ e₂
       | .product (.base binst' btyp') e₂' =>

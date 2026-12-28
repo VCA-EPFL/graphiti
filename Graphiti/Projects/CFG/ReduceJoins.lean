@@ -21,12 +21,10 @@ The pure nodes on the way are only moved if they are in between two nodes that a
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG
 
 /-- The rewrite has to match, unless it is `optional`. -/
-def ofStep {β γ δ} (optional : Bool) (msg : String) (r : δ ⊕ δ) : RewriteResult β γ δ :=
+def ofStep {β γ δ} [Key β] (optional : Bool) (msg : String) (r : δ ⊕ δ) : RewriteResult β γ δ :=
   if optional then pure (getVal r) else ofMatch msg r
 
 /--
@@ -34,7 +32,7 @@ Apply the steps one after the other, and apply `norm` after each of them.  `upd`
 A step that is `optional` is skipped if it does not match.
 -/
 def applySteps {α} [Repr α] (rewrite : α → Rewrite String DFGandCFG) (optional : α → Bool)
-    (upd : AssocList String (Option String) → List α → RewriteResult String DFGandCFG (List α))
+    (upd : List (String × Option String) → List α → RewriteResult String DFGandCFG (List α))
     (norm : RWTree (Rewrite String DFGandCFG)) (g : IndexedGraph DFGandCFG) :
     List α → Nat → RewriteResult String DFGandCFG (IndexedGraph DFGandCFG)
 | _, 0 => fun st => .error (.error "No fuel") st
@@ -68,8 +66,8 @@ def Step.rewrite : Step → RewriteHigh String DFGandCFG
 
 def Step.optional (s : Step) : Bool := s.kind matches .pureSplitLeft | .pureSplitRight | .pureJoinLeft | .pureJoinRight
 
-def Step.upd (m : AssocList String (Option String)) (l : List Step) : RewriteResult String DFGandCFG (List Step) :=
-  return l.map fun s => { s with node := ((m.find? s.node).getD s.node).getD s.node }
+def Step.upd (m : List (String × Option String)) (l : List Step) : RewriteResult String DFGandCFG (List Step) :=
+  return l.map fun s => { s with node := ((m.lookup s.node).getD s.node).getD s.node }
 
 /-- The splits on the way to an input of a node, the first one in front, and whether the way takes their first output. -/
 def splitPath (l : GraphLookup String DFGandCFG) (path : List (String × Bool)) : Nat → String → String → List (String × Bool)

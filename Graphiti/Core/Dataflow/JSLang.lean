@@ -14,8 +14,6 @@ public section
 open Std.Internal (Parsec)
 open Std.Internal.Parsec String
 
-open Batteries (AssocList)
-
 namespace Graphiti
 
 inductive JSLang where
@@ -175,25 +173,25 @@ def rewriteWithEgg {n} (eggCmd := "graphiti_oracle")
   let out ← runCommandWithStdin eggCmd #[] (toString constructed.toSExpr)
   IO.ofExcept <| parseRewrites out.stdout
 
-def JSLang.upd1 {Typ} (m : AssocList String (Option String)) : JSLangRewrite → RewriteResult String Typ JSLangRewrite
+def JSLang.upd1 {Typ} (m : List (String × Option String)) : JSLangRewrite → RewriteResult String Typ JSLangRewrite
 | .assocL s dir => do
-  let (.some s') := (m.find? s).getD s
+  let (.some s') := (m.lookup s).getD s
     | throw <| .error s!"{decl_name%}: assocL: '{s}' deleted in map"
   return .assocL s' dir
 | .assocR s dir => do
-  let (.some s') := (m.find? s).getD s
+  let (.some s') := (m.lookup s).getD s
     | throw <| .error s!"{decl_name%}: assocR: '{s}' deleted in map"
   return .assocR s' dir
 | .comm s => do
-  let (.some s') := (m.find? s).getD s
+  let (.some s') := (m.lookup s).getD s
     | throw <| .error s!"{decl_name%}: comm: '{s}' deleted in map"
   return .comm s'
 | .elim s => do
-  let (.some s') := (m.find? s).getD s
+  let (.some s') := (m.lookup s).getD s
     | throw <| .error s!"{decl_name%}: elim: '{s}' deleted in map"
   return .elim s'
 
-def JSLang.upd {Typ} (m : AssocList String (Option String)) (j : List JSLangRewrite) : RewriteResult String Typ (List JSLangRewrite) :=
+def JSLang.upd {Typ} (m : List (String × Option String)) (j : List JSLangRewrite) : RewriteResult String Typ (List JSLangRewrite) :=
   j.mapM (JSLang.upd1 m)
 
 def JSLang.elimPure : JSLang → JSLang

@@ -58,14 +58,14 @@ types out and tag the lookup with `drenv`, so that module reduction can use it l
 
 ```lean
 theorem env_types :
-    ∃ (T : _ × _), e.ε.find? ("join", e.types[0]) = some ⟨_, StringModule.join T.1 T.2⟩ := by
+    ∃ (T : _ × _), e.ε[("join", e.types[0])]? = some ⟨_, StringModule.join T.1 T.2⟩ := by
   have h5 := ExprLow.well_formed_wrt_from_well_typed e.6 e.4.1
   assumption
 
 def T1 := env_types.choose.1
 def T2 := env_types.choose.2
 
-@[drenv] theorem lhs_ε_find1 : e.ε.find? ("join", e.types[0]) = some ⟨_, StringModule.join T1 T2⟩ := by
+@[drenv] theorem lhs_ε_find1 : e.ε[("join", e.types[0])]? = some ⟨_, StringModule.join T1 T2⟩ := by
   rewrite [env_types.choose_spec]; rfl
 ```
 
@@ -76,11 +76,11 @@ and tag its lookups with `drenv` too:
 
 ```lean
 noncomputable def ε_rhs : FinEnv String (String × Nat) :=
-  ([ (("join", e.max_type+1), ⟨_, StringModule.join T2 T1⟩)
+  .ofList [ (("join", e.max_type+1), ⟨_, StringModule.join T2 T1⟩)
    , (("pure", e.max_type+2), ⟨_, @StringModule.pure (T2 × T1) (T1 × T2) λ (x, y) => (y, x) ⟩)
-   ].toAssocList)
+   ]
 
-@[drenv] theorem rhs_ε_find1 : ε_rhs.find? ("join", e.max_type+1) = some ⟨_, StringModule.join T2 T1⟩ := by
+@[drenv] theorem rhs_ε_find1 : ε_rhs[("join", e.max_type+1)]? = some ⟨_, StringModule.join T2 T1⟩ := by
   simp [ε_rhs]
 ```
 
@@ -92,12 +92,16 @@ records instead of unevaluated `build_module` calls. `seal` keeps the chosen typ
 ```lean
 seal T1 T2 in
 def_module lhsType : Type :=
-  [T| (lhsLower e.types), e.ε.find? ]
+  [T| (lhsLower e.types), e.ε.toEnv ]
 
 seal T1 T2 in
 noncomputable def_module lhsEvaled : StringModule lhsType :=
-  [e| (lhsLower e.types), e.ε.find? ]
+  [e| (lhsLower e.types), e.ε.toEnv ]
 ```
+
+The ports of the reduced modules are literal maps `.ofList [...]` with sorted keys. Look up a port with the simproc
+`reduceFind` or `reducePortMapgetIO`, and evaluate other operations on maps with the tactic `reduce_maps`. They use the
+kernel, because `whnf` and `rfl` are slow for nested operations on maps.
 
 Do the same for `rhsType` and `rhsEvaled` with `rhsLower e.max_type` and `ε_rhs.toEnv`. Without a `reduction_by`
 clause, `def_module` runs the `dr_reduce_module` tactic. `JoinCommCorrect.lean` spells the tactic steps out, which

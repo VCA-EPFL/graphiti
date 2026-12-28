@@ -14,11 +14,9 @@ public import Graphiti.Core.Graph.ExprLowLemmas
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti
 
-  variable {Ident S : Type} [DecidableEq Ident] (m : Module Ident S)
+  variable {Ident S : Type} [Key Ident] [DecidableEq Ident] (m : Module Ident S)
 
   -- m with an ε-transition.
   -- In terms of trace semantics, the empty trace is valid for m1, but not
@@ -33,12 +31,10 @@ namespace Graphiti
     }
 
   instance : MatchInterface (m1 m) m := by
-    apply MatchInterface_simpler
-    <;> intros _ <;> rfl
+    simp [MatchInterface_iff, m1]
 
   instance : MatchInterface m (m1 m) := by
-    apply MatchInterface_simpler
-    <;> intros _ <;> rfl
+    simp [MatchInterface_iff, m1]
 
   def φ1 (i s : S) : Prop := i = s
 
@@ -103,23 +99,17 @@ namespace Graphiti
   @[drcomponents]
   def m2 : Module Ident (S × Bool) :=
     {
-      inputs := m.inputs.mapVal (λ _ r => ⟨r.1, λ s v s' => r.2 s.1 v s'.1⟩)
-      outputs := m.outputs.mapVal (λ _ r => ⟨r.1, λ s v s' => r.2 s.1 v s'.1 ∧ s.2 = false⟩),
+      inputs := m.inputs.map (λ _ r => ⟨r.1, λ s v s' => r.2 s.1 v s'.1⟩)
+      outputs := m.outputs.map (λ _ r => ⟨r.1, λ s v s' => r.2 s.1 v s'.1 ∧ s.2 = false⟩),
       internals := (λ s s' => s.1 = s'.1 ∧ s'.2 = true) :: m.internals.map (λ r => λ s s' => r s.1 s'.1 ∧ s.2 = s'.2),
       init_state := (λ s => m.init_state s.1 ∧ s.2 = false),
     }
 
   instance : MatchInterface (m2 m) m := by
-    apply MatchInterface_simpler
-    <;> intros _
-    <;> dsimp [drcomponents]
-    <;> rw [AssocList.mapVal_mapVal]
+    simp [MatchInterface_iff, m2]
 
   instance : MatchInterface m (m2 m) := by
-    apply MatchInterface_simpler
-    <;> intros _
-    <;> dsimp [drcomponents]
-    <;> rw [AssocList.mapVal_mapVal]
+    simp [MatchInterface_iff, m2]
 
   def φ2 (i : S × Bool) (s : S) : Prop := i.1 = s
 

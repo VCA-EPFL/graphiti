@@ -18,8 +18,6 @@ Supports matching patterns whose "pure" nodes stand for arbitrary closed subgrap
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti
 
 /--
@@ -27,10 +25,10 @@ Removes a node from the graph, creating a hole, returning the port mapping for t
 ports inside of the graph when connections were removed, or they will point to new IO ports that were present in the
 graph beforehand.
 -/
-def pokeHole {Ident Typ} [Inhabited Ident] [DecidableEq Ident] (i : Ident) (e : ExprHigh Ident Typ) : Option (ExprHigh Ident Typ × PortMapping Ident) := do
-  let pm ← e.modules.find? i
-  return ({modules := e.modules.eraseAll i,
-           connections := e.connections.filter (fun x => not (x.output ∈ pm.1.output.valsList || x.input ∈ pm.1.input.valsList))},
+def pokeHole {Ident Typ} [Inhabited Ident] [Key Ident] [DecidableEq Ident] (i : Ident) (e : ExprHigh Ident Typ) : Option (ExprHigh Ident Typ × PortMapping Ident) := do
+  let pm ← e.modules.lookup i
+  return ({modules := e.modules.filter (·.1 != i),
+           connections := e.connections.filter (fun x => not (x.output ∈ pm.1.output.values || x.input ∈ pm.1.input.values))},
           pm.1.mapPairs (λ _ x => e.connections.find? (fun ⟨o, i⟩ => i == x || o == x)
                                   |>.map (fun ⟨o, i⟩ => if i == x then o else i) |>.getD x))
 
@@ -43,7 +41,7 @@ def followIO {Typ} (g : GraphLookup String Typ) (mainMod intPort : String) : Opt
 def getIndexInOtherGraph {Typ} (pat : ExprHigh String Typ) (main : List String) (port : InternalPort String)
     : Option (String × InternalPort String) := do
   let (mod, intPort) ← ExprHigh.findPort' port pat
-  let idx ← pat.modules.toList.findIdx? (fun x => x.1 == mod)
+  let idx ← pat.modules.findIdx? (fun x => x.1 == mod)
   let mainMod ← main[idx]?
   return (mainMod, intPort)
 
@@ -58,30 +56,30 @@ def extendWithDFS {Typ} (e : ExprHigh String Typ) (l : List String) (out inp : I
   let actualInp ← getIndexInOtherGraph e l inp |>.toExcept (.error "could not find input port")
   return ⟨actualOut, actualInp⟩
 
-def pokeAllPures {Typ} (isPure : Typ → Bool) (e : ExprHigh String Typ) : Option (ExprHigh String Typ × AssocList String (PortMapping String)) := do
-  let allPures := e.modules.toList.filter (fun (_, v) => isPure v.2) |>.map Prod.fst
+def pokeAllPures {Typ} (isPure : Typ → Bool) (e : ExprHigh String Typ) : Option (ExprHigh String Typ × List (String × PortMapping String)) := do
+  let allPures := e.modules.filter (fun (_, v) => isPure v.2) |>.map Prod.fst
   let v ← allPures.foldlM (fun st p => pokeHole p st.1 >>= fun (g', pm) => pure (g', st.2.concat pm)) (e, [])
-  return (v.1, (allPures.zip v.2).toAssocList)
+  return (v.1, allPures.zip v.2)
 
 /-- The node `node` of the pattern `pat` is matched with the node `inst` of the graph. -/
 def matchesAt {Typ n} (pat : ExprHigh String Typ) (node inst : String) (v : Vector (Graphiti.Node String Typ) n) : Bool :=
-  (pat.modules.keysList.zip v.toList).any fun (k, x) => k == node && x.name == inst
+  ((pat.modules.map (·.1)).zip v.toList).any fun (k, x) => k == node && x.name == inst
 
 /--
 Match a pattern whose pure nodes stand for regions of the graph, and return these regions.  The node `node` of the pattern,
 which is not a pure node, has to match the node `inst` of the graph.
 -/
 def findNodesFromPures {Typ} (cmp : Typ → Typ → Bool) (isPure : Typ → Bool) (pat : ExprHigh String Typ) (node inst : String)
-    (g : GraphLookup String Typ) : RewriteResultSL (AssocList String GraphSlice) := do
+    (g : GraphLookup String Typ) : RewriteResultSL (List (String × GraphSlice)) := do
   let new_pat ← pokeAllPures isPure pat |>.toExcept (.error "could not remove all pures")
   let (l, _) ← defaultMatcher.search (n := new_pat.1.modules.length) (defaultMatcher.compile new_pat.1) (matchesAt new_pat.1 node inst) cmp g
-  let ms ← new_pat.2.toList.foldlM (fun st (k, el) => do
-      let out ← el.input.find? ⟨.top, "in1"⟩ |>.toExcept (.error "could not find input in pure")
-      let inp ← el.output.find? ⟨.top, "out1"⟩ |>.toExcept (.error "could not find output in pure")
+  let ms ← new_pat.2.foldlM (fun st (k, el) => do
+      let out ← el.input[(⟨.top, "in1"⟩ : InternalPort String)]? |>.toExcept (.error "could not find input in pure")
+      let inp ← el.output[(⟨.top, "out1"⟩ : InternalPort String)]? |>.toExcept (.error "could not find output in pure")
       let res ← extendWithDFS new_pat.1 l out inp
       return st.concat (k, res)
     ) []
-  return ms.toAssocList
+  return ms
 
 def regionToNodes {Typ} (l : GraphLookup String Typ) (r : GraphSlice) : Option (List String) := do
   let fstart ← followIO l r.regStart.1 r.regStart.2.2

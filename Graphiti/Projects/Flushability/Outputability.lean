@@ -15,14 +15,14 @@ public import Graphiti.Projects.Flushability.SimulationRelation
 namespace Graphiti
 
 variable {Ident S₁ S₂ : Type _}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 variable (mod₁ : Module Ident S₁) (mod₂ : Module Ident S₂)
 variable [mm: MatchInterface mod₁ mod₂]
 
 section Outputability
 
 variable {Ident S: Type _}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 
 inductive direct_outputable: (Module Ident S) → S → InternalPort Ident → Prop where
 | mk: ∀ mod ident s, (∃ v s', (mod.outputs.getIO ident).snd s v s') → direct_outputable mod s ident

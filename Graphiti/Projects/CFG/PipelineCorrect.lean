@@ -23,13 +23,11 @@ original graph for any answer of the oracle.
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG
 
 variable {ge : Genv} {oracle : Oracle} {g g' : IndexedGraph DFGandCFG}
 
-theorem ofStep_ok {β γ δ optional msg} {x : δ ⊕ δ} {s : RewriteState β γ} {a s'}
+theorem ofStep_ok {β γ δ optional msg} [Key β] {x : δ ⊕ δ} {s : RewriteState β γ} {a s'}
     (h : ofStep optional msg x s = .ok a s') : getVal x = a := by
   cases optional <;> cases x <;> cases h <;> rfl
 
@@ -47,7 +45,7 @@ theorem preprocessRewrites_sound {slice} : (preprocessRewrites slice).All (Sound
 
 /-! ### Reducing the joins and splits -/
 
-theorem rewriteAndUpd_implements {α} {upd : AssocList String (Option String) → α → RewriteResult String DFGandCFG α}
+theorem rewriteAndUpd_implements {α} {upd : List (String × Option String) → α → RewriteResult String DFGandCFG α}
     {ru : IndexedGraph DFGandCFG × α} {r rw st st'} (hs : SoundLow ge rw) (hg : Meaningful ge ru.1.graph)
     (h : rewriteAndUpd upd ru rw st = .ok r st') : Implements ge (getVal r).1.graph ru.1.graph := by
   simp only [rewriteAndUpd, bind_ok] at h
@@ -59,7 +57,7 @@ theorem rewriteAndUpd_implements {α} {upd : AssocList String (Option String) �
     cases h; exact i
   | inr => cases h; exact i
 
-theorem execUpd_implements {α} {upd : AssocList String (Option String) → α → RewriteResult String DFGandCFG α}
+theorem execUpd_implements {α} {upd : List (String × Option String) → α → RewriteResult String DFGandCFG α}
     {ru ru' : IndexedGraph DFGandCFG × α} {r : RWTree (Rewrite String DFGandCFG)} {st st'} (hr : r.All (SoundLow ge))
     (hg : Meaningful ge ru.1.graph) (h : r.execUpd upd ru st = .ok ru' st') : Implements ge ru'.1.graph ru.1.graph :=
   computeUnderSum_implements hr (·.1.graph) (fun _ _ _ _ _ => rewriteAndUpd_implements) hg h

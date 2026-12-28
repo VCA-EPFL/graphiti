@@ -15,7 +15,7 @@ public import Graphiti.Core.Graph.ModuleLemmas
 namespace Graphiti
 
 variable {Ident S₁ S₂ : Type _}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 variable (ψ : S₁ → S₂ → Prop)
 variable (mod₁ : Module Ident S₁) (mod₂ : Module Ident S₂)
 variable [mm: MatchInterface mod₁ mod₂]

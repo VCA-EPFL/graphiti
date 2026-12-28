@@ -20,7 +20,7 @@ variable (T : Vector Nat 2)
 variable (M : Nat)
 
 def matcher : Pattern String (String × Nat) 2 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s inst (pmap, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (inst, pmap, typ) => do
        if s.isSome then return s
        unless "split" == typ.1 do return none
 
@@ -70,7 +70,7 @@ def rhs_extract := (rhs M).extract ["pure"] |>.get rfl
 @[drunfold_defs]
 def rhsLower := (rhs_extract M).fst.lower_TR.get rfl
 
-def findRhs mod := (rhs_extract 0).1.modules.find? mod |>.map Prod.fst
+def findRhs mod := (rhs_extract 0).1.modules.lookup mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) :=
   { abstractions := [],

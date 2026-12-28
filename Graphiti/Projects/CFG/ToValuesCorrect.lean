@@ -17,8 +17,6 @@ The rewrites of `ToValues` are sound, so the dataflow graph over values implemen
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG
 
 variable {ge : Genv}

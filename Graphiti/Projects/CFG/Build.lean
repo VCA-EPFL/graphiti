@@ -18,8 +18,6 @@ separate from `Semantics/` allows the frontend and CLI to compile without import
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG
 
 /-! ### Graph construction -/
@@ -28,7 +26,7 @@ def connectCCCFG (graph : CCCFG) (out inp : Port) : CCCFG :=
   match isInputConnected? graph inp with
   | some cur_out =>
     let m := s!"merge_{graph.modules.length}"
-    ⟨ graph.modules.cons m (PortMapping.generate m 2 1, .dfg .merge),
+    ⟨ (m, PortMapping.generate m 2 1, .dfg .merge) :: graph.modules,
       graph.connections.filter (· != ⟨cur_out, inp⟩)
       |>.cons ⟨⟨.internal m, "out1"⟩, inp⟩
       |>.cons ⟨out, ⟨.internal m, "in1"⟩⟩
@@ -39,18 +37,18 @@ def connectCCCFG (graph : CCCFG) (out inp : Port) : CCCFG :=
 
 def instrToCCCFG (g : CCCFG) (label : String) : Instruction → Except String CCCFG
 | op@(.Inop next) =>
-  return connectCCCFG {g with modules := g.modules.cons s!"{label}" (PortMapping.generate s!"{label}" 1 1, .cfg op)}
+  return connectCCCFG {g with modules := (s!"{label}", PortMapping.generate s!"{label}" 1 1, .cfg op) :: g.modules}
     ⟨.internal s!"{label}", "out1"⟩ ⟨.internal s!"{next}", "in1"⟩
 | op@(.Iop _ _ _ next) =>
-  return connectCCCFG {g with modules := g.modules.cons s!"{label}" (PortMapping.generate s!"{label}" 1 1, .cfg op)}
+  return connectCCCFG {g with modules := (s!"{label}", PortMapping.generate s!"{label}" 1 1, .cfg op) :: g.modules}
     ⟨.internal s!"{label}", "out1"⟩ ⟨.internal s!"{next}", "in1"⟩
 | op@(.Icond _ _ true_next false_next) =>
-  return {g with modules := g.modules.cons s!"{label}" (PortMapping.generate s!"{label}" 1 2, .cfg op)}
+  return {g with modules := (s!"{label}", PortMapping.generate s!"{label}" 1 2, .cfg op) :: g.modules}
     |> (connectCCCFG · ⟨.internal s!"{label}", "out1"⟩ ⟨.internal s!"{true_next}", "in1"⟩)
     |> (connectCCCFG · ⟨.internal s!"{label}", "out2"⟩ ⟨.internal s!"{false_next}", "in1"⟩)
 | op@(.Ireturn _) =>
   -- The output carries the result of the function.
-  return {g with modules := g.modules.cons s!"{label}" (PortMapping.generate s!"{label}" 1 1, .cfg op)}
+  return {g with modules := (s!"{label}", PortMapping.generate s!"{label}" 1 1, .cfg op) :: g.modules}
 | op => throw s!"node {label}: unsupported instruction: {repr op}"
 
 def codeToCCCFG (code : Code) : Except String CCCFG :=
@@ -60,7 +58,7 @@ def codeToCCCFG (code : Code) : Except String CCCFG :=
 
 /-- The ports with the given names, which all have the type `t`. -/
 def typedPorts (names : List String) (t : Ty) : PortMap String Ty :=
-  (names.map fun name => (⟨.top, name⟩, t)).toAssocList
+  .ofList (names.map fun name => (⟨.top, name⟩, t))
 
 /-- The types of the ports of a node of a CFG.  A return sends the value and the memory that are returned. -/
 def DFGandCFG.portTypes : DFGandCFG → Option (PortMap String Ty × PortMap String Ty)
@@ -79,17 +77,17 @@ def DFGandCFG.portTypes : DFGandCFG → Option (PortMap String Ty × PortMap Str
 def ExprLow.check : ExprLow String DFGandCFG → Option (PortMap String Ty × PortMap String Ty)
   | .base m t => do
     let (i, o) ← t.portTypes
-    if m.input.keysList.Perm i.keysList ∧ m.output.keysList.Perm o.keysList ∧ m.input.invertible ∧ m.output.invertible
+    if m.input.keys = i.keys ∧ m.output.keys = o.keys ∧ m.input.invertible ∧ m.output.invertible
     then some (i.mapKey m.input.bijectivePortRenaming, o.mapKey m.output.bijectivePortRenaming)
     else none
   | .product a b => do
     let (i, o) ← check a
     let (i', o') ← check b
-    some (i ++ i', o ++ o')
+    some (i' ∪ i, o' ∪ o)
   | .connect c e => do
     let (i, o) ← check e
-    if (i.find? c.input).isSome ∧ i.find? c.input = o.find? c.output then
-      some (i.eraseAll c.input, o.eraseAll c.output)
+    if i.contains c.input ∧ i[c.input]? = o[c.output]? then
+      some (i.erase c.input, o.erase c.output)
     else none
 
 def check (g : ExprHigh String DFGandCFG) : Bool := (g.lower.bind ExprLow.check).isSome
@@ -130,16 +128,16 @@ def infer (g : ExprHigh String DFGandCFG) (entry : Node) : Nat → InternalPort 
   | 0, _ => none
   | n + 1, .inl p => (g.connections.find? (·.input = p)).elim (some entry) fun c => infer g entry n (.inr c.output)
   | n + 1, .inr p => do
-    let (_, m, t) ← g.modules.toList.find? fun (_, m, _) => (m.output.findEntryP? fun _ q => q = p).isSome
-    let (port, _) ← m.output.findEntryP? fun _ q => q = p
+    let (_, m, t) ← g.modules.find? fun (_, m, _) => p ∈ m.output.values
+    let (port, _) ← m.output.toList.find? (·.2 = p)
     match t with
     | .cfg i => i.successors[if port.name = "out1" then 0 else 1]?
-    | _ => infer g entry n (.inl (← m.input.find? ⟨.top, "in1"⟩))
+    | _ => infer g entry n (.inl (← m.input[(⟨.top, "in1"⟩ : InternalPort String)]?))
 
 /-- The labels of a graph whose inputs have the program counter `entry`. -/
 def ofGraph (g : ExprHigh String DFGandCFG) (entry : Node) : Labels where
-  ins p := (infer g entry (2 * g.modules.toList.length + 2) (.inl p)).getD 0
-  outs p := infer g entry (2 * g.modules.toList.length + 2) (.inr p)
+  ins p := (infer g entry (2 * g.modules.length + 2) (.inl p)).getD 0
+  outs p := infer g entry (2 * g.modules.length + 2) (.inr p)
 
 end Labels
 

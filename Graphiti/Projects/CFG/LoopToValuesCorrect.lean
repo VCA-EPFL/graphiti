@@ -20,8 +20,6 @@ the oldest of them when the implementation produces an output.
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG.ToValues
 
 namespace LoopToValues
@@ -223,7 +221,7 @@ theorem loopToValues_sound {ge : Genv} : Sound ge loopToValues := by
     have := @Inv.idle _ _ _ rd f t e [] [] [] .nil
     simp_all [initial]
   case hin =>
-    dsimp only [AssocList.toList]
+    dsimp only [reduceToList]
     refine List.forall_mem_cons.mpr ⟨⟨_, rfl, ?_⟩, List.forall_mem_nil _⟩
     simulation_step (s q v s')
     have := Inv.input (s := v) ‹_›
@@ -231,7 +229,7 @@ theorem loopToValues_sound {ge : Genv} : Sound ge loopToValues := by
     · simp
     · simp_all [← List.append_assoc]
   case hout =>
-    dsimp only [AssocList.toList]
+    dsimp only [reduceToList]
     refine List.forall_mem_cons.mpr ⟨⟨_, rfl, ?_⟩, List.forall_mem_nil _⟩
     simulation_step (s q v s')
     obtain ⟨s, ord, rfl, ⟨x, hl, hx, rfl⟩, hi⟩ := Inv.output ‹_›

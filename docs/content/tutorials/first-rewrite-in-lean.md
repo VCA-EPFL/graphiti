@@ -75,7 +75,7 @@ has type `("pure", 1)`.
 Ask Lean which nodes the graph contains:
 
 ```lean
-#eval twoPures.modules.keysList
+#eval twoPures.modules.map (·.1)
 ```
 
 The result is:

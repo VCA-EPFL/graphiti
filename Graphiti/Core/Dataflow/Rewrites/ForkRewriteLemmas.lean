@@ -48,14 +48,3 @@ theorem some_eq_cons_n_iff {T} {k : Nat} {l l' : List (List T)} {v : T} :
   simp only [cons_n]; cases l'[k]? <;> simp [eq_comm]
 
 end Graphiti.ForkRewrite
-
-/--
-`dr_reduce_module`, followed by the computation of the output ports of `fork T n`, which are built from `List.range n`.
--/
-macro "fork_reduce_module" : tactic =>
-  `(tactic|
-     (dr_reduce_module
-      dsimp -failIfUnchanged [List.range, List.range.loop, List.map, List.toAssocList, Batteries.AssocList.mapKey,
-        Graphiti.InternalPort.map, Graphiti.reduceAssocListfind?]
-      simp -failIfUnchanged only [Graphiti.NatModule.stringify_output, Bool.beq_eq_decide_eq,
-        Graphiti.InternalPort.mk.injEq, String.reduceEq, and_false, decide_false, decide_true, Option.getD_some]))

@@ -14,12 +14,9 @@ public import Mathlib
 
 namespace Graphiti.LoopRewrite
 
-open Batteries (AssocList)
-
 --open matchGoal
 
-open Lean hiding AssocList
-open Meta Elab
+open Lean Meta Elab
 
 open StringModule
 
@@ -34,8 +31,6 @@ section Iterate
 
 variable {Data : Type}
 variable (f : Data → Data × Bool)
-
-attribute [drunfold] AssocList.eraseAll
 
 def apply (n : Nat) (i : Data) : Data × Bool :=
 match n with
@@ -131,7 +126,7 @@ inductive state_relation : rhsGhostType -> Prop where
   (∀ elem, elem ∈ ((x_merge ++ (x_module.map Prod.fst) ++ x_splitD ++ x_branchD ++ x_tagM.toList.map (λ x => ((x.1, x.2.1), x.2.2.1, x.2.2.2))).map (fun ((x, _), _, y) => (x, y)))-> elem ∈ x_tagT) ->
   ((x_tagT.map Prod.fst).Nodup) ->
   (x_branchD ++ x_splitD).length = (x_branchB ++ x_splitB).length ->
-  ( ∀ tag d n i, x_tagM.find? tag = some (d, n, i) -> (tag, i ) ∈ x_tagT ∧ iterate_full f i n d) ->
+  ( ∀ (tag : TagT) (d : T) (n : Nat) (i : T), x_tagM[tag]? = some (d, n, i) -> (tag, i ) ∈ x_tagT ∧ iterate_full f i n d) ->
   ( ∀ d, d ∈ x_tagD -> d.2 = (0, d.1)) ->
   ( ∀ tag i, (tag, i) ∈ x_tagT -> ∃ d n, iterate_full f i n d) ->
   ( ∀ e, e ∈ x_tagD -> ∃ d n, iterate_full f e.1 n d) ->
@@ -144,13 +139,13 @@ def default_rhs : rhsGhostType := by unfold rhsGhostType; apply default
 theorem default_rhs_eq {p} : rhsGhostEvaled.init_state p → p = default_rhs := by
   intro hghost
   dsimp [rhsGhostEvaled, tagger_untagger_val_ghost, NatModule.tagger_untagger_val_ghost, NatModule.stringify, Module.mapIdent] at hghost
-  dsimp [default_rhs, default, Batteries.instInhabitedAssocList.default];
+  dsimp [default_rhs, default];
   obtain ⟨x_module, ⟨x_branchD, x_branchB⟩, x_merge, ⟨x_tagT, x_tagM, x_tagD ⟩, ⟨x_splitD, x_splitB⟩⟩ := p
   grind
 
 theorem default_lhs_eq : lhsEvaled.init_state default_lhs := by
   dsimp [lhsEvaled, tagger_untagger_val_ghost, NatModule.tagger_untagger_val_ghost, NatModule.stringify, Module.mapIdent]
-  dsimp [default_lhs, default, Batteries.instInhabitedAssocList.default]
+  dsimp [default_lhs, default]
   grind
 
 theorem state_relation_empty :
@@ -164,8 +159,8 @@ theorem state_relation_empty :
   · intro _ hin; cases hin
   · constructor
   · intro _ _ _ _ hfind
-    rw [show default = Batteries.AssocList.nil by rfl] at hfind
-    simp [-AssocList.find?_eq] at hfind
+    change (∅ : Std.ExtTreeMap TagT (T × Nat × T))[_]? = _ at hfind
+    simp at hfind
   · intro _ hin; cases hin
   · intro _ _ hin; cases hin
   · intro _ hin; cases hin
@@ -205,30 +200,6 @@ theorem erase_perm {α β γ : Type} {l : List ((α × β) × γ)} (k : Fin (Lis
 omit e in
 theorem map_fst {α β γ η  : Type} {i : α} {l : List ((α × β) × γ × η)}:  i ∈ (l.map Prod.fst).map Prod.fst -> ∃ i', (i, i') ∈ l.map (fun x => (x.1.1, x.2.2)) := by aesop
 
-omit e in
-theorem getIO_cons_neq {α} {a b x} {xs}:
-  a ≠ b ->
-  PortMap.getIO (.cons a x xs) b = @PortMap.getIO String α _ xs b := by
-  unfold PortMap.getIO; intro heq
-  rw [Batteries.AssocList.find?_cons_neq']; assumption
-
-omit e in
-theorem getIO_nil {α} {b}:
-  @PortMap.getIO String α _ .nil b = ⟨ Unit, λ _ _ _ => False ⟩ := by aesop
-
-omit e in
-theorem getIO_cons_eq {α} {a x} {xs}:
-  @PortMap.getIO String α _ (.cons a x xs) a = x := by
-  unfold PortMap.getIO; rw [Batteries.AssocList.find?_cons_eq]; rfl
-
-omit e in
-theorem find?_cons_eq {α β} [DecidableEq α] {a x} {xs : Batteries.AssocList α β}:
-  Batteries.AssocList.find? a (xs.cons a x) = x := by simp
-
-omit e in
-theorem find?_cons_neq {α β} [DecidableEq α] {a x} y {xs : Batteries.AssocList α β}:
-  ¬(a = y) -> Batteries.AssocList.find? a (xs.cons y x) = Batteries.AssocList.find? a xs := by simp; grind
-
 theorem state_relation_preserve_input:
   ∀ (s s' : rhsGhostType) rule,
     rule ∈ ( rhsGhostEvaled).internals ->
@@ -240,12 +211,13 @@ theorem state_relation_preserve_input:
   fin_cases hrulein <;> try grind
 
 omit e in
-theorem in_eraseAll_noDup {α β γ δ} {l : List ((α × β) × γ × δ)} (Ta : α) [DecidableEq α](a : AssocList α (β × γ × δ)):
-  (List.map Prod.fst ( List.map Prod.fst (l ++ (List.map (fun x => ((x.1, x.2.1), x.2.2.1, x.2.2.2)) a.toList)))).Nodup ->
-  (List.map Prod.fst ( List.map Prod.fst (l ++ List.map (fun x => ((x.1, x.2.1), x.2.2.1, x.2.2.2)) (AssocList.eraseAll Ta a).toList))).Nodup := by
-  unfold AssocList.eraseAll
-  rw [Batteries.AssocList.eraseAllP_TR_eraseAll]
-  apply Batteries.AssocList.in_eraseAll_noDup
+theorem nodup_toList_erase {α β γ δ} [Key α] {l : List ((α × β) × γ × δ)} (tag : α) {m : Std.ExtTreeMap α (β × γ × δ)} :
+  (List.map Prod.fst (List.map Prod.fst (l ++ m.toList.map (fun x => ((x.1, x.2.1), x.2.2.1, x.2.2.2))))).Nodup →
+  (List.map Prod.fst (List.map Prod.fst (l ++ (m.erase tag).toList.map (fun x => ((x.1, x.2.1), x.2.2.1, x.2.2.2))))).Nodup := by
+  have := (m.erase tag).nodup_keys
+  simp only [List.map_append, List.map_map, List.nodup_append, List.mem_map, Std.ExtTreeMap.mem_toList_erase]
+  simp only [← Std.ExtTreeMap.map_fst_toList_eq_keys] at this
+  grind
 
 omit e in
 theorem notinfirst {A B} {x : List (A × B)} {a} :
@@ -807,26 +779,36 @@ theorem state_relation_preserve:
       List.map_cons, List.cons_append, List.mem_cons, forall_eq_or_imp] at h9 h10
     obtain ⟨hnew, h10⟩ := h10
     obtain ⟨pv, rv, rc, rfl, rfl, rfl, rfl⟩ := NatModule.branchPop_eq_some_iff.mp hpop
+    have hins := Std.ExtTreeMap.toList_insert_perm (v := (newC.1.2, newC.2)) ‹_ = none›
     constructor <;> (try rfl) <;> (try assumption)
     · apply h11.perm
-      simp [List.perm_iff_count, List.count_append, List.count_cons]
-      omega
-    · simp at h12 ⊢
-      grind
-    · grind
-    · grind [find?_cons_neq, find?_cons_eq]
+      simp [List.perm_iff_count, List.count_append, List.count_cons, fun [BEq TagT] f (a : TagT) => (hins.map f).count_eq a]
+      intro a; split_ifs <;> omega
+    · refine fun x hx => h12 x ((List.Perm.map _ ?_).mem_iff.mp hx)
+      classical
+      simp [List.perm_iff_count, List.count_append, List.count_cons, fun [BEq ((TagT × T) × ℕ × T)] f (a : (TagT × T) × ℕ × T) =>
+        (hins.map f).count_eq a]
+      intros; split_ifs <;> omega
+    · simp at H13 ⊢; omega
+    · intro tag d n i hfind
+      rw [Std.ExtTreeMap.getElem?_insert_eq_ite] at hfind
+      split at hfind
+      · obtain rfl := ‹newC.1.1 = tag›
+        simp only [Option.some.injEq, Prod.mk.injEq] at hfind
+        obtain ⟨rfl, hi⟩ := hfind
+        rw [hi] at hnew
+        refine ⟨?_, hnew⟩
+        simpa [hi] using h12 _ (List.mem_map.mpr ⟨newC, by simp, rfl⟩)
+      · exact H14 _ _ _ _ hfind
 
 /-
 # Proof refinment rhsGhost ⊑ lhs
 -/
 
 @[simp]
-theorem input_rule_isData {input_rule} :
-  (lhsEvaled.inputs.find? ↑"i_in") = .some input_rule ->
+theorem input_rule_isData {input_rule} (h : lhsEvaled.inputs[(⟨.top, "i_in"⟩ : InternalPort String)]? = some input_rule) :
   T = input_rule.fst := by
-  unfold lhsEvaled
-  simp; intro h1
-  subst_vars; rfl
+  simp [lhsEvaled] at h; subst h; rfl
 
 def init_node_state (s : List Bool × Bool) : Prop :=
   (s.2 = false -> s.1 = []) ∧ (s.2 = true -> s.1 = [false])
@@ -998,13 +980,8 @@ theorem nodup_in_first {α} {a b c d e : List α} {l} :
   simp; intros; grind
 
 omit e in
-private theorem eraseAll_toList_key_ne {α β} [DecidableEq α] {m : AssocList α β} {tag : α} {x : α × β} :
-    x ∈ (m.eraseAll tag).toList → x.1 ≠ tag := by
-  grind [AssocList.keysList_find?_isSome_iff, AssocList.keysList, AssocList.find?_eraseAll_eq]
-
-omit e in
-private theorem nodup_append_toList_key_ne {α β γ δ} [DecidableEq α] {l : List ((α × β) × γ × δ)}
-    {m : AssocList α (β × γ × δ)} {tag v x} :
+private theorem nodup_append_toList_key_ne {α β γ δ} [Key α] {l : List ((α × β) × γ × δ)}
+    {m : Std.ExtTreeMap α (β × γ × δ)} {tag v x} :
   (((l ++ m.toList.map (fun x => ((x.1, x.2.1), x.2.2.1, x.2.2.2))).map Prod.fst).map Prod.fst).Nodup →
   (tag, v) ∈ m.toList → x ∈ l → x.1.1 ≠ tag := by
   simp only [List.map_append, List.map_map, List.nodup_append, List.mem_map]
@@ -1012,33 +989,33 @@ private theorem nodup_append_toList_key_ne {α β γ δ} [DecidableEq α] {l : L
 
 omit e in
 /-- Removing `tag` from the tagger map keeps the tag-set invariant of `state_relation`. -/
-private theorem mem_tagT_of_eraseAll {α β γ δ} [DecidableEq α] {l : List ((α × β) × γ × δ)}
-    {m : AssocList α (β × γ × δ)} {tagT : List (α × δ)} {tag init elem val iters} :
+private theorem mem_tagT_of_erase {α β γ δ} [Key α] {l : List ((α × β) × γ × δ)}
+    {m : Std.ExtTreeMap α (β × γ × δ)} {tagT : List (α × δ)} {tag init elem val iters} :
   (((l ++ m.toList.map (fun x => ((x.1, x.2.1), x.2.2.1, x.2.2.2))).map Prod.fst).map Prod.fst).Nodup →
   (∀ elem ∈ (l ++ m.toList.map (fun x => ((x.1, x.2.1), x.2.2.1, x.2.2.2))).map (fun ((x, _), _, y) => (x, y)),
     elem ∈ (tag, init) :: tagT) →
-  m.find? tag = some (val, iters, init) →
-  elem ∈ (l ++ (m.eraseAll tag).toList.map (fun x => ((x.1, x.2.1), x.2.2.1, x.2.2.2))).map (fun ((x, _), _, y) => (x, y)) →
+  m[tag]? = some (val, iters, init) →
+  elem ∈ (l ++ (m.erase tag).toList.map (fun x => ((x.1, x.2.1), x.2.2.1, x.2.2.2))).map (fun ((x, _), _, y) => (x, y)) →
   elem ∈ tagT := by
   intro hnodup hmem hfind hin
-  have hl := fun x => nodup_append_toList_key_ne (x := x) hnodup (AssocList.find?_in_toList hfind)
+  have hl := fun x => nodup_append_toList_key_ne (x := x) hnodup (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mpr hfind)
   simp only [List.map_append, List.map_map, List.mem_append, List.mem_map] at hin hmem
   obtain ⟨x, hx, rfl⟩ | ⟨x, hx, rfl⟩ := hin
   · grind
-  · have := AssocList.in_eraseAll_list' hx
-    have := eraseAll_toList_key_ne hx
-    grind
+  · grind [Std.ExtTreeMap.mem_toList_erase]
 
 theorem state_relation_output_preserved {x_splitD x_splitB x_module x_branchD x_branchB x_tagT x_tagM x_tagD x_merge tag val iters init} :
   state_relation (x_module, (x_branchD, x_branchB), x_merge, ((tag, init) :: x_tagT, x_tagM, x_tagD), (x_splitD, x_splitB)) →
-  x_tagM.find? tag = .some (val, iters, init) →
-  state_relation (x_module, (x_branchD, x_branchB), x_merge, (x_tagT, x_tagM.eraseAll tag, x_tagD), (x_splitD, x_splitB)) := by
+  x_tagM[tag]? = .some (val, iters, init) →
+  state_relation (x_module, (x_branchD, x_branchB), x_merge, (x_tagT, x_tagM.erase tag, x_tagD), (x_splitD, x_splitB)) := by
   rintro ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, ⟨⟩, h1, h2, rfl, rfl, rfl, rfl, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16⟩ hfind
-  refine .intros _ x_merge x_module x_branchD x_branchB x_tagT (x_tagM.eraseAll tag) x_tagD x_splitD x_splitB _ _ _ _
-    rfl h1 h2 rfl rfl rfl rfl h7 h8 (in_eraseAll_noDup _ _ h9) (fun _ => mem_tagT_of_eraseAll h9 h10 hfind) (by grind) h12
+  refine .intros _ x_merge x_module x_branchD x_branchB x_tagT (x_tagM.erase tag) x_tagD x_splitD x_splitB _ _ _ _
+    rfl h1 h2 rfl rfl rfl rfl h7 h8 (nodup_toList_erase _ h9) (fun _ => mem_tagT_of_erase h9 h10 hfind) (by grind) h12
     ?_ h14 (by grind) h16
   intro tag' d n i hfind'
-  have := AssocList.find?_eraseAll_neg_full hfind'
+  have hne : tag ≠ tag' := by rintro rfl; simp at hfind'
+  rw [Std.ExtTreeMap.getElem?_erase_of_ne hne] at hfind'
+  have := h13 _ _ _ _ hfind'
   grind
 
 /-- Pushing a fresh input `(v, 0, v)` into the tagger preserves `state_relation`. -/
@@ -1053,7 +1030,7 @@ private theorem state_relation_input_preserved {x_module x_branchD x_branchB x_m
 /-- The tag at the head of the tagger queue was iterated to produce the value stored for it. -/
 private theorem state_relation_find {x_module x_branchD x_branchB x_merge x_tagT x_tagM x_tagD x_splitD x_splitB tag init val iters init'} :
   state_relation (x_module, (x_branchD, x_branchB), x_merge, ((tag, init) :: x_tagT, x_tagM, x_tagD), (x_splitD, x_splitB)) →
-  x_tagM.find? tag = some (val, iters, init') →
+  x_tagM[tag]? = some (val, iters, init') →
   init' = init ∧ iterate f init iters val := by
   rintro ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, ⟨⟩, -, -, -, -, -, -, -, -, -, -, h11, -, h13, -, -, -⟩ hfind
   obtain ⟨hmem, ⟨hit⟩⟩ := h13 _ _ _ _ hfind
@@ -1083,9 +1060,7 @@ theorem refine:
     dsimp [Module.liftR, Module.liftL] at Hcontains v
     obtain rfl : { inst := InstIdent.top, name := "i_in" } = ident := by
       simpa using PortMap.rule_contains Hcontains
-    rw [PortMap.rw_rule_execution (getIO_cons_eq (α := rhsGhostType))] at Hcontains
-    unfold PortMap.getIO
-    dsimp [reduceAssocListfind?, Module.liftR, Module.liftL] at Hcontains ⊢
+    dsimp [PortMap.getIO, reduceFind, Module.liftR, Module.liftL] at v Hcontains ⊢
     obtain ⟨⟨⟨⟨⟨rfl, rfl, rfl⟩, ⟨⟩⟩, rfl⟩, ⟨⟩⟩, rfl⟩ := Hcontains
     refine ⟨_, _, ?_, existSR.done _, φ_iff.mpr ⟨state_relation_input_preserved hsr, _, hinit, rfl⟩⟩
     simp; rfl
@@ -1094,9 +1069,7 @@ theorem refine:
     dsimp [Module.liftR, Module.liftL] at Hcontains v
     obtain rfl : { inst := InstIdent.top, name := "o_out" } = ident := by
       simpa using PortMap.rule_contains Hcontains
-    rw [PortMap.rw_rule_execution (getIO_cons_eq (α := rhsGhostType))] at Hcontains
-    unfold PortMap.getIO
-    dsimp [reduceAssocListfind?, Module.liftR, Module.liftL] at Hcontains ⊢
+    dsimp [PortMap.getIO, reduceFind, Module.liftR, Module.liftL] at v Hcontains ⊢
     obtain ⟨⟨⟨⟨⟨⟨tag, init⟩, ⟨iters, init'⟩, rfl, hfind, rfl, rfl⟩, ⟨⟩⟩, rfl⟩, ⟨⟩⟩, rfl⟩ := Hcontains
     obtain ⟨rfl, hit⟩ := state_relation_find hsr hfind
     refine ⟨_, _, flush_lhs hit hinit, ?_,

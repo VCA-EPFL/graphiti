@@ -17,11 +17,9 @@ Executes `Rewrite`, `Abstraction`, and `Concretisation` on `IndexedGraph` / `Exp
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti
 
-variable {Ident Typ : Type _}
+variable {Ident : Type _} [Key Ident] {Typ : Type _}
 variable [Inhabited Ident]
 variable [Inhabited Typ]
 
@@ -30,7 +28,7 @@ def _root_.Graphiti.PortMapping.swaps [DecidableEq Ident] (r : PortMapping Ident
   ⟨r.input.swaps, r.output.swaps⟩
 
 def _root_.Graphiti.PortMapping.applySwaps [DecidableEq Ident] (swaps i : PortMapping Ident) : PortMapping Ident :=
-  ⟨i.input.mapVal fun _ p => swaps.input.rename p, i.output.mapVal fun _ p => swaps.output.rename p⟩
+  ⟨i.input.map fun _ p => swaps.input.rename p, i.output.map fun _ p => swaps.output.rename p⟩
 
 /-- The log entry of a rewrite that has not replaced anything yet. -/
 def Rewrite.initEntry (g : ExprHigh String Typ) (rewrite : Rewrite String Typ) (fresh_type : Typ) : RuntimeEntry String Typ :=
@@ -108,7 +106,7 @@ def Rewrite.replace [DecidableEq Typ] [Repr Typ] (g : IndexedGraph Typ) (rewrite
   let entry := { entry with
       type := EntryType.rewrite
       output_graph := logged out
-      renamed_input_nodes := (sub.zip renamedNodes).toAssocList
+      renamed_input_nodes := sub.zip renamedNodes
       new_output_nodes := addedNodes
       debug := (.some (toString renamedNodes ++ "\n\n" ++ toString addedNodes))
     }
@@ -164,14 +162,14 @@ def reverse_rewrite' [DecidableEq Ident] [Append Ident] [Repr Ident] [Repr Typ]
 
   -- First we get the list of PortMappings associated with the lhs in their original (unrenamed) form.
   let lhsNodes ← ofOption (.error "reverse_rewrite: nodes not found")
-    <| rinfo.matched_subgraph.mapM (λ x => rinfo.input_graph.modules.find? x |>.map Prod.fst)
+    <| rinfo.matched_subgraph.mapM (λ x => rinfo.input_graph.modules.lookup x |>.map Prod.fst)
 
   -- Next we get the list of PortMappings for the rhs in their original form.
-  let rhsNodes_renamed' := rinfo.renamed_input_nodes.toList.flatMap (λ (x, y) => y.toList)
+  let rhsNodes_renamed' := rinfo.renamed_input_nodes.flatMap (λ (x, y) => y.toList)
   let rhsNodes_renamed ← ofOption (.error "reverse_rewrite: nodes not found")
-    <| rhsNodes_renamed'.mapM (λ x => rinfo.output_graph.modules.find? x |>.map Prod.fst)
+    <| rhsNodes_renamed'.mapM (λ x => rinfo.output_graph.modules.lookup x |>.map Prod.fst)
   let rhsNodes_added ← ofOption (.error "reverse_rewrite: nodes not found")
-    <| rinfo.new_output_nodes.mapM (λ x => rinfo.output_graph.modules.find? x |>.map Prod.fst)
+    <| rinfo.new_output_nodes.mapM (λ x => rinfo.output_graph.modules.lookup x |>.map Prod.fst)
   let rhsNodes' := rhsNodes_renamed' ++ rinfo.new_output_nodes
   let rhsNodes := rhsNodes_renamed ++ rhsNodes_added
 
@@ -183,7 +181,7 @@ def reverse_rewrite' [DecidableEq Ident] [Append Ident] [Repr Ident] [Repr Typ]
 
   -- We generate a single renaming for correctness sake, i.e. renaming both expressions with the same renaming is
   -- correct regardless of the renaming.
-  let full_renaming := rhs_renaming.squash lhs_renaming
+  let full_renaming := rhs_renaming ++ lhs_renaming
 
   -- We rename the rhs and lhs expressions into the specialised forms that match the graph directly.
   let lhs_renamed ← ofOption (.error "could not rename") <| def_rewrite.input_expr.renamePorts full_renaming
@@ -228,7 +226,7 @@ referenced in the new graph.
 
   let canon := ExprLow.comm_connections' g₁.connections
   let g_lower ← ofOption (.error "failed lowering of the graph: graph is empty") g.lower
-  let sub' ← ofOption (.error "could not extract base information") <| sub.mapM (λ a => g.modules.find? a)
+  let sub' ← ofOption (.error "could not extract base information") <| sub.mapM (λ a => g.modules.lookup a)
   let g_lower := canon <| ExprLow.comm_bases sub' g_lower
 
   let g₁_lc := canon <| ExprLow.comm_bases sub' g₁_l
@@ -281,7 +279,7 @@ Can be used to concretise the abstract node again.
   : RewriteResult' String Typ ExprHigh :=
   rewrite.run' g
 
-def update_state {α} (f : AssocList Ident (Option Ident) → α → RewriteResult Ident Typ α) (a : α)
+def update_state {α} (f : List (Ident × Option Ident) → α → RewriteResult Ident Typ α) (a : α)
     : RewriteResult Ident Typ α := do
   let st ← get >>= λ a => ofOption (.error s!"{decl_name%}: could not get last element") a.runtime_trace.back?
   f st.renamed_input_nodes a
@@ -289,7 +287,7 @@ def update_state {α} (f : AssocList Ident (Option Ident) → α → RewriteResu
 /--
 Apply every rewrite exhaustively before moving on to the next one, and return whether a rewrite matched.
 -/
-def rewrite_loop' {α} [DecidableEq Typ] [Repr Typ] (f : AssocList String (Option String) → α → RewriteResult String Typ α)
+def rewrite_loop' {α} [DecidableEq Typ] [Repr Typ] (f : List (String × Option String) → α → RewriteResult String Typ α)
     (orig_n : Nat) (changed : Bool) (a : α) (g : IndexedGraph Typ)
     : (rewrites : List (Rewrite String Typ)) → Nat → RewriteResult String Typ (Bool × IndexedGraph Typ × α)
 | _, 0 | [], _ => return (changed, g, a)
@@ -299,7 +297,7 @@ def rewrite_loop' {α} [DecidableEq Typ] [Repr Typ] (f : AssocList String (Optio
   | .inr g => rewrite_loop' f orig_n changed a g rs orig_n
 
 /-- Repeat `rewrite_loop'` until none of the rewrites match. -/
-def rewrite_fix' {α} [DecidableEq Typ] [Repr Typ] (f : AssocList String (Option String) → α → RewriteResult String Typ α)
+def rewrite_fix' {α} [DecidableEq Typ] [Repr Typ] (f : List (String × Option String) → α → RewriteResult String Typ α)
     (rewrites : List (Rewrite String Typ)) (max_depth : Nat) (a : α) (g : IndexedGraph Typ)
     : Nat → RewriteResult String Typ (IndexedGraph Typ × α)
 | 0 => throw <| .error s!"{decl_name%}: ran out of fuel"
@@ -319,7 +317,7 @@ def rewrite_fix [DecidableEq Typ] [Repr Typ] (rewrites : List (Rewrite String Ty
   return (← rewrite_fix' (λ _ _ => pure Unit.unit) rewrites max_depth Unit.unit (← indexGraph g) depth).1.graph
 
 def rewrite_fix_rename {α} [DecidableEq Typ] [Repr Typ] (g : ExprHigh String Typ) (rewrites : List (Rewrite String Typ))
-      (upd : AssocList String (Option String) → α → RewriteResult String Typ α) (a : α)
+      (upd : List (String × Option String) → α → RewriteResult String Typ α) (a : α)
       (max_depth : Nat := 10000) (depth : Nat := 10000)
     : RewriteResult String Typ (ExprHigh String Typ × α) := do
   let (g, a) ← rewrite_fix' upd rewrites max_depth a (← indexGraph g) depth
@@ -338,14 +336,14 @@ variable [DecidableEq Ident]
 /-- Follow an output to the next node. -/
 def followOutput' (g : ExprHigh Ident Typ) (inst : Ident) (output : InternalPort Ident) : RewriteResult' Ident Typ NextNode := do
   let (pmap, _) ← ofOption (.error "instance not in modules")
-    <| g.modules.find? inst
+    <| g.modules.lookup inst
   let localOutputName ← ofOption (.error "port not in instance portmap")
-    <| pmap.output.find? output
+    <| pmap.output[output]?
   let c@⟨_, localInputName⟩ ← ofOption (.error "output not in connections")
     <| g.connections.find? (λ c => c.output = localOutputName)
   let (inst, iport) ← ofOption (.error "input port not in modules")
     <| ExprHigh.findInputPort' localInputName g.modules
-  ofOption (.error "instance not in modules") <| (g.modules.findEntry? inst).map (λ x => ⟨inst, iport, output.name, x.2.1, x.2.2, c⟩)
+  ofOption (.error "instance not in modules") <| (g.modules.find? (·.1 == inst)).map (λ x => ⟨inst, iport, output.name, x.2.1, x.2.2, c⟩)
 
 def followOutput (g : ExprHigh Ident Typ) (inst output : Ident) : Option (NextNode Ident Typ) :=
   (followOutput' g inst ⟨.top, output⟩).run' default
@@ -356,14 +354,14 @@ def followOutputFull (g : ExprHigh Ident Typ) (inst : Ident) (output : InternalP
 /-- Follow an input to the previous node. -/
 def followInput' (g : ExprHigh Ident Typ) (inst : Ident) (input : InternalPort Ident) : RewriteResult' Ident Typ NextNode := do
   let (pmap, _) ← ofOption (.error "instance not in modules")
-    <| g.modules.find? inst
+    <| g.modules.lookup inst
   let localInputName ← ofOption (.error "port not in instance portmap")
-    <| pmap.input.find? input
+    <| pmap.input[input]?
   let c@⟨localOutputName, _⟩ ← ofOption (.error "input not in connections")
     <| g.connections.find? (λ c => c.input = localInputName)
   let (inst, iport) ← ofOption (.error "output port not in modules")
     <| ExprHigh.findOutputPort' localOutputName g.modules
-  ofOption (.error "instance not in modules") <| (g.modules.findEntry? inst).map (λ x => ⟨inst, iport, input.name, x.2.1, x.2.2, c⟩)
+  ofOption (.error "instance not in modules") <| (g.modules.find? (·.1 == inst)).map (λ x => ⟨inst, iport, input.name, x.2.1, x.2.2, c⟩)
 
 def followInput (g : ExprHigh Ident Typ) (inst input : Ident) : Option (NextNode Ident Typ) :=
   (followInput' g inst ⟨.top, input⟩).run' default
@@ -372,21 +370,21 @@ def followInputFull (g : ExprHigh Ident Typ) (inst : Ident) (input : InternalPor
   (followInput' g inst input).run' default
 
 def findType [DecidableEq Typ] (g : ExprHigh Ident Typ) (typ : Typ) : List Ident :=
-  g.modules.foldl (λ l a b => if b.snd = typ then a :: l else l) []
+  g.modules.foldl (λ l (a, b) => if b.snd = typ then a :: l else l) []
 
 end
 
-def nullTypes {Ident Typ n} (p : Pattern Ident Typ n) : Pattern Ident Typ 0
+def nullTypes {Ident Typ n} [Key Ident] (p : Pattern Ident Typ n) : Pattern Ident Typ 0
 | g => (·.1, #v[]) <$> p g
 
-def toPattern {Ident Typ} [Inhabited Typ] (f : ExprHigh Ident Typ → RewriteResultSL (List Ident))
+def toPattern {Ident Typ} [Key Ident] [Inhabited Typ] (f : ExprHigh Ident Typ → RewriteResultSL (List Ident))
   : Pattern Ident Typ 0
 | g => (·, #v[]) <$> f g
 
-def Pattern.map {Ident Typ n} (f : List Ident → List Ident) (p : Pattern Ident Typ n) : Pattern Ident Typ n
+def Pattern.map {Ident Typ n} [Key Ident] (f : List Ident → List Ident) (p : Pattern Ident Typ n) : Pattern Ident Typ n
 | g => (fun x => (f x.1, x.2)) <$> p g
 
-def Pattern.nest {Ident Typ n} [DecidableEq Ident] (a b : Pattern Ident Typ n) : Pattern Ident Typ n
-| g => a g >>= λ x => b {g with modules := g.modules.filter λ k v => k ∈ x.1}
+def Pattern.nest {Ident Typ n} [Key Ident] [DecidableEq Ident] (a b : Pattern Ident Typ n) : Pattern Ident Typ n
+| g => a g >>= λ x => b {g with modules := g.modules.filter (·.1 ∈ x.1)}
 
 end Graphiti

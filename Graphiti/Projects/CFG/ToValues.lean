@@ -25,8 +25,6 @@ whole program states, which is what a circuit needs.
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG
 
 /-! ### Expressions -/

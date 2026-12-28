@@ -17,10 +17,10 @@ namespace Graphiti
 
 namespace Module
 
-variable {Ident Typ : Type _}
+variable {Ident Typ : Type _} [Key Ident]
 
 def liftGraph {S} (m : Module Ident S) (p : PortMapping Ident) (inst : Ident) (typ : Typ) : ExprHigh Ident Typ :=
-  { modules := [(inst, p, typ)].toAssocList
+  { modules := [(inst, p, typ)]
     connections := []
   }
 
@@ -31,7 +31,7 @@ namespace ExprHigh
 section Semantics
 
 variable {Ident Typ}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 
 variable (ε : Env Ident Typ)
 

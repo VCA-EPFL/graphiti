@@ -10,13 +10,11 @@ public import Lean
 public import Qq
 
 public import Graphiti.Core.Simp
-public import Graphiti.Core.AssocList
+public import Graphiti.Core.TreeMap.Lemmas
 public import Graphiti.Core.Tactic
 public import Graphiti.Core.BasicLemmas
 
 @[expose] public section
-
-open Batteries (AssocList)
 
 namespace Graphiti
 
@@ -49,7 +47,7 @@ connect an output to an input, because it is guaranteed that there won't be any 
 be executed in between the output rule and input rule execution.
 -/
 @[ext]
-structure Module (Ident S : Type _) where
+structure Module (Ident : Type _) [Key Ident] (S : Type _) where
   inputs : PortMap Ident (RelIO S)
   outputs : PortMap Ident (RelIO S)
   internals : List (RelInt S) := []
@@ -64,7 +62,7 @@ namespace Module
 /--
 The empty module, which should also be the `default` module.
 -/
-@[drunfold] def empty {Ident : Type _} S : Module Ident S :=
+@[drunfold] def empty {Ident : Type _} [Key Ident] S : Module Ident S :=
   {
     inputs := ∅,
     outputs := ∅,
@@ -72,14 +70,14 @@ The empty module, which should also be the `default` module.
     init_state := λ _ => True,
   }
 
-theorem empty_is_default {Ident S} : @empty Ident S = default := Eq.refl _
+theorem empty_is_default {Ident S} [Key Ident] : @empty Ident _ S = default := Eq.refl _
 
 section
 
 universe i
 
 variable {Ident : Type i}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 
 @[drunfold] def liftL {S S' : Type _} (x : RelIO S) : RelIO (S × S') :=
   ⟨ x.1, λ (a,b) ret (a',b') => x.2 a ret a' ∧ b = b' ⟩
@@ -94,14 +92,14 @@ variable [DecidableEq Ident]
   λ (a,b) (a',b') => x b b' ∧ a = a'
 
 def EqExt {S} (m₁ m₂ : Module Ident S) : Prop :=
-  m₁.inputs.EqExt m₂.inputs
-  ∧ m₁.outputs.EqExt m₂.outputs
+  m₁.inputs = m₂.inputs
+  ∧ m₁.outputs = m₂.outputs
   ∧ m₁.internals.Perm m₂.internals
   ∧ (∀ i, m₁.init_state i ↔ m₂.init_state i)
 
 theorem EqExt.symm {S} (m₁ m₂ : Module Ident S) :
   m₁.EqExt m₂ → m₂.EqExt m₁ := by
-  unfold EqExt; intros; simp [*, AssocList.EqExt.symm, List.Perm.symm]
+  unfold EqExt; intros; simp [*, List.Perm.symm]
 
 def connect'' {Ti To S} (ruleO : S → To → S → Prop) (ruleI : S → Ti → S → Prop) : RelInt S :=
   (λ st st' =>
@@ -117,21 +115,25 @@ precondition that the input and output type must match.
 -/
 @[drunfold] def connect' {S : Type _} (mod : Module Ident S) (o i : InternalPort Ident) : Module Ident S :=
   {
-    inputs := mod.inputs.eraseAll i,
-    outputs :=  mod.outputs.eraseAll o,
+    inputs := mod.inputs.erase i,
+    outputs :=  mod.outputs.erase o,
     internals := connect'' (mod.outputs.getIO o).2 (mod.inputs.getIO i).2 :: mod.internals,
     init_state := mod.init_state,
   }
+
+theorem connect''_congr {C : Type _} {o i o' i' : RelIO C} (ho : o = o') (hi : i = i') :
+    connect'' o.2 i.2 = connect'' o'.2 i'.2 := by subst ho hi; rfl
 
 theorem connect''_dep_rw {C : Type} {x y x' y' : RelIO C} (h : x' = x := by simp; rfl) (h' : y' = y := by simp; rfl) :
     @Module.connect'' y.1 x.1 C x.2 y.2 = @Module.connect'' y'.1 x'.1 C x'.2 y'.2 := by
   intros; subst_vars; rfl
 
+/-- The two modules side by side.  If both have a port with the same name, then it belongs to `mod1`. -/
 @[drunfold]
 def product {S S'} (mod1 : Module Ident S) (mod2: Module Ident S') : Module Ident (S × S') :=
   {
-    inputs := (mod1.inputs.mapVal (λ _ => liftL)).append (mod2.inputs.mapVal (λ _ => liftR)),
-    outputs := (mod1.outputs.mapVal (λ _ => liftL)).append (mod2.outputs.mapVal (λ _ => liftR)),
+    inputs := mod2.inputs.map (λ _ => liftR) ∪ mod1.inputs.map (λ _ => liftL),
+    outputs := mod2.outputs.map (λ _ => liftR) ∪ mod1.outputs.map (λ _ => liftL),
     internals := mod1.internals.map liftL' ++ mod2.internals.map liftR',
     init_state := λ (s, s') => mod1.init_state s ∧ mod2.init_state s',
   }
@@ -141,8 +143,8 @@ def NamedProduct (s : String) T₁ T₂ := T₁ × T₂
 @[drunfold]
 def named_product {S S'} (mod1 : Module Ident S) (mod2: Module Ident S') (str : String := "") : Module Ident (NamedProduct str S S') :=
   {
-    inputs := (mod1.inputs.mapVal (λ _ => liftL)).append (mod2.inputs.mapVal (λ _ => liftR)),
-    outputs := (mod1.outputs.mapVal (λ _ => liftL)).append (mod2.outputs.mapVal (λ _ => liftR)),
+    inputs := mod2.inputs.map (λ _ => liftR) ∪ mod1.inputs.map (λ _ => liftL),
+    outputs := mod2.outputs.map (λ _ => liftR) ∪ mod1.outputs.map (λ _ => liftL),
     internals := mod1.internals.map liftL' ++ mod2.internals.map liftR',
     init_state := λ (s, s') => mod1.init_state s ∧ mod2.init_state s',
   }
@@ -163,18 +165,8 @@ def mapPorts {S} (mod : Module Ident S) (f : InternalPort Ident → InternalPort
 def mapPorts2 {S} (mod : Module Ident S) (f g : InternalPort Ident → InternalPort Ident) : Module Ident S :=
   mod.mapInputPorts f |>.mapOutputPorts g
 
--- #eval (bijectivePortRenaming (Ident := Nat) [(⟨.top, 1⟩, ⟨.top, 2⟩), (⟨.top, 4⟩, ⟨.top, 3⟩)].toAssocList) ⟨.top, 3⟩
-
 def renamePorts {S} (m : Module Ident S) (p : PortMapping Ident) : Module Ident S :=
   m.mapPorts2 p.input.bijectivePortRenaming p.output.bijectivePortRenaming
-
-theorem renamePorts_EqExt {S} (m : Module Ident S) (p p' : PortMapping Ident) :
-  p.wf → p'.wf →
-  p.EqExt p' →
-  m.renamePorts p = m.renamePorts p' := by
-  unfold Module.renamePorts
-  intro ⟨hwf1, hwf2⟩ ⟨hwf1', hwf2'⟩ ⟨Heq1, Heq2⟩
-  simp [*, AssocList.bijectivePortRenaming_EqExt (p' := p'.input), AssocList.bijectivePortRenaming_EqExt (p' := p'.output)]
 
 theorem sigma_cast {α} {f : α → Type _} {x y : Sigma f} (h : x = y) :
   f x.fst = f y.fst := by subst x; rfl
@@ -198,77 +190,79 @@ theorem liftR_connect {S I} {a b : Σ T, S → T → S → Prop}:
     · grind
   · grind
 
-private theorem getIO_append_liftR {S S'} {a : PortMap Ident (RelIO S)} {b : PortMap Ident (RelIO S')} {ident}
-    (h : ¬ a.contains ident) :
-    PortMap.getIO (a.mapVal (fun _ => liftL) ++ b.mapVal (fun _ => liftR)) ident = liftR (b.getIO ident) := by
-  unfold PortMap.getIO
-  rw [AssocList.append_find_right _ _ (by simp only [AssocList.find?_mapVal, AssocList.contains_none h, Option.map_none])]
-  simp only [AssocList.find?_mapVal]
-  cases b.find? ident <;> simp [liftR]
+theorem getIO_map {S S'} {m : PortMap Ident (RelIO S)} {ident} {f : RelIO S → RelIO S'}
+    (hf : f ⟨PUnit, fun _ _ _ => False⟩ = ⟨PUnit, fun _ _ _ => False⟩) :
+    PortMap.getIO (m.map fun _ => f) ident = f (m.getIO ident) := by
+  simp only [PortMap.getIO, Std.ExtTreeMap.getElem?_map]
+  cases m[ident]? <;> simp [hf]
+
+theorem getIO_map_liftL {S S'} {m : PortMap Ident (RelIO S)} {ident} :
+    PortMap.getIO (m.map fun _ => liftL (S' := S')) ident = liftL (m.getIO ident) := getIO_map (by simp [liftL])
+
+theorem getIO_map_liftR {S S'} {m : PortMap Ident (RelIO S')} {ident} :
+    PortMap.getIO (m.map fun _ => liftR (S := S)) ident = liftR (m.getIO ident) := getIO_map (by simp [liftR])
+
+theorem getIO_product_liftL {S S'} {a : PortMap Ident (RelIO S)} {b : PortMap Ident (RelIO S')} {ident} (h : a.contains ident) :
+    PortMap.getIO (b.map (fun _ => liftR) ∪ a.map (fun _ => liftL)) ident = liftL (a.getIO ident) := by
+  rw [PortMap.getIO_union_right (by simpa using h), getIO_map_liftL]
+
+theorem getIO_product_liftR {S S'} {a : PortMap Ident (RelIO S)} {b : PortMap Ident (RelIO S')} {ident} (h : ¬a.contains ident) :
+    PortMap.getIO (b.map (fun _ => liftR) ∪ a.map (fun _ => liftL)) ident = liftR (b.getIO ident) := by
+  rw [PortMap.getIO_union_left (by simpa using h), getIO_map_liftR]
 
 theorem comm_conn_product_EqExt {I S} {m₁ : Module Ident I} {m₂ : Module Ident S} {o i}:
   ¬ (m₁.outputs.contains o) → ¬ (m₁.inputs.contains i) →
   (m₁.product (m₂.connect' o i)).EqExt ((m₁.product m₂).connect' o i) := by
-  intro hcont1 hcont2
-  refine ⟨fun _ => ?_, fun _ => ?_, ?_, fun _ => Iff.rfl⟩
-  · simp only [connect', product, AssocList.lift_append, AssocList.eraseAll_map_comm, AssocList.eraseAll_append,
-      AssocList.eraseAll_not_contains _ _ (by simpa only [AssocList.contains_mapval] : ¬ (m₁.inputs.mapVal fun _ => liftL).contains i)]
-  · simp only [connect', product, AssocList.lift_append, AssocList.eraseAll_map_comm, AssocList.eraseAll_append,
-      AssocList.eraseAll_not_contains _ _ (by simpa only [AssocList.contains_mapval] : ¬ (m₁.outputs.mapVal fun _ => liftL).contains o)]
-  · simp only [connect', product, AssocList.lift_append]
-    rw [getIO_append_liftR hcont1, getIO_append_liftR hcont2, ← liftR_connect]
+  intro ho hi
+  refine ⟨?_, ?_, ?_, fun _ => Iff.rfl⟩
+  · simp only [connect', product, Std.ExtTreeMap.map_erase, Std.ExtTreeMap.erase_union]
+    rw [Std.ExtTreeMap.erase_eq_self (m := m₁.inputs.map _) (by simpa using hi)]
+  · simp only [connect', product, Std.ExtTreeMap.map_erase, Std.ExtTreeMap.erase_union]
+    rw [Std.ExtTreeMap.erase_eq_self (m := m₁.outputs.map _) (by simpa using ho)]
+  · simp only [connect', product]
+    rw [getIO_product_liftR ho, getIO_product_liftR hi, ← liftR_connect]
     simp only [List.map_cons, List.perm_middle]
 
 theorem comm_conn_conn_EqExt {I} {m : Module Ident I} {o i o' i'}:
   o ≠ o' → i ≠ i' →
   ((m.connect' o' i').connect' o i).EqExt ((m.connect' o i).connect' o' i') := by
-  intro hne1 hne2
-  unfold EqExt connect'; and_intros
-  · dsimp [AssocList.EqExt]; intro i''
-    rw [AssocList.eraseAll_comm]
-  · dsimp [AssocList.EqExt]; intro i''
-    rw [AssocList.eraseAll_comm]
-  · dsimp; unfold PortMap.getIO
-    symm_saturate
-    repeat1' (rw [AssocList.find?_eraseAll_neq] <;> try assumption)
-    apply List.Perm.swap
-  · simp
+  intro ho hi
+  refine ⟨Std.ExtTreeMap.erase_comm, Std.ExtTreeMap.erase_comm, ?_, fun _ => Iff.rfl⟩
+  dsimp only [connect']
+  rw [connect''_congr (PortMap.getIO_erase_neq (m := m.outputs) ho) (PortMap.getIO_erase_neq (m := m.inputs) hi),
+    connect''_congr (PortMap.getIO_erase_neq (m := m.outputs) ho.symm) (PortMap.getIO_erase_neq (m := m.inputs) hi.symm)]
+  apply List.Perm.swap
 
 end
 
 section
 
-variable {Ident}
+variable {Ident} [Key Ident]
 variable {S}
 
 def toInterface (m : Module Ident S): Interface Ident :=
-  ⟨m.inputs.keysList, m.outputs.keysList⟩
+  ⟨m.inputs.keys, m.outputs.keys⟩
 
 def toPortMapping (m : Module Ident S) (i : Ident) : PortMapping Ident :=
   m.toInterface.toPortMapping i
 
 theorem mapInputPorts_id {m : Module Ident S} :
   m.mapInputPorts id = m := by
-  unfold mapInputPorts
-  rw [Batteries.AssocList.mapKey_toList]; simp
+  simp [mapInputPorts]
 
 theorem mapOutputPorts_id {m : Module Ident S} :
   m.mapOutputPorts id = m := by
-  unfold mapOutputPorts
-  rw [Batteries.AssocList.mapKey_toList]; simp
+  simp [mapOutputPorts]
 
 variable [DecidableEq Ident]
 
 theorem renamePorts_empty {m : Module Ident S} :
   m.renamePorts ∅ = m := by
-  unfold renamePorts
-  have i : (∅ : PortMapping Ident).input = ∅ := by rfl
-  have o : (∅ : PortMapping Ident).output = ∅ := by rfl
-  rw [i,o]
-  rw [AssocList.bijectivePortRenaming_id]; unfold Module.mapPorts2; rw [mapInputPorts_id,mapOutputPorts_id]
+  simp [renamePorts, mapPorts2, mapInputPorts_id, mapOutputPorts_id, show (∅ : PortMapping Ident).input = ∅ from rfl,
+    show (∅ : PortMapping Ident).output = ∅ from rfl]
 
 @[drcomponents]
-def mapIdent {Ident Ident' T} (inpR outR: Ident → Ident') (m : Module Ident T)
+def mapIdent {Ident Ident' T} [Key Ident] [Key Ident'] (inpR outR: Ident → Ident') (m : Module Ident T)
  : Module Ident' T :=
   {
     inputs := m.inputs.mapKey (InternalPort.map inpR),
@@ -320,11 +314,7 @@ def NatModule.stringify_output : Nat → String
 def NatModule.stringify {T} (m : NatModule T) : StringModule T :=
   m |>.mapIdent stringify_input stringify_output
 
-def IdentMap.toInterface {Ident} (i : IdentMap Ident (Σ T, Module Ident T))
-  : IdentMap Ident (Interface Ident) :=
-  i.mapVal (λ _ x => x.snd |>.toInterface)
-
-abbrev TModule Ident := Σ T, Module Ident T
-abbrev TModule1 Ident := Σ T : Type, Module Ident T
+abbrev TModule Ident [Key Ident] := Σ T, Module Ident T
+abbrev TModule1 Ident [Key Ident] := Σ T : Type, Module Ident T
 
 end Graphiti

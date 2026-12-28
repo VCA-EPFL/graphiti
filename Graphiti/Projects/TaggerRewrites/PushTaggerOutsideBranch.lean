@@ -22,7 +22,7 @@ Matcher used for abstraction of the left module. Currently we do not check that 
 so it could probably be unsafe (what would happen?).
 -/
 def matchModLeft : Pattern String String 0 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s inst (pmap, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (inst, pmap, typ) => do
       if s.isSome then return s
       unless typ = "TaggerCntrlAligner" do return none
       let (.some branch_nn) := followInput g inst "enq_untagged" | return none
@@ -41,7 +41,7 @@ def matchModLeft : Pattern String String 0 := fun g => do
 Matcher used for abstraction of the right module
 -/
 def matchModRight : Pattern String String 0 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s inst (pmap, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (inst, pmap, typ) => do
       if s.isSome then return s
       unless typ = "TaggerCntrlAligner" do return none
       let (.some branch_nn) := followInput g inst "enq_untagged" | return none
@@ -57,7 +57,7 @@ def matchModRight : Pattern String String 0 := fun g => do
 
 
 def matcher : Pattern String String 0 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s inst (pmap, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (inst, pmap, typ) => do
       if s.isSome then return s
       unless typ = "Branch" do return none
 

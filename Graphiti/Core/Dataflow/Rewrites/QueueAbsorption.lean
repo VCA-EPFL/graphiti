@@ -31,7 +31,7 @@ deriving DecidableEq, Repr
 
 /-- Match a `queue` whose `"out1"` connects to `targetPort` of a `targetType` module. -/
 def queueIntoMatcher (targetType targetPort : String) : Pattern String (String × Nat) 2 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s inst (_, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (inst, _, typ) => do
        if s.isSome then return s
        unless "queue" == typ.1 do return none
 
@@ -128,7 +128,7 @@ def rhs_extract := (rhs M).extract ["mux"] |>.get rfl
 @[drunfold_defs]
 def rhsLower := (rhs_extract M).fst.lower_TR.get rfl
 
-def findRhs mod := (rhs_extract 0).fst.modules.find? mod |>.map Prod.fst
+def findRhs mod := (rhs_extract 0).fst.modules.lookup mod |>.map Prod.fst
 
 def rewrite (side : Side) : Rewrite String (String × Nat) :=
   { abstractions := [],
@@ -223,7 +223,7 @@ def rhs_extract := (rhs m).extract ["join"] |>.get rfl
 @[drunfold_defs]
 def rhsLower := (rhs_extract m).fst.lower_TR.get rfl
 
-def findRhs mod := (rhs_extract 0).fst.modules.find? mod |>.map Prod.fst
+def findRhs mod := (rhs_extract 0).fst.modules.lookup mod |>.map Prod.fst
 
 def rewrite (side : Side) : Rewrite String (String × Nat) :=
   { abstractions := [],

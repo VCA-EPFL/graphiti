@@ -21,7 +21,7 @@ variable (T : Vector Nat 5)
 variable (M : Nat)
 
 def matcher : Pattern String (String × Nat) 5 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s branch_inst (pmap, branch_typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (branch_inst, pmap, branch_typ) => do
        if s.isSome then return s
 
        -- Find the branch
@@ -104,7 +104,7 @@ def rhs : ExprHigh String (String × Nat) := [graph|
 def rhs_extract := (rhs M).extract ["join", "pure"] |>.get rfl
 @[drunfold_defs]
 def rhsLower := (rhs_extract M).fst.lower_TR.get rfl
-def findRhs mod := (rhs_extract 0).fst.modules.find? mod |>.map Prod.fst
+def findRhs mod := (rhs_extract 0).fst.modules.lookup mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) :=
   { abstractions := [],

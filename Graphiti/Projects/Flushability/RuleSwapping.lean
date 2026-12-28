@@ -12,7 +12,7 @@ public import Graphiti.Core.Graph.Module
 
 namespace Graphiti
 
-variable {Ident S : Type _}
+variable {Ident S : Type _} [Key Ident]
 
 variable (mod: Module Ident S)
 variable [DecidableEq Ident]

@@ -14,8 +14,6 @@ public import Graphiti.Projects.Noc.Lemmas
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.Projects.Noc
 
   variable {Data : Type} [BEq Data] [LawfulBEq Data] {netsz : Netsz}

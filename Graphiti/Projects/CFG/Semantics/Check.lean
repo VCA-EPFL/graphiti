@@ -18,15 +18,13 @@ graphs that consist of instructions and merges, and `meaningful_of_check` shows 
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG
 
 variable {ge : Genv}
 
 theorem portTypes_sound {t : DFGandCFG} {i o} (h : t.portTypes = some (i, o)) : ∃ m, sem ge t = some m ∧
-    m.2.inputs.mapVal (fun _ => Sigma.fst) = i.mapVal (fun _ => Ty.denote) ∧
-    m.2.outputs.mapVal (fun _ => Sigma.fst) = o.mapVal (fun _ => Ty.denote) := by
+    m.2.inputs.map (fun _ => Sigma.fst) = i.map (fun _ => Ty.denote) ∧
+    m.2.outputs.map (fun _ => Sigma.fst) = o.map (fun _ => Ty.denote) := by
   rcases t with i | c | _
   · cases i <;> simp only [DFGandCFG.portTypes, Option.ite_none_right_eq_some, Option.some.injEq, Prod.mk.injEq,
       reduceCtorEq, and_false] at h <;> obtain ⟨hw, rfl, rfl⟩ := h <;> simp only [sem, Instruction.sem, hw, ↓reduceIte] <;>
@@ -37,40 +35,37 @@ theorem portTypes_sound {t : DFGandCFG} {i o} (h : t.portTypes = some (i, o)) : 
     refine ⟨_, rfl, rfl, rfl⟩
   · simp [DFGandCFG.portTypes] at h
 
-theorem keysList_mapVal {α β γ} (f : α → β → γ) (m : AssocList α β) : (m.mapVal f).keysList = m.keysList := by
-  simp [AssocList.keysList]
-
 theorem ExprLow.check_sound {e : ExprLow String DFGandCFG} {i o} (h : ExprLow.check e = some (i, o)) :
     e.well_formed (sem ge) ∧
-    Typed (sem ge) e (i.mapVal fun _ => Ty.denote) (o.mapVal fun _ => Ty.denote) := by
+    Typed (sem ge) e (i.map fun _ => Ty.denote) (o.map fun _ => Ty.denote) := by
   induction e generalizing i o with
   | base m t =>
     simp only [ExprLow.check, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.ite_none_right_eq_some,
       Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨⟨i', o'⟩, ht, h, rfl, rfl⟩ := h
     obtain ⟨m', hm, hi, ho⟩ := portTypes_sound (ge := ge) ht
-    have hik := congrArg AssocList.keysList hi
-    have hok := congrArg AssocList.keysList ho
-    simp only [keysList_mapVal] at hik hok
+    have hik := congrArg Std.ExtTreeMap.keys hi
+    have hok := congrArg Std.ExtTreeMap.keys ho
+    simp only [Std.ExtTreeMap.keys_map] at hik hok
     refine ⟨by simp_all [ExprLow.well_formed], trivial, ?_⟩
     simp [ExprLow.build_module_interface, hm, Module.toModuleInterface, Module.renamePorts, Module.mapPorts2,
-      Module.mapInputPorts, Module.mapOutputPorts, AssocList.mapVal_mapKey, ← hi, ← ho]
+      Module.mapInputPorts, Module.mapOutputPorts, Std.ExtTreeMap.map_mapKey Std.ExtTreeMap.bijectivePortRenaming_injective, ← hi, ← ho]
   | product a b iha ihb =>
     simp only [ExprLow.check, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨⟨i₁, o₁⟩, ha, ⟨i₂, o₂⟩, hb, rfl, rfl⟩ := h
     obtain ⟨wa, ta⟩ := iha ha
     obtain ⟨wb, tb⟩ := ihb hb
     refine ⟨by simp_all [ExprLow.well_formed], ⟨ta.well_typed, tb.well_typed⟩, ?_⟩
-    simp [ExprLow.build_module_interface, ta.interface, tb.interface, AssocList.mapVal_append]
+    simp [ExprLow.build_module_interface, ta.interface, tb.interface, Std.ExtTreeMap.map_union]
   | connect c e ih =>
     simp only [ExprLow.check, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.ite_none_right_eq_some,
-      Option.some.injEq, Prod.mk.injEq, Option.isSome_iff_exists] at h
+      Option.some.injEq, Prod.mk.injEq, Std.ExtTreeMap.contains_eq_isSome_getElem?, Option.isSome_iff_exists] at h
     obtain ⟨⟨i', o'⟩, he, ⟨⟨T, hT⟩, h⟩, rfl, rfl⟩ := h
     obtain ⟨w, t⟩ := ih he
     refine ⟨by simpa [ExprLow.well_formed] using w, t.connect (T := T.denote) ?_ ?_ ?_ ?_⟩
-    · rw [AssocList.find?_mapVal, hT]; rfl
-    · rw [AssocList.find?_mapVal, ← h, hT]; rfl
-    all_goals simp [AssocList.eraseAll_map_comm]
+    · rw [Std.ExtTreeMap.getElem?_map, hT]; rfl
+    · rw [Std.ExtTreeMap.getElem?_map, ← h, hT]; rfl
+    all_goals simp [Std.ExtTreeMap.map_erase]
 
 theorem meaningful_of_check {g : ExprHigh String DFGandCFG} (h : check g) : Meaningful ge g := by
   simp only [check, Option.isSome_iff_exists, Option.bind_eq_some_iff] at h

@@ -24,8 +24,6 @@ Prints a graph as a complete Bluespec package that instantiates the components o
 
 public section
 
-open Batteries (AssocList)
-
 namespace Graphiti
 namespace Bluespec
 
@@ -365,7 +363,7 @@ structure Source where
   done : List (NodePort × NodePort) := []
   types : TypeUF
   /-- The attributes of the nodes that were already part of the input. -/
-  attributes : AssocList String (AssocList String String)
+  attributes : Std.HashMap String (List (String × String))
 
 namespace Source
 
@@ -376,7 +374,7 @@ def within {α} (s : Source) (node : String) (r : Except String α) : Except Str
   r.mapError (s!"{node} ({s.typeOf node}): " ++ ·)
 
 def attr (s : Source) (node key : String) : Except String String :=
-  ((s.attributes.find? node).bind (·.find? key)).toExcept s!"the attribute '{key}' is missing"
+  (s.attributes[node]?.bind (·.lookup key)).toExcept s!"the attribute '{key}' is missing"
 
 def roles (s : Source) (node key : String) : Except String (List (String × TypeExpr × Role)) := s.attr node key >>= parseRoles
 
@@ -390,7 +388,7 @@ def portType (s : Source) : NodePort → Except String TypeExpr | (node, port) =
     (·.2.1) <$> port?.toExcept s!"the port {port} is missing in the attributes"
   else
     let key : InternalPort String := ⟨.top, port⟩
-    (·.2) <$> (← s.types.inferTypeInPortMap (.cons key key .nil) type).toList.head?.toExcept s!"the type of {port} is missing"
+    (·.2) <$> (← s.types.inferTypeInPortMap (.ofList [(key, key)]) type).toList.head?.toExcept s!"the type of {port} is missing"
 
 def component (s : Source) (opts : Options) (node : String) : Except String Component := do
   let type := s.typeOf node
@@ -406,10 +404,10 @@ def component (s : Source) (opts : Options) (node : String) : Except String Comp
     Component.ofNode type opts.tags (s.attr node) (fun i => s.portType (node, s!"in{i}"))
       (fun i => s.portType (node, s!"out{i}"))
 
-def ofGraph (g : ExprHigh String (String × Nat)) (types : TypeUF) (attributes : AssocList String (AssocList String String))
+def ofGraph (g : ExprHigh String (String × Nat)) (types : TypeUF) (attributes : Std.HashMap String (List (String × String)))
     : Except String Source := do
   let some g := g.normaliseNames_fast | throw "could not normalise the names of the ports"
-  let s : Source := { nodes := (g.modules.toList.map fun (node, _, type) => (node, type)).mergeSort (·.1 ≤ ·.1), types, attributes }
+  let s : Source := { nodes := (g.modules.map fun (node, _, type) => (node, type)).mergeSort (·.1 ≤ ·.1), types, attributes }
   let connections ← g.connections.mapM fun c => match c.output, c.input with
     | ⟨.internal a, p⟩, ⟨.internal b, q⟩ => pure ((a, p), (b, q))
     | _, _ => throw s!"the connection {c.output.asDot} -> {c.input.asDot} is not between two nodes"
@@ -429,7 +427,7 @@ namespace Netlist
 Turn a graph into a netlist.  `types` are the inferred types, and `attributes` contains the attributes of the nodes that were
 already part of the input.  The names of inputs and memories are not identifiers yet.
 -/
-def ofGraph (g : ExprHigh String (String × Nat)) (types : TypeUF) (attributes : AssocList String (AssocList String String))
+def ofGraph (g : ExprHigh String (String × Nat)) (types : TypeUF) (attributes : Std.HashMap String (List (String × String)))
     (opts : Options) : Except String Netlist := do
   let s ← Source.ofGraph g types attributes
   let instances ← s.nodes.mapM fun (node, _) => return { node, component := ← s.within node <| s.component opts node : Instance }
@@ -623,7 +621,7 @@ end Bluespec
 Print a complete Bluespec package for the graph.  `t` are the inferred types, and `m` contains the attributes of the nodes in the
 input graph.
 -/
-def ExprHigh.toBluespecPackage (g : ExprHigh String (String × Nat)) (t : TypeUF) (m : AssocList String (AssocList String String))
+def ExprHigh.toBluespecPackage (g : ExprHigh String (String × Nat)) (t : TypeUF) (m : Std.HashMap String (List (String × String)))
     (opts : Bluespec.Options) : Except String String := do
   unless opts.name.toList.head?.any (·.isAlpha) && opts.name.toList.all Bluespec.isIdentChar && opts.name ∉ Bluespec.keywords do
     throw s!"'{opts.name}' is not a valid name for a package: the output file has to be named after an identifier"

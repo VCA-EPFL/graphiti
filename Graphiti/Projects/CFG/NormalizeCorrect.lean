@@ -18,8 +18,6 @@ written are written back with the value that was read, which does not change the
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG.MoveRW
 
 variable {ge : Genv}

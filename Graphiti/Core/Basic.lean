@@ -7,13 +7,10 @@ Authors: Yann Herklotz
 module
 
 public import Lean
-public import Batteries.Data.AssocList
 
 public meta import Graphiti.Core.Simp
 
 @[expose] public section
-
-open Batteries (AssocList)
 
 namespace Graphiti
 
@@ -21,17 +18,16 @@ attribute [drnat] OfNat.ofNat instOfNatNat
 
 attribute [drcompute]
   Option.bind_some
-  AssocList.foldl_eq AssocList.findEntryP?_eq
   List.partition_eq_filter_filter List.mem_cons List.not_mem_nil or_false not_or
-  Bool.decide_and decide_not Batteries.AssocList.toList List.reverse_cons List.reverse_nil
-  List.nil_append List.cons_append List.toAssocList List.foldl_cons
+  Bool.decide_and decide_not List.reverse_cons List.reverse_nil
+  List.nil_append List.cons_append List.foldl_cons
   List.foldl_nil
   and_self decide_false Bool.false_eq_true not_false_eq_true List.find?_cons_of_neg
   decide_true List.find?_cons_of_pos Option.isSome_some Bool.and_self
   List.filter_cons_of_pos List.filter_nil Function.comp_apply
   List.filter_cons_of_neg Option.get_some decide_not
-  Bool.not_eq_eq_eq_not Bool.not_true decide_eq_false_iff_not ite_not AssocList.foldl_eq
-  Batteries.AssocList.toList List.foldl_cons and_true
+  Bool.not_eq_eq_eq_not Bool.not_true decide_eq_false_iff_not ite_not
+  List.foldl_cons and_true
   and_false List.foldl_nil
   beq_iff_eq not_false_eq_true
   BEq.rfl Option.map_some Option.getD_some

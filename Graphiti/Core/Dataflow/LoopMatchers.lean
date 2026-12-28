@@ -21,7 +21,7 @@ them to pure nodes before applying `LoopRewrite2` or `WhileLoopRewrite`.
 namespace Graphiti.LoopMatchers
 
 def boxLoopBody (initNode : Option String) (g : ExprHigh String (String × Nat)) : RewriteResultSL (List String × List (Connection String)) := do
-  let (.some list) ← g.modules.foldlM (λ s inst (_, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (inst, _, typ) => do
       if s.isSome then return s
       unless (match initNode with | .some initNode' => inst == initNode' | .none => typ.1 == "initBool") do return none
 
@@ -50,7 +50,7 @@ def boxLoopBody (initNode : Option String) (g : ExprHigh String (String × Nat))
   return list
 
 def boxLoopBodyOther (initNode : Option String) : Pattern String (String × Nat) 0 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s inst (_, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (inst, _, typ) => do
       if s.isSome then return s
       unless (match initNode with | .some initNode' => inst == initNode' | .none => typ.1 == "initBool") do return none
 
@@ -78,8 +78,8 @@ def boxLoopBodyOther (initNode : Option String) : Pattern String (String × Nat)
   return list
 
 def boxLoopBodyOther' : Pattern String (String × Nat) 0 := fun g => do
-  let (.cons inp _ .nil) := g.modules.filter (λ _ (p, _) => p.input.any (λ _ b => g.portIsIO b)) | throw .done
-  let (.cons out _ .nil) := g.modules.filter (λ _ (p, _) => p.output.any (λ _ b => g.portIsIO b)) | throw .done
+  let [(inp, _)] := g.modules.filter (λ (_, p, _) => p.input.values.any g.portIsIO) | throw .done
+  let [(out, _)] := g.modules.filter (λ (_, p, _) => p.output.values.any g.portIsIO) | throw .done
   return ([inp, out], #v[])
 
 /--
@@ -88,7 +88,7 @@ is where the body of a `while` loop is.  There is no match if the branch is dire
 -/
 def backEdge (initNode : Option String) (g : ExprHigh String (String × Nat)) :
     RewriteResultSL (String × NextNode String (String × Nat) × NextNode String (String × Nat)) := do
-  let (.some ends) ← g.modules.foldlM (λ s inst (_, typ) => do
+  let (.some ends) ← g.modules.foldlM (λ s (inst, _, typ) => do
       if s.isSome then return s
       unless (match initNode with | .some initNode' => inst == initNode' | .none => typ.1 == "initBool") do return none
 
@@ -127,7 +127,7 @@ def boxBackEdgeOther (initNode : Option String) : Pattern String (String × Nat)
   if last.inst == branch then throw .done
   let (.some region) := findClosedRegion g first.inst last.inst | throw .done
   let starts := region.filterMap fun n => do
-    guard <| n != last.inst && (g.modules.find? n).any (isPure ·.2)
+    guard <| n != last.inst && (g.modules.lookup n).any (isPure ·.2)
     return (n, (← findClosedRegion g n last.inst).length)
   let start := starts.foldl (fun s n => if s.all (n.2 < ·.2) then some n else s) none
   return ([start.elim branch (·.1), last.inst], #v[])

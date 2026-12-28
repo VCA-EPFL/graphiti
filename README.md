@@ -84,9 +84,9 @@ following format:
     // name of the rewrite, or null
     "name": "combine-mux",
     // input graph that was received by the rewrite
-    "input_graph": "{ modules := Batteries.AssocList.cons ... }",
+    "input_graph": "{ modules := [ ... ], connections := [ ... ] }",
     // output graph that was produced by the rewrite
-    "output_graph": "{ modules := Batteries.AssocList.cons ... }",
+    "output_graph": "{ modules := [ ... ], connections := [ ... ] }",
     // a list of nodes making up the subgraph that was matched
     "matched_subgraph": ["node1", "node2"],
     // the types of the matched nodes, in the same order

@@ -14,8 +14,6 @@ public import Graphiti.Core.Graph.KeyedList
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti
 
 /-! # Looking up nodes, ports and connections of a graph in constant time -/
@@ -48,14 +46,14 @@ theorem _root_.List.size_indexBy {α κ} [BEq κ] [Hashable κ] [LawfulBEq κ] {
 
 namespace ExprHigh
 
-abbrev Entry (Ident Typ) := Ident × PortMapping Ident × Typ
+abbrev Entry (Ident) [Key Ident] (Typ) := Ident × PortMapping Ident × Typ
 
 end ExprHigh
 
 /-- A port, the node that it belongs to, and the name of the port. -/
 abbrev PortOwner (Ident) := InternalPort Ident × Ident × Ident
 
-variable {Ident Typ : Type _}
+variable {Ident Typ : Type _} [Key Ident]
 
 /-- The owners of the ports of the nodes, either of the inputs or of the outputs. -/
 def portOwners (ports : PortMapping Ident → PortMap Ident (InternalPort Ident)) (l : List (ExprHigh.Entry Ident Typ)) :
@@ -66,7 +64,7 @@ def portOwners (ports : PortMapping Ident → PortMap Ident (InternalPort Ident)
 Functions to look up nodes by their name, connections by their endpoints, and the nodes that own a port.  Patterns should
 use `nodes`, which are in the order of the graph, because `graph` may have to walk over the whole graph.
 -/
-structure GraphLookup (Ident Typ : Type _) where
+structure GraphLookup (Ident : Type _) [Key Ident] (Typ : Type _) where
   size : Nat
   nodes : Elements (ExprHigh.Entry Ident Typ)
   graph : Unit → ExprHigh Ident Typ
@@ -82,29 +80,29 @@ def portIsIO (l : GraphLookup Ident Typ) (p : InternalPort Ident) : Bool :=
   (l.fromOutput p).isNone && (l.fromInput p).isNone
 
 /-- Follow an output to the next node. -/
-def followOutput [DecidableEq Ident] (l : GraphLookup Ident Typ) (inst : Ident) (output : InternalPort Ident) : Option (NextNode Ident Typ) := do
+def followOutput [Key Ident] [DecidableEq Ident] (l : GraphLookup Ident Typ) (inst : Ident) (output : InternalPort Ident) : Option (NextNode Ident Typ) := do
   let (_, ports, _) ← l.node inst
-  let c ← l.fromOutput (← ports.output.find? output)
+  let c ← l.fromOutput (← ports.output[output]?)
   let (_, next, port) ← l.inputOwner c.input
   let (_, ports, typ) ← l.node next
   return ⟨next, port, output.name, ports, typ, c⟩
 
 /-- Follow an input to the previous node. -/
-def followInput [DecidableEq Ident] (l : GraphLookup Ident Typ) (inst : Ident) (input : InternalPort Ident) : Option (NextNode Ident Typ) := do
+def followInput [Key Ident] [DecidableEq Ident] (l : GraphLookup Ident Typ) (inst : Ident) (input : InternalPort Ident) : Option (NextNode Ident Typ) := do
   let (_, ports, _) ← l.node inst
-  let c ← l.fromInput (← ports.input.find? input)
+  let c ← l.fromInput (← ports.input[input]?)
   let (_, next, port) ← l.outputOwner c.output
   let (_, ports, typ) ← l.node next
   return ⟨next, port, input.name, ports, typ, c⟩
 
 /-- The node after an output of a node with these ports. -/
-def next [DecidableEq Ident] (l : GraphLookup Ident Typ) (ports : PortMapping Ident) (output : InternalPort Ident) : Option Ident := do
-  let c ← l.fromOutput (← ports.output.find? output)
+def next [Key Ident] [DecidableEq Ident] (l : GraphLookup Ident Typ) (ports : PortMapping Ident) (output : InternalPort Ident) : Option Ident := do
+  let c ← l.fromOutput (← ports.output[output]?)
   return (← l.inputOwner c.input).2.1
 
 /-- The node before an input of a node with these ports. -/
-def previous [DecidableEq Ident] (l : GraphLookup Ident Typ) (ports : PortMapping Ident) (input : InternalPort Ident) : Option Ident := do
-  let c ← l.fromInput (← ports.input.find? input)
+def previous [Key Ident] [DecidableEq Ident] (l : GraphLookup Ident Typ) (ports : PortMapping Ident) (input : InternalPort Ident) : Option Ident := do
+  let c ← l.fromInput (← ports.input[input]?)
   return (← l.outputOwner c.output).2.1
 
 /-- The nodes after `inst`, and whether one of the outputs of `inst` is an output of the graph. -/
@@ -153,13 +151,13 @@ def findClosedRegion (l : GraphLookup String Typ) (startN endN : String) : Optio
 /-- The functions find exactly the nodes, connections and ports of the graph. -/
 structure For (l : GraphLookup Ident Typ) (g : ExprHigh Ident Typ) : Prop where
   size : l.size = g.modules.length
-  nodes : l.nodes = .ofList g.modules.toList
+  nodes : l.nodes = .ofList g.modules
   graph : l.graph () = g
-  node k x : l.node k = some x ↔ x ∈ g.modules.toList ∧ x.1 = k
+  node k x : l.node k = some x ↔ x ∈ g.modules ∧ x.1 = k
   fromOutput k x : l.fromOutput k = some x ↔ x ∈ g.connections ∧ x.output = k
   fromInput k x : l.fromInput k = some x ↔ x ∈ g.connections ∧ x.input = k
-  inputOwner k x : l.inputOwner k = some x ↔ x ∈ portOwners (·.input) g.modules.toList ∧ x.1 = k
-  outputOwner k x : l.outputOwner k = some x ↔ x ∈ portOwners (·.output) g.modules.toList ∧ x.1 = k
+  inputOwner k x : l.inputOwner k = some x ↔ x ∈ portOwners (·.input) g.modules ∧ x.1 = k
+  outputOwner k x : l.outputOwner k = some x ↔ x ∈ portOwners (·.output) g.modules ∧ x.1 = k
 
 theorem For.unique {l l' : GraphLookup Ident Typ} {g} (h : l.For g) (h' : l'.For g) : l = l' := by
   obtain ⟨_, _, _, _, _, _, _, _⟩ := l
@@ -181,7 +179,7 @@ structure GraphIndex (Typ : Type _) where
   outputOwners : Std.HashMap (InternalPort String) (PortOwner String)
 
 /-- The graph that an index stands for.  This walks over all nodes and connections. -/
-def GraphIndex.graph (i : GraphIndex Typ) : ExprHigh String Typ := ⟨i.nodes.toList.toAssocList, i.connections.toList⟩
+def GraphIndex.graph (i : GraphIndex Typ) : ExprHigh String Typ := ⟨i.nodes.toList, i.connections.toList⟩
 
 def GraphIndex.lookup (i : GraphIndex Typ) : GraphLookup String Typ where
   size := i.nodes.map.size
@@ -194,17 +192,17 @@ def GraphIndex.lookup (i : GraphIndex Typ) : GraphLookup String Typ where
   outputOwner := (i.outputOwners[·]?)
 
 def ExprHigh.index (g : ExprHigh String Typ) : GraphIndex Typ where
-  nodes := .ofList g.modules.toList
+  nodes := .ofList g.modules
   connections := .ofList g.connections
   fromInput := g.connections.indexBy (·.input)
-  inputOwners := (portOwners (·.input) g.modules.toList).indexBy (·.1)
-  outputOwners := (portOwners (·.output) g.modules.toList).indexBy (·.1)
+  inputOwners := (portOwners (·.input) g.modules).indexBy (·.1)
+  outputOwners := (portOwners (·.output) g.modules).indexBy (·.1)
 
 /-- Look up the nodes of a graph.  The graph is only indexed when the first node, connection or port is looked up. -/
 def ExprHigh.lookup (g : ExprHigh String Typ) : GraphLookup String Typ :=
   let i := Thunk.mk fun _ => g.index
   { size := g.modules.length
-    nodes := .ofList g.modules.toList
+    nodes := .ofList g.modules
     graph := fun _ => g
     node := fun k => i.get.nodes.get? k
     fromOutput := fun p => i.get.connections.get? p
@@ -285,17 +283,17 @@ structure GraphIndex.Valid (i : GraphIndex Typ) : Prop where
   nodes : i.nodes.Valid
   connections : i.connections.Valid
   fromInput : Represents (·.input) (i.fromInput[·]?) i.graph.connections
-  inputOwners : Represents (·.1) (i.inputOwners[·]?) (portOwners (·.input) i.graph.modules.toList)
-  outputOwners : Represents (·.1) (i.outputOwners[·]?) (portOwners (·.output) i.graph.modules.toList)
+  inputOwners : Represents (·.1) (i.inputOwners[·]?) (portOwners (·.input) i.graph.modules)
+  outputOwners : Represents (·.1) (i.outputOwners[·]?) (portOwners (·.output) i.graph.modules)
 
-@[simp] theorem GraphIndex.graph_modules {i : GraphIndex Typ} : i.graph.modules.toList = i.nodes.toList := by
+@[simp] theorem GraphIndex.graph_modules {i : GraphIndex Typ} : i.graph.modules = i.nodes.toList := by
   simp [graph]
 
 @[simp] theorem GraphIndex.graph_connections {i : GraphIndex Typ} : i.graph.connections = i.connections.toList := rfl
 
 theorem GraphIndex.Valid.for {i : GraphIndex Typ} (h : i.Valid) : i.lookup.For i.graph where
   size := by
-    rw [← AssocList.length_toList, graph_modules]
+    rw [graph_modules]
     exact h.nodes.size
   nodes := by simpa using! KeyedList.elements_eq
   graph := rfl
@@ -307,11 +305,11 @@ theorem GraphIndex.Valid.for {i : GraphIndex Typ} (h : i.Valid) : i.lookup.For i
 
 /-- The names of the nodes and the ports are unique. -/
 structure ExprHigh.Unique (g : ExprHigh String Typ) : Prop where
-  nodes : (g.modules.toList.map (·.1)).Nodup
+  nodes : (g.modules.map (·.1)).Nodup
   outputs : (g.connections.map (·.output)).Nodup
   inputs : (g.connections.map (·.input)).Nodup
-  inputOwners : ((portOwners (·.input) g.modules.toList).map (·.1)).Nodup
-  outputOwners : ((portOwners (·.output) g.modules.toList).map (·.1)).Nodup
+  inputOwners : ((portOwners (·.input) g.modules).map (·.1)).Nodup
+  outputOwners : ((portOwners (·.output) g.modules).map (·.1)).Nodup
 
 theorem GraphIndex.Valid.unique {i : GraphIndex Typ} (h : i.Valid) : i.graph.Unique :=
   ⟨by simpa using h.nodes.represents.1, h.connections.represents.1, h.fromInput.1, h.inputOwners.1, h.outputOwners.1⟩
@@ -328,9 +326,9 @@ theorem ExprHigh.Unique.valid {g : ExprHigh String Typ} (h : g.Unique) : g.index
 
 /-- No element of the graph is missing in the hash maps, because another one has the same key. -/
 abbrev GraphIndex.Complete (i : GraphIndex Typ) (g : ExprHigh String Typ) : Prop :=
-  i.nodes.map.size = g.modules.toList.length ∧ i.connections.map.size = g.connections.length ∧
-    i.fromInput.size = g.connections.length ∧ i.inputOwners.size = (portOwners (·.input) g.modules.toList).length ∧
-    i.outputOwners.size = (portOwners (·.output) g.modules.toList).length
+  i.nodes.map.size = g.modules.length ∧ i.connections.map.size = g.connections.length ∧
+    i.fromInput.size = g.connections.length ∧ i.inputOwners.size = (portOwners (·.input) g.modules).length ∧
+    i.outputOwners.size = (portOwners (·.output) g.modules).length
 
 theorem GraphIndex.Complete.unique {g : ExprHigh String Typ} (h : g.index.Complete g) : g.Unique :=
   ⟨KeyedList.nodup_of_size_ofList h.1, KeyedList.nodup_of_size_ofList h.2.1, List.nodup_of_size_indexBy h.2.2.1,

@@ -23,8 +23,6 @@ state before it knows the value that is written, and the very same state later l
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG.MoveRW
 
 /-- Unsound rewrite: lets a read of a different register overtake a write. -/
@@ -146,7 +144,7 @@ theorem not_rw_noteq_sound : ¬ Sound ge rw_noteq := by
     (s₂ := (([], fun _ => []), ([], [σ]), fun k => ([1][k]?.map σ.regs).toList))
     (s₃ := (([], fun _ => []), ([], [σ]), Function.update (fun k => ([1][k]?.map σ.regs).toList) 0 []))
     (v := σ) (w := σ.regs 1) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-  all_goals dsimp only [PortMap.getIO, reduceAssocListfind?, Runs, Module.liftL, Module.liftR]
+  all_goals dsimp only [PortMap.getIO, reduceFind, Runs, Module.liftL, Module.liftR]
   all_goals simp
   all_goals grind
 
@@ -166,7 +164,7 @@ theorem not_rw_eq_sound : ¬ Sound ge rw_eq := by
     (s₀ := (([], fun _ => []), ([], []))) (s₁ := (([], fun _ => []), ([v], [v])))
     (s₂ := (([], fun _ => []), ([v], [v]))) (s₃ := (([], fun _ => []), ([], [v])))
     (v := v) (w := v) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-  all_goals dsimp only [PortMap.getIO, reduceAssocListfind?, Runs, Module.liftL, Module.liftR]
+  all_goals dsimp only [PortMap.getIO, reduceFind, Runs, Module.liftL, Module.liftR]
   all_goals simp
   grind
 

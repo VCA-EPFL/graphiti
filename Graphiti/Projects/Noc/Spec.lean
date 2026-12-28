@@ -95,9 +95,8 @@ def Noc.spec_bag (n : Noc Data netsz) (name := "spec_bag") : NatModule (NatModul
   }
 
 instance (n : Noc Data netsz) : MatchInterface n.build_module n.spec_bag := by
-  apply MatchInterface_simpler
-  <;> intros _
-  <;> simpa only [drcomponents, RelIO.mapVal]
+  rw [MatchInterface_iff]
+  constructor <;> simp only [drcomponents, RelIO.map_liftFinf]
 
 instance (n : Noc Data netsz) : MatchInterface n.spec_bag n.build_module := by
   apply MatchInterface_symmetric
@@ -138,9 +137,8 @@ def Noc.spec_mqueue (n : Noc Data netsz) (name := "spec_mqueue") : NatModule (Na
   }
 
 instance (n : Noc Data netsz) : MatchInterface n.build_module n.spec_mqueue := by
-  apply MatchInterface_simpler
-  <;> intros _
-  <;> simpa only [drcomponents, RelIO.mapVal]
+  rw [MatchInterface_iff]
+  constructor <;> simp only [drcomponents, RelIO.map_liftFinf]
 
 instance (n : Noc Data netsz) : MatchInterface n.spec_mqueue n.build_module := by
   apply MatchInterface_symmetric

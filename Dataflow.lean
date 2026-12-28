@@ -17,8 +17,6 @@ import Graphiti.Core.Dataflow.JSLang
 import Graphiti.Core.Dataflow.BluespecPackage
 import Graphiti.Core.Dataflow.BluespecPrinter
 
-open Batteries (AssocList)
-
 open Graphiti
 
 structure CmdArgs where
@@ -246,13 +244,13 @@ def eggPureGenerator {n} (fuel : Nat) (parsed : CmdArgs) (p : Pattern String (St
       IO.eprintln e
       IO.Process.exit 1
 
-def renameAssoc {α} (assoc : AssocList String α × Bool) (r : RuntimeEntry String (String × Nat))
-    : AssocList String α × Bool :=
+/-- Rename the keys of the map if the rewrite `r` renamed nodes, except for the rewrites that have been undone. -/
+def renameAssoc {α} (assoc : Std.HashMap String α × Bool) (r : RuntimeEntry String (String × Nat))
+    : Std.HashMap String α × Bool :=
   if r.type == .rewrite && assoc.2 then
-    (assoc.1.mapKey (λ x =>
-      match r.renamed_input_nodes.find? x with
-      | .some (.some x') => x'
-      | _ => x), assoc.2)
+    let renamed := r.renamed_input_nodes.filterMap fun (x, x') => return (x, ← x', ← assoc.1[x]?)
+    let map := renamed.foldl (fun m (x, _) => m.erase x) assoc.1
+    (renamed.foldl (fun m (_, x', v) => m.insert x' v) map, assoc.2)
   else if r.type.stopMarker? then
     (assoc.1, false)
   else if r.type.startMarker? then
@@ -285,7 +283,7 @@ def runRewriter' {α} (parsed : CmdArgs) (st : RewriteState String (String × Na
 def impureRegion (p : Pattern String (String × Nat) 0) (g : ExprHigh String (String × Nat)) : Option String :=
   match p g with
   | .ok (region, _) =>
-    let types := region.filterMap (g.modules.find? · |>.map (·.2.1)) |>.eraseDups |>.removeAll ["pure", "split", "join"]
+    let types := region.filterMap (g.modules.lookup · |>.map (·.2.1)) |>.eraseDups |>.removeAll ["pure", "split", "join"]
     if types.isEmpty then none else some s!"it still has nodes that are not pure ({", ".intercalate types})"
   | .error _ => some "it has other inputs or outputs, or an inner loop"
 
@@ -342,10 +340,10 @@ change the pure nodes, splits and joins of a loop that is already rewritten.
 -/
 def rewriteGraphAll (parsed : CmdArgs) (g : ExprHigh String (String × Nat)) (st : RewriteState String (String × Nat))
     : IO (ExprHigh String (String × Nat) × RewriteState String (String × Nat)) := do
-  unless g.modules.any (λ _ (_, (b, _)) => b == "initBool") do return (g, st)
+  unless g.modules.any (λ (_, _, b, _) => b == "initBool") do return (g, st)
   let (g, st) ← new_section "Normalising the loops" st <| runRewriter parsed g st (normaliseLoop g)
-  let loops := g.modules.filter λ _ (_, (b, _)) => b == "initBool"
-  loops.foldlM (λ (g, st) k _ =>
+  let loops := g.modules.filter λ (_, _, b, _) => b == "initBool"
+  loops.foldlM (λ (g, st) (k, _) =>
       new_section s!"Rewriting loop {k}" st <| rewriteGraph parsed g st k
     ) (g, st)
 
@@ -436,7 +434,7 @@ public def main (args : List String) : IO Unit := timeit "Total: " do
   rewrittenExprHigh := g'
 
   if !parsed.parseOnly then
-    for (name, _, typ, _) in rewrittenExprHigh.modules.toList do
+    for (name, _, typ, _) in rewrittenExprHigh.modules do
       if typ == "initBool" then
         IO.eprintln s!"warning: the loop of the Init node '{name}' could not be rewritten and still executes in order"
 

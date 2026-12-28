@@ -18,8 +18,6 @@ loop: `g` computes a value and the loop condition from the value that leaves the
 its way back to the mux.
 -/
 
-open Batteries (AssocList)
-
 namespace Graphiti.TaggedLoop
 
 variable {α β : Type} (g : α → β × Bool) (h : β → α)
@@ -37,15 +35,15 @@ The invariant of the rhs, given the in-flight tags `ord` with the inputs they we
 tagged values `mg` in front of `g`, in any order, the tag order `tgO` and the finished results `tgM` of the tagger, and
 the tagged values `pl` in the pipeline between `g` and `branch`, each with the condition that `g` returned for it.
 -/
-structure Inv (ord mg : List (Nat × α)) (tgO : List Nat) (tgM : AssocList Nat β) (pl : List ((Nat × β) × Bool)) :
+structure Inv (ord mg : List (Nat × α)) (tgO : List Nat) (tgM : Std.ExtTreeMap Nat β) (pl : List ((Nat × β) × Bool)) :
     Prop where
   order : tgO = ord.map Prod.fst
   nodup : (ord.map Prod.fst).Nodup
   merge_ok : ∀ t x, (t, x) ∈ mg → ∃ i, (t, i) ∈ ord ∧ Loops g h i x
   pipeline_ok : ∀ t y b, ((t, y), b) ∈ pl → ∃ i, (t, i) ∈ ord ∧ ∃ x, Loops g h i x ∧ g x = (y, b)
-  map_ok : ∀ t v, tgM.find? t = some v → ∃ i, (t, i) ∈ ord ∧ Done g h i v
+  map_ok : ∀ t v, tgM[t]? = some v → ∃ i, (t, i) ∈ ord ∧ Done g h i v
   flight_nodup : (mg.map Prod.fst ++ pl.map (·.1.1)).Nodup
-  flight_fresh : ∀ t ∈ mg.map Prod.fst ++ pl.map (·.1.1), tgM.find? t = none
+  flight_fresh : ∀ t ∈ mg.map Prod.fst ++ pl.map (·.1.1), tgM[t]? = none
 
 variable {g h}
 
@@ -71,7 +69,7 @@ theorem Inv.perm {ord mg mg' tgO tgM pl pl'} (H : Inv g h ord mg tgO tgM pl) (hm
 
 /-- The tagger allocates the fresh tag `t` for the input `v`. -/
 theorem Inv.alloc {ord mg tgO tgM pl t v} (H : Inv g h ord mg tgO tgM pl) (ht : t ∉ tgO)
-    (hm : tgM.find? t = none) :
+    (hm : tgM[t]? = none) :
     Inv g h (ord ++ [(t, v)]) ((t, v) :: mg) (tgO.concat t) tgM pl where
   order := by simp [H.order]
   nodup := by have := H.nodup; simp [List.nodup_append, H.order] at this ht ⊢; grind
@@ -114,23 +112,23 @@ theorem Inv.loop {ord mg tgO tgM pl t y} (H : Inv g h ord mg tgO tgM (((t, y), t
 
 /-- A value with the condition `false` leaves the pipeline and is stored in the tagger. -/
 theorem Inv.exit {ord mg tgO tgM pl t y} (H : Inv g h ord mg tgO tgM (((t, y), false) :: pl)) :
-    Inv g h ord mg tgO (tgM.cons t y) pl where
+    Inv g h ord mg tgO (tgM.insert t y) pl where
   order := H.order
   nodup := H.nodup
   merge_ok := H.merge_ok
   pipeline_ok := by have := H.pipeline_ok; grind
   map_ok := by
     have := H.map_ok; have := H.pipeline_ok t y false (by simp)
-    grind [AssocList.find?_cons_eq, AssocList.find?_cons_neq, Done]
+    grind [Std.ExtTreeMap.getElem?_insert_eq_ite, Done]
   flight_nodup := by have := H.flight_nodup; simp [List.nodup_append] at this ⊢; grind
   flight_fresh := by
     have := H.flight_fresh; have := H.flight_nodup
     simp only [List.map_cons, List.mem_cons, List.mem_append, List.nodup_append, List.nodup_cons] at *
-    grind [AssocList.find?_cons_neq]
+    grind [Std.ExtTreeMap.getElem?_insert_eq_ite]
 
 /-- The tagger outputs the result `v` of the oldest tag `t`, which is the result of the loop on the input of `t`. -/
-theorem Inv.output {ord mg tgO tgM pl t v} (H : Inv g h ord mg (t :: tgO) tgM pl) (hm : tgM.find? t = some v) :
-    ∃ i ord', ord = (t, i) :: ord' ∧ Done g h i v ∧ Inv g h ord' mg tgO (tgM.eraseAll t) pl := by
+theorem Inv.output {ord mg tgO tgM pl t v} (H : Inv g h ord mg (t :: tgO) tgM pl) (hm : tgM[t]? = some v) :
+    ∃ i ord', ord = (t, i) :: ord' ∧ Done g h i v ∧ Inv g h ord' mg tgO (tgM.erase t) pl := by
   obtain ⟨⟨t', i⟩, ord', rfl, rfl, rfl⟩ : ∃ p ord', ord = p :: ord' ∧ p.1 = t ∧ ord'.map Prod.fst = tgO := by
     have := H.order; cases ord <;> simp at this; grind
   have hnd := H.nodup
@@ -144,9 +142,9 @@ theorem Inv.output {ord mg tgO tgM pl t v} (H : Inv g h ord mg (t :: tgO) tgM pl
   · grind
   · grind
   · intro t2 v2 h2
-    have := AssocList.find?_eraseAll_neg_full h2
+    rw [Std.ExtTreeMap.getElem?_erase_eq_ite] at h2
     grind
-  · grind [AssocList.find?_eraseAll_eq, AssocList.find?_eraseAll_neq]
+  · grind [Std.ExtTreeMap.getElem?_erase_self, Std.ExtTreeMap.getElem?_erase_of_ne]
 
 theorem zip_concat {γ δ} {l₁ : List γ} {l₂ : List δ} {a b} (hl : l₁.length = l₂.length) :
     (l₁ ++ [a]).zip (l₂ ++ [b]) = l₁.zip l₂ ++ [(a, b)] := by

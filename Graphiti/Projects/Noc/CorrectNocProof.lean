@@ -15,8 +15,6 @@ public import Graphiti.Projects.Noc.CorrectNoc
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 set_option Elab.async false
 
 namespace Graphiti.Projects.Noc

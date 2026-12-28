@@ -13,8 +13,6 @@ public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.AnalogCircuit
 
 noncomputable section
@@ -70,28 +68,28 @@ KCL (current conservation in series) for free. -/
     Constitutive relation: `v₁(t) - v₂(t) = E` for all `t`.
     Terminal 1 = positive terminal, terminal 2 = negative terminal. -/
 def vsource (E : ℝ) : NatModule TwoTermState where
-  inputs  := [(0, ⟨WireToken, fun s tok s' =>
-                  s' = s ∧ tok.1 = s.v₂ ∧ tok.2 = s.i⟩)].toAssocList
-  outputs := [(0, ⟨WireToken, fun s tok s' =>
-                  s' = s ∧ tok.1 = s.v₁ ∧ tok.2 = s.i⟩)].toAssocList
+  inputs  := .ofList [(0, ⟨WireToken, fun s tok s' =>
+                  s' = s ∧ tok.1 = s.v₂ ∧ tok.2 = s.i⟩)]
+  outputs := .ofList [(0, ⟨WireToken, fun s tok s' =>
+                  s' = s ∧ tok.1 = s.v₁ ∧ tok.2 = s.i⟩)]
   init_state := fun s => ∀ t, s.v₁ t - s.v₂ t = E
 
 /-- **Resistor** with resistance `R`.
     Constitutive relation (Ohm's law): `v₁(t) - v₂(t) = R · i(t)`. -/
 def resistor (R : ℝ) : NatModule TwoTermState where
-  inputs  := [(0, ⟨WireToken, fun s tok s' =>
-                  s' = s ∧ tok.1 = s.v₁ ∧ tok.2 = s.i⟩)].toAssocList
-  outputs := [(0, ⟨WireToken, fun s tok s' =>
-                  s' = s ∧ tok.1 = s.v₂ ∧ tok.2 = s.i⟩)].toAssocList
+  inputs  := .ofList [(0, ⟨WireToken, fun s tok s' =>
+                  s' = s ∧ tok.1 = s.v₁ ∧ tok.2 = s.i⟩)]
+  outputs := .ofList [(0, ⟨WireToken, fun s tok s' =>
+                  s' = s ∧ tok.1 = s.v₂ ∧ tok.2 = s.i⟩)]
   init_state := fun s => ∀ t, s.v₁ t - s.v₂ t = R * s.i t
 
 /-- **Capacitor** with capacitance `C`.
     Constitutive relation: `i(t) = C · d(v₁ - v₂)/dt`. -/
 def capacitor (C : ℝ) : NatModule TwoTermState where
-  inputs  := [(0, ⟨WireToken, fun s tok s' =>
-                  s' = s ∧ tok.1 = s.v₁ ∧ tok.2 = s.i⟩)].toAssocList
-  outputs := [(0, ⟨WireToken, fun s tok s' =>
-                  s' = s ∧ tok.1 = s.v₂ ∧ tok.2 = s.i⟩)].toAssocList
+  inputs  := .ofList [(0, ⟨WireToken, fun s tok s' =>
+                  s' = s ∧ tok.1 = s.v₁ ∧ tok.2 = s.i⟩)]
+  outputs := .ofList [(0, ⟨WireToken, fun s tok s' =>
+                  s' = s ∧ tok.1 = s.v₂ ∧ tok.2 = s.i⟩)]
   init_state := fun s =>
     Differentiable ℝ (fun t => s.v₁ t - s.v₂ t)
     ∧ ∀ t, s.i t = C * deriv (fun t => s.v₁ t - s.v₂ t) t
@@ -101,19 +99,19 @@ def capacitor (C : ℝ) : NatModule TwoTermState where
     Output 0 continues the circuit; output 1 is the observation tap.
     No constitutive relation (transparent to the circuit). -/
 def probe : NatModule ProbeState where
-  inputs  := [(0, ⟨WireToken, fun s tok s' =>
-                  s' = s ∧ tok.1 = s.v ∧ tok.2 = s.i⟩)].toAssocList
-  outputs := [(0, ⟨WireToken, fun s tok s' =>
+  inputs  := .ofList [(0, ⟨WireToken, fun s tok s' =>
+                  s' = s ∧ tok.1 = s.v ∧ tok.2 = s.i⟩)]
+  outputs := .ofList [(0, ⟨WireToken, fun s tok s' =>
                   s' = s ∧ tok.1 = s.v ∧ tok.2 = s.i⟩),
               (1, ⟨WireToken, fun s tok s' =>
-                  s' = s ∧ tok.1 = s.v ∧ tok.2 = s.i⟩)].toAssocList
+                  s' = s ∧ tok.1 = s.v ∧ tok.2 = s.i⟩)]
   init_state := fun _ => True
 
 /-- **Ground** — fixes voltage to zero.  One input port, no output.
     Absorbs current and sets voltage to 0. -/
 def ground : NatModule (Signal) where
-  inputs  := [(0, ⟨WireToken, fun s tok s' =>
-                  s' = s ∧ tok.1 = s ∧ tok.2 = tok.2⟩)].toAssocList
+  inputs  := .ofList [(0, ⟨WireToken, fun s tok s' =>
+                  s' = s ∧ tok.1 = s ∧ tok.2 = tok.2⟩)]
   outputs := ∅
   init_state := fun s => s = fun _ => 0
 
@@ -132,12 +130,12 @@ structure NMOSState where
     - Gate low  (`vG - vS ≤ Vth`): drain–source is open (`iDS = 0`).
     Three ports: gate (input 0), drain (input 1), source (output 0). -/
 def nmos (Vth : ℝ) : NatModule NMOSState where
-  inputs  := [(0, ⟨WireToken, fun s tok s' =>   -- gate: receives (vG, 0)
+  inputs  := .ofList [(0, ⟨WireToken, fun s tok s' =>   -- gate: receives (vG, 0)
                   s' = s ∧ tok.1 = s.vG ∧ tok.2 = (fun _ => 0)⟩),
               (1, ⟨WireToken, fun s tok s' =>   -- drain: receives (vD, iDS)
-                  s' = s ∧ tok.1 = s.vD ∧ tok.2 = s.iDS⟩)].toAssocList
-  outputs := [(0, ⟨WireToken, fun s tok s' =>   -- source: produces (vS, iDS)
-                  s' = s ∧ tok.1 = s.vS ∧ tok.2 = s.iDS⟩)].toAssocList
+                  s' = s ∧ tok.1 = s.vD ∧ tok.2 = s.iDS⟩)]
+  outputs := .ofList [(0, ⟨WireToken, fun s tok s' =>   -- source: produces (vS, iDS)
+                  s' = s ∧ tok.1 = s.vS ∧ tok.2 = s.iDS⟩)]
   init_state := fun s =>
     (∀ t, s.vG t - s.vS t > Vth → s.vD t = s.vS t) ∧   -- ON: short
     (∀ t, s.vG t - s.vS t ≤ Vth → s.iDS t = 0)          -- OFF: open
@@ -243,17 +241,17 @@ def vr_lowered := (vr_circuit 0 0).1.lower_TR |>.get rfl
 def env_vr (E R : ℝ) := (vr_circuit E R).2
 
 @[drenv] theorem env_vr_vsource (E R : ℝ) :
-    Batteries.AssocList.find? "vsource" (env_vr E R) = .some ⟨_, vsource_sm E⟩ := rfl
+    (env_vr E R)["vsource"]? = .some ⟨_, vsource_sm E⟩ := rfl
 @[drenv] theorem env_vr_resistor (E R : ℝ) :
-    Batteries.AssocList.find? "resistor" (env_vr E R) = .some ⟨_, resistor_sm R⟩ := rfl
+    (env_vr E R)["resistor"]? = .some ⟨_, resistor_sm R⟩ := rfl
 
 seal env_vr in
 @[reducible] def_module vr_module_t (E R: ℝ): Type :=
-  [T| vr_lowered, (env_vr 0 0).find? ]
+  [T| vr_lowered, (env_vr 0 0).toEnv ]
 
 seal env_vr in
 noncomputable def_module vr_module (E R : ℝ) : StringModule (vr_module_t E R) :=
-  [e| vr_lowered, (env_vr E R).find? ]
+  [e| vr_lowered, (env_vr E R).toEnv ]
 
 /-- Lowered ExprLow for the V-R-C circuit. -/
 @[drunfold_defs]
@@ -263,23 +261,23 @@ def vrc_lowered := (vrc_circuit 0 0 0).1.lower_TR |>.get rfl
 def env_vrc (E R C : ℝ) := (vrc_circuit E R C).2
 
 @[drenv] theorem env_vrc_vsource (E R C : ℝ) :
-    Batteries.AssocList.find? "vsource" (env_vrc E R C) = .some ⟨_, vsource_sm E⟩ := rfl
+    (env_vrc E R C)["vsource"]? = .some ⟨_, vsource_sm E⟩ := rfl
 @[drenv] theorem env_vrc_resistor (E R C : ℝ) :
-    Batteries.AssocList.find? "resistor" (env_vrc E R C) = .some ⟨_, resistor_sm R⟩ := rfl
+    (env_vrc E R C)["resistor"]? = .some ⟨_, resistor_sm R⟩ := rfl
 @[drenv] theorem env_vrc_probe (E R C : ℝ) :
-    Batteries.AssocList.find? "probe" (env_vrc E R C) = .some ⟨_, probe_sm⟩ := rfl
+    (env_vrc E R C)["probe"]? = .some ⟨_, probe_sm⟩ := rfl
 @[drenv] theorem env_vrc_capacitor (E R C : ℝ) :
-    Batteries.AssocList.find? "capacitor" (env_vrc E R C) = .some ⟨_, capacitor_sm C⟩ := rfl
+    (env_vrc E R C)["capacitor"]? = .some ⟨_, capacitor_sm C⟩ := rfl
 
 seal env_vrc in
 @[reducible] def_module vrc_module_t : Type :=
-  [T| vrc_lowered, (env_vrc 0 0 0).find? ]
+  [T| vrc_lowered, (env_vrc 0 0 0).toEnv ]
 
 
 seal env_vrc in
 /-- The V-R-C circuit, obtained by lowering the graphEnv definition. -/
 noncomputable def_module vrc_module (E R C : ℝ) : StringModule vrc_module_t  :=
-  [e| vrc_lowered, (env_vrc E R C).find? ]
+  [e| vrc_lowered, (env_vrc E R C).toEnv ]
 
 
 /-- Lowered NAND gate topology. -/
@@ -290,24 +288,24 @@ def nand_lowered := (nand_circuit 0 0 0).1.lower_TR |>.get rfl
 def env_nand (Vdd R Vth : ℝ) := (nand_circuit Vdd R Vth).2
 
 @[drenv] theorem env_nand_vsource (Vdd R Vth : ℝ) :
-    Batteries.AssocList.find? "vsource" (env_nand Vdd R Vth) = .some ⟨_, vsource_sm Vdd⟩ := rfl
+    (env_nand Vdd R Vth)["vsource"]? = .some ⟨_, vsource_sm Vdd⟩ := rfl
 @[drenv] theorem env_nand_resistor (Vdd R Vth : ℝ) :
-    Batteries.AssocList.find? "resistor" (env_nand Vdd R Vth) = .some ⟨_, resistor_sm R⟩ := rfl
+    (env_nand Vdd R Vth)["resistor"]? = .some ⟨_, resistor_sm R⟩ := rfl
 @[drenv] theorem env_nand_probe (Vdd R Vth : ℝ) :
-    Batteries.AssocList.find? "probe" (env_nand Vdd R Vth) = .some ⟨_, probe_sm⟩ := rfl
+    (env_nand Vdd R Vth)["probe"]? = .some ⟨_, probe_sm⟩ := rfl
 @[drenv] theorem env_nand_nmos1 (Vdd R Vth : ℝ) :
-    Batteries.AssocList.find? "nmos1" (env_nand Vdd R Vth) = .some ⟨_, nmos_sm Vth⟩ := rfl
+    (env_nand Vdd R Vth)["nmos1"]? = .some ⟨_, nmos_sm Vth⟩ := rfl
 @[drenv] theorem env_nand_nmos2 (Vdd R Vth : ℝ) :
-    Batteries.AssocList.find? "nmos2" (env_nand Vdd R Vth) = .some ⟨_, nmos_sm Vth⟩ := rfl
+    (env_nand Vdd R Vth)["nmos2"]? = .some ⟨_, nmos_sm Vth⟩ := rfl
 
 seal env_nand in
 @[reducible] def_module nand_module_t : Type :=
-  [T| nand_lowered, (env_nand 0 0 0).find? ]
+  [T| nand_lowered, (env_nand 0 0 0).toEnv ]
 
 seal env_nand in
 /-- The NAND gate, obtained by lowering the graphEnv definition. -/
 noncomputable def_module nand_module (Vdd R Vth : ℝ) : StringModule nand_module_t :=
-  [e| nand_lowered, (env_nand Vdd R Vth).find? ]
+  [e| nand_lowered, (env_nand Vdd R Vth).toEnv ]
 -- ============================================================================
 -- § Equation Derivation
 -- ============================================================================
@@ -319,7 +317,7 @@ noncomputable def_module nand_module (Vdd R Vth : ℝ) : StringModule nand_modul
     In the analog model, there are no real transitions — the state IS the
     complete solution.  The Module framework provides *composition*; this
     predicate extracts the *physics*. -/
-def analogValid {Ident S : Type _} (m : Module Ident S) (s : S) : Prop :=
+def analogValid {Ident S : Type _} [Key Ident] (m : Module Ident S) (s : S) : Prop :=
   m.init_state s ∧ ∀ rule ∈ m.internals, rule s s
 
 /-! Two examples of equation derivaiton (we can easily solve them in mathlib) -/

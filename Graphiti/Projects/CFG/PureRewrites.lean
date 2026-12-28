@@ -20,8 +20,6 @@ functions, and the predicates check that the annotations of connected nodes agre
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG
 
 def DFGandCFG.JoinAssocL.rewrite : RewriteHigh String DFGandCFG where

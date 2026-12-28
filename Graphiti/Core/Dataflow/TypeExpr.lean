@@ -7,14 +7,11 @@ Authors: Yann Herklotz
 module
 
 public import Lean
-public import Batteries.Data.AssocList
 
 @[expose] public section
 
 open Std.Internal (Parsec)
 open Std.Internal.Parsec String
-open Batteries (AssocList)
-
 namespace Graphiti
 
 inductive TypeExpr where

@@ -24,7 +24,7 @@ namespace Module
 section StateTransition
 
 variable (Ident : Type _)
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 variable (S : Type _)
 
 structure State where
@@ -65,7 +65,7 @@ end StateTransition
 section TraceInclusion
 
 variable {Ident : Type _}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 variable {S I : Type _}
 variable (imp : Module Ident I)
 variable (spec : Module Ident S)

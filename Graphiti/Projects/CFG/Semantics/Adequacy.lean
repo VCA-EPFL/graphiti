@@ -22,8 +22,6 @@ passed to a successor once the program has undefined behaviour.
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG
 
 variable {ge : Genv} {f : Function}
@@ -67,14 +65,14 @@ variable {L : Labels} {x : Node × State}
 theorem node_contract {β : Type} {R : State → β → Prop} {Q P : Assertion}
     (h : ∀ s b, Q ⟨.top, "in1"⟩ ⟨_, s⟩ → R s b → P ⟨.top, "out1"⟩ ⟨_, b⟩) :
     Contract (Token.node R).stringify Q P fun q => ∀ b ∈ q, P ⟨.top, "out1"⟩ ⟨_, b⟩ := by
-  constructor <;> simp [drcomponents, NatModule.stringify, Module.mapIdent, AssocList.mapKey] <;> grind
+  constructor <;> simp [reduceToList, drcomponents, NatModule.stringify, Module.mapIdent] <;> grind
 
 theorem switch_contract {R : State → Nat → State → Prop} {Q P : Assertion}
     (h₀ : ∀ s b, Q ⟨.top, "in1"⟩ ⟨_, s⟩ → R s 0 b → P ⟨.top, "out1"⟩ ⟨_, b⟩)
     (h₁ : ∀ s b, Q ⟨.top, "in1"⟩ ⟨_, s⟩ → R s 1 b → P ⟨.top, "out2"⟩ ⟨_, b⟩) :
     Contract (Token.switch 2 R).stringify Q P fun q =>
       (∀ b ∈ q 0, P ⟨.top, "out1"⟩ ⟨_, b⟩) ∧ ∀ b ∈ q 1, P ⟨.top, "out2"⟩ ⟨_, b⟩ := by
-  constructor <;> simp [drcomponents, NatModule.stringify, Module.mapIdent, AssocList.mapKey]
+  constructor <;> simp [reduceToList, drcomponents, NatModule.stringify, Module.mapIdent]
   · intro q s k b h₂ h₃ hq hk hr
     obtain rfl | rfl : k = 0 ∨ k = 1 := by omega
     all_goals simp; grind
@@ -83,10 +81,8 @@ theorem switch_contract {R : State → Nat → State → Prop} {Q P : Assertion}
 theorem merge_contract {T : Type} {Q P : Assertion} (h₁ : ∀ s : T, Q ⟨.top, "in1"⟩ ⟨_, s⟩ → P ⟨.top, "out1"⟩ ⟨_, s⟩)
     (h₂ : ∀ s : T, Q ⟨.top, "in2"⟩ ⟨_, s⟩ → P ⟨.top, "out1"⟩ ⟨_, s⟩) :
     Contract (StringModule.merge T 2) Q P fun q => ∀ b ∈ (q : List T), P ⟨.top, "out1"⟩ ⟨_, b⟩ := by
-  constructor <;> simp [drcomponents, NatModule.stringify, Module.mapIdent, AssocList.mapKey]
-  · intro k hk
-    obtain rfl | rfl : k = 0 ∨ k = 1 := by omega
-    all_goals grind
+  constructor <;> simp [reduceToList, drcomponents, NatModule.stringify, Module.mapIdent]
+  · constructor <;> grind
   · grind [List.mem_of_mem_eraseIdx, List.getElem_mem]
 
 theorem node_sound {i o t m} (h : L.node f i o t) (hm : sem ge t = some m) :

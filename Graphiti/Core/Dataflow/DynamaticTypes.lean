@@ -6,12 +6,9 @@ Authors: Yann Herklotz
 
 module
 
-public import Graphiti.Core.AssocList
 public import Graphiti.Core.Types
 
 public section
-
-open Batteries (AssocList)
 
 namespace Graphiti
 
@@ -20,7 +17,7 @@ def graphitiPrefix := "_graphiti_"
 /--
 Mapping from Graphiti names to Dynamatic names.
 -/
-def dynamatic_types : AssocList String (String × List (Option Nat) × List (Option Nat)) :=
+def dynamatic_types : List (String × String × List (Option Nat) × List (Option Nat)) :=
   [ ("join", ("Concat", [.none, .none], [.none]))
   , ("split", ("Split", [.none], List.replicate 2 .none))
   , ("branch", ("Branch", [.none, .some 1], List.replicate 2 .none))
@@ -72,7 +69,7 @@ def dynamatic_types : AssocList String (String × List (Option Nat) × List (Opt
   , ("initBool", ("Init", [.some 1], [.some 1]))
   , ("tag_untagger_val", ("TaggerUntagger", [.none, .none], [.none, .none]))
   , ("load", ("Operator", [.some 32, .some 32], [.some 32, .some 32]))
-  ].toAssocList
+  ]
 
 def similar {α} [BEq α] (l1 l2 : List (Option α)) : Bool :=
   match l1, l2 with
@@ -85,18 +82,18 @@ def similar {α} [BEq α] (l1 l2 : List (Option α)) : Bool :=
   | _, _ => false
 
 def dynamaticToGraphiti (s : String) (inp out : List (Option Nat)) : String :=
-  match dynamatic_types.findEntryP? (λ k v => v.1 == s && similar v.2.1 inp && similar v.2.2 out) with
+  match dynamatic_types.find? (λ (_, v) => v.1 == s && similar v.2.1 inp && similar v.2.2 out) with
   | some (k, v) => k
   | none => graphitiPrefix ++ s
 
 def graphitiToDynamatic (s : String) : String × List (Option Nat) × List (Option Nat) :=
-  match dynamatic_types.find? s with
+  match dynamatic_types.lookup s with
   | some s' => s'
   | none =>
     if graphitiPrefix.isPrefixOf s then (s.drop graphitiPrefix.length |>.copy, [], []) else ("__unknown__"++s, [], [])
 
 def fromDynamaticPorts {α} (pref : String) (l : List α) : PortMap String α :=
-  l.foldl (λ st a => (st.1.cons ↑s!"{pref}{st.2}" a, st.2+1)) (∅, 1) |>.1
+  l.foldl (λ st a => (st.1.insert ↑s!"{pref}{st.2}" a, st.2+1)) (∅, 1) |>.1
 
 def fromDynamaticInputPorts {α} := @fromDynamaticPorts α "inp"
 def fromDynamaticOutputPorts {α} := @fromDynamaticPorts α "out"
@@ -104,7 +101,7 @@ def fromDynamaticOutputPorts {α} := @fromDynamaticPorts α "out"
 def toDynamaticPorts {α} (pref : String) (p : PortMap String α) : Nat → Option (List α)
 | 0 => .some []
 | n+1 => do
-  let el ← p.find? ↑s!"{pref}{n}"
+  let el ← p[(↑s!"{pref}{n}" : InternalPort String)]?
   let l ← toDynamaticPorts pref p n
   return l.concat el
 

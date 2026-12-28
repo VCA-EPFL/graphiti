@@ -12,8 +12,6 @@ public import Graphiti.Core.Dataflow.Component
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.JoinComm
 
 open StringModule
@@ -22,7 +20,7 @@ variable (T : Vector Nat 1)
 variable (M : Nat)
 
 def identMatcher (s : String) : Pattern String (String × Nat) 1 := fun g => do
-  let n ← ofOption' (.error s!"{decl_name%}: could not find '{s}'") <| g.modules.find? s
+  let n ← ofOption' (.error s!"{decl_name%}: could not find '{s}'") <| g.modules.lookup s
   unless "join" == n.2.1 do throw (.error s!"{decl_name%}: type of '{s}' is '{n.2}' instead of 'join'")
   return ([s], #v[n.2])
 
@@ -70,7 +68,7 @@ def rhs : ExprHigh String (String × Nat) := [graph|
 def rhs_extract := (rhs M).extract ["join", "pure"] |>.get rfl
 @[drunfold_defs]
 def rhsLower := (rhs_extract M).fst.lower_TR.get rfl
-def findRhs mod := (rhs_extract 0).fst.modules.find? mod |>.map Prod.fst
+def findRhs mod := (rhs_extract 0).fst.modules.lookup mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) :=
   { abstractions := []

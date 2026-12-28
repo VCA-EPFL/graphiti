@@ -22,7 +22,7 @@ def extractFirstWordAfterJoin (s : String) : String :=
   | x :: _  => x
 
 def matcher : Pattern String (String × Nat) 2 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s inst (pmap, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (inst, pmap, typ) => do
       if s.isSome then return s
 
       unless "split" == typ.1 do return none
@@ -78,7 +78,7 @@ def rhs_extract M := (rhs M).extract ["queue"] |>.get rfl
 @[drunfold_defs]
 def rhsLower M := (rhs_extract M).fst.lower_TR.get rfl
 
-def findRhs mod := (rhs_extract 0).fst.modules.find? mod |>.map Prod.fst
+def findRhs mod := (rhs_extract 0).fst.modules.lookup mod |>.map Prod.fst
 
 -- #eval IO.print ((rhs Unit Unit "T" "T'").fst)
 

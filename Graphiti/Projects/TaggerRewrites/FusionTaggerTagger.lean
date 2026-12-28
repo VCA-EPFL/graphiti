@@ -19,7 +19,7 @@ namespace Graphiti.FusionTaggerTagger
 Matcher used for abstraction of the top module.
 -/
 def matchModTop : Pattern String String 0 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s inst (pmap, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (inst, pmap, typ) => do
       if s.isSome then return s
       unless typ = "TaggerCntrlAligner" do return none
       let (.some begin_top) := followOutput g inst "tagged" | return none
@@ -38,7 +38,7 @@ def matchModTop : Pattern String String 0 := fun g => do
 Matcher used for abstraction of the right module
 -/
 def matchModBottom : Pattern String String 0 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s inst (pmap, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (inst, pmap, typ) => do
       if s.isSome then return s
       unless typ = "TaggerCntrlAligner" do return none
       let (.some begin_top) := followOutput g inst "tagged" | return none
@@ -54,7 +54,7 @@ def matchModBottom : Pattern String String 0 := fun g => do
 
 
 def matcher : Pattern String String 0 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s inst (pmap, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (inst, pmap, typ) => do
       if s.isSome then return s
       unless typ = "TaggerCntrlAligner" do return none
       let (.some begin_top) := followOutput g inst "tagged" | return none

@@ -15,8 +15,6 @@ public import Graphiti.Core.Graph.WellTyped
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti
 
 variable (env_well_formed : Env String (String × Nat) → Prop)
@@ -45,9 +43,9 @@ theorem ofOption_eq_ok {ε σ α} {e : ε} {o : Option α} {o' : α} {s s' : σ}
   unfold ofOption
   split <;> simp [pure, throw, EStateM.pure, EStateM.throw, throwThe, MonadExceptOf.throw]
 
-theorem higher_correct_products_correct {Ident Typ} {f} {e₂ : ExprLow Ident Typ} {v'} :
+theorem higher_correct_products_correct {Ident Typ} [Key Ident] {f} {e₂ : ExprLow Ident Typ} {v'} :
   e₂.higher_correct_products f = some v' →
-  List.foldr ExprHigh.generate_product none v'.toList = some e₂ := by
+  List.foldr ExprHigh.generate_product none v' = some e₂ := by
   induction e₂ generalizing v' with
   | base => rintro ⟨⟩; rfl
   | connect => rintro ⟨⟩
@@ -55,7 +53,7 @@ theorem higher_correct_products_correct {Ident Typ} {f} {e₂ : ExprLow Ident Ty
     cases e₁ <;> cases h : e₂.higher_correct_products f <;>
       simp_all [ExprLow.higher_correct_products, ExprHigh.generate_product, ExprHigh.uncurry, eq_comm (b := v')]
 
-theorem refines_higher_correct_connections {Ident Typ} {f} {e : ExprLow Ident Typ} {e' : ExprHigh Ident Typ} :
+theorem refines_higher_correct_connections {Ident Typ} [Key Ident] {f} {e : ExprLow Ident Typ} {e' : ExprHigh Ident Typ} :
   e.higher_correct_connections f = .some e' →
   e'.lower = .some e := by
   induction e generalizing e' with
@@ -72,7 +70,7 @@ theorem refines_higher_correct_connections {Ident Typ} {f} {e : ExprLow Ident Ty
       simp [ExprHigh.lower, ExprHigh.lower', higher_correct_products_correct hv', ExprHigh.uncurry]
     | _ => cases ha
 
-structure VerifiedRewrite {Typ : Type} [DecidableEq Typ] [Repr Typ]
+structure VerifiedRewrite {Typ : Type} [Key Typ] [DecidableEq Typ] [Repr Typ]
           (env_well_formed : Env String Typ → Prop) {n}
           (pattern : Pattern String Typ n)
           (rewrite : DefiniteRewrite String Typ)
@@ -81,11 +79,11 @@ where
   ε_ext : FinEnv String Typ
   ε_ext_wf : env_well_formed ε_ext.toEnv
   /--
-  Every component in `ε_ext` has the same meaning in `ε ++ ε_ext`, so `ε_ext` may reuse node types from `ε` as long as it
+  Every component in `ε_ext` has the same meaning in `ε_ext ∪ ε`, so `ε_ext` may reuse node types from `ε` as long as it
   agrees with `ε` on them.  This holds in particular when `ε_ext` and `ε` are independent
   (`FinEnv.independent_subset_of_union`).
   -/
-  ε_compatible : Env.subsetOf ε_ext.toEnv (ε ++ ε_ext).toEnv
+  ε_compatible : Env.subsetOf ε_ext.toEnv (ε_ext ∪ ε).toEnv
   rhs_wf : rewrite.output_expr.well_formed ε_ext.toEnv
   rhs_wt : rewrite.output_expr.well_typed ε_ext.toEnv
   lhs_locally_wf : rewrite.input_expr.locally_wf
@@ -99,7 +97,7 @@ where
     g.extract sub = .some (g₁, g₂) →
     g₁.lower = .some e_sub →
     rewrite.input_expr.weak_beq e_sub = .ok mapping →
-    [e| rewrite.output_expr, (ε ++ ε_ext).toEnv ] ⊑ [e| rewrite.input_expr, ε.toEnv ]
+    [e| rewrite.output_expr, (ε_ext ∪ ε).toEnv ] ⊑ [e| rewrite.input_expr, ε.toEnv ]
 
 private theorem ofOption'_eq_ok {ε α} {e : ε} {o : Option α} {a : α} : ofOption' e o = .ok a ↔ o = some a := by
   cases o <;> simp [ofOption', pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
@@ -204,9 +202,9 @@ private theorem run'_ok_inversion {Typ} [Repr Typ] [DecidableEq Typ] {g g' : Exp
 /-- Renaming the ports of a locally well-formed expression reflects well-formedness. -/
 private theorem run'_renamePorts_wf_rev {Typ} {ε : Env String Typ} {e e' : ExprLow String Typ} {p} :
     e.locally_wf → e.renamePorts p = some e' → e'.well_formed ε → e.well_formed ε := by
-  grind [ExprLow.renamePorts, ExprLow.mapPorts2_well_formed2, AssocList.bijectivePortRenaming_bijective]
+  grind [ExprLow.renamePorts, ExprLow.mapPorts2_well_formed2, Std.ExtTreeMap.bijectivePortRenaming_bijective]
 
-theorem run'_implies_wt_lhs {Typ : Type} [DecidableEq Typ] [Repr Typ] {b} {ε_global : FinEnv String Typ}
+theorem run'_implies_wt_lhs {Typ : Type} [Key Typ] [DecidableEq Typ] [Repr Typ] {b} {ε_global : FinEnv String Typ}
   {g g' : ExprHigh String Typ}
   {e_g : ExprLow String Typ}
   {st _st'}
@@ -225,7 +223,7 @@ theorem run'_implies_wt_lhs {Typ : Type} [DecidableEq Typ] [Repr Typ] {b} {ε_gl
   have := run'_ok_inversion hpat hlower hrun
   grind [run'_renamePorts_wf_rev, ExprLow.renamePorts_well_typed]
 
-theorem run'_implies_wf_lhs {Typ : Type} [DecidableEq Typ] [Repr Typ] {b} {ε_global : FinEnv String Typ}
+theorem run'_implies_wf_lhs {Typ : Type} [Key Typ] [DecidableEq Typ] [Repr Typ] {b} {ε_global : FinEnv String Typ}
   {g g' : ExprHigh String Typ}
   {e_g : ExprLow String Typ}
   {st _st'}
@@ -278,7 +276,7 @@ private theorem run'_renamed_rhs_refines {Typ} [DecidableEq Typ] {ε ε' : Env S
       _ ⊑ [e| e_in, ε' ] := by grind [ExprLow.refines_renamePorts_1', ExprLow.refines_subset_well_formed]
 
 /-- The result of a successful verified `Rewrite.run'` implements the original graph. -/
-private theorem run'_ok_implements {Typ : Type} [DecidableEq Typ] [Repr Typ] (env_well_formed : Env String Typ → Prop)
+private theorem run'_ok_implements {Typ : Type} [Key Typ] [DecidableEq Typ] [Repr Typ] (env_well_formed : Env String Typ → Prop)
     {b} {ε_global : FinEnv String Typ} {g g' : ExprHigh String Typ} {e_g : ExprLow String Typ} {st st'}
     {rw : Rewrite String Typ} {elems types}
     (vrw : VerifiedRewrite env_well_formed rw.pattern (rw.rewrite types st.fresh_type) ε_global) :
@@ -287,25 +285,25 @@ private theorem run'_ok_implements {Typ : Type} [DecidableEq Typ] [Repr Typ] (en
     e_g.well_formed ε_global.toEnv →
     e_g.well_typed ε_global.toEnv →
     Rewrite.run' g rw b st = .ok g' st' →
-    ∃ e', g'.lower = some e' ∧ e'.well_formed (ε_global ++ vrw.ε_ext).toEnv ∧
-      e'.well_typed (ε_global ++ vrw.ε_ext).toEnv ∧
-      [e| e', (ε_global ++ vrw.ε_ext).toEnv ] ⊑ [e| e_g, ε_global.toEnv ] := by
+    ∃ e', g'.lower = some e' ∧ e'.well_formed (vrw.ε_ext ∪ ε_global).toEnv ∧
+      e'.well_typed (vrw.ε_ext ∪ ε_global).toEnv ∧
+      [e| e', (vrw.ε_ext ∪ ε_global).toEnv ] ⊑ [e| e_g, ε_global.toEnv ] := by
   intro hpat hlower hwf hwt hrun
   obtain ⟨g₁, g₂, e_sub, mapping, comb, norm, e_in, e_out', e_out, hextract, hlower₁, hbeq, hin, hout, hio, hnorm,
     hpat_wf, e', hlower', himp⟩ := run'_ok_inversion hpat hlower hrun
-  have hsub : ε_global.toEnv.subsetOf (ε_global ++ vrw.ε_ext).toEnv := FinEnv.subset_of_union
-  have hsub_ext : vrw.ε_ext.toEnv.subsetOf (ε_global ++ vrw.ε_ext).toEnv := vrw.ε_compatible
+  have hsub : ε_global.toEnv.subsetOf (vrw.ε_ext ∪ ε_global).toEnv := FinEnv.subset_of_union
+  have hsub_ext : vrw.ε_ext.toEnv.subsetOf (vrw.ε_ext ∪ ε_global).toEnv := vrw.ε_compatible
   have hin_wf := run'_renamePorts_wf_rev vrw.lhs_locally_wf hin (hpat_wf hwf hwt).1
   have hout_wf := ExprLow.refines_subset_well_formed _ hsub_ext vrw.rhs_wf
   have hnew := run'_renamed_rhs_refines hsub hin_wf hout_wf (vrw.refinement hpat hextract hlower₁ hbeq) hin hout hio hnorm
   have hrhs_wt := vrw.rhs_wt
-  have himp := himp (ε := (ε_global ++ vrw.ε_ext).toEnv) <| by
+  have himp := himp (ε := (vrw.ε_ext ∪ ε_global).toEnv) <| by
     grind [ExprLow.Implements, ExprLow.subset_well_typed, ExprLow.renamePorts_well_typed2,
       ExprLow.refines_renamePorts_well_formed]
   have := himp (ExprLow.refines_subset_well_formed _ hsub hwf) (ExprLow.subset_well_typed _ hsub hwt)
   grind [ExprLow.refines_subset_right, Module.refines_transitive]
 
-theorem run'_refines {Typ : Type} [DecidableEq Typ] [Repr Typ] (env_well_formed : Env String Typ → Prop) {b} {ε_global : FinEnv String Typ}
+theorem run'_refines {Typ : Type} [Key Typ] [DecidableEq Typ] [Repr Typ] (env_well_formed : Env String Typ → Prop) {b} {ε_global : FinEnv String Typ}
   {g g' : ExprHigh String Typ}
   {e_g : ExprLow String Typ}
   {st _st'}
@@ -317,7 +315,7 @@ theorem run'_refines {Typ : Type} [DecidableEq Typ] [Repr Typ] (env_well_formed 
   e_g.well_formed ε_global.toEnv →
   e_g.well_typed ε_global.toEnv →
   Rewrite.run' g rw b st = .ok g' _st' →
-  [Ge| g', (ε_global ++ vrw.ε_ext).toEnv ] ⊑ [Ge| g, ε_global.toEnv ] := by
+  [Ge| g', (vrw.ε_ext ∪ ε_global).toEnv ] ⊑ [Ge| g, ε_global.toEnv ] := by
   intro hpat hlower hwf hwt hrun
   obtain ⟨e', hlower', -, -, h⟩ := run'_ok_implements _ vrw hpat hlower hwf hwt hrun
   rw [ExprHigh.build_module_expr, ExprHigh.build_module, ExprHigh.build_module', hlower',
@@ -328,7 +326,7 @@ theorem run'_refines {Typ : Type} [DecidableEq Typ] [Repr Typ] (env_well_formed 
 #guard_msgs in
 #print axioms run'_refines
 
-theorem run'_preserves_well_formed {Typ : Type} [DecidableEq Typ] [Repr Typ] (env_well_formed : Env String Typ → Prop) {b} {ε_global : FinEnv String Typ}
+theorem run'_preserves_well_formed {Typ : Type} [Key Typ] [DecidableEq Typ] [Repr Typ] (env_well_formed : Env String Typ → Prop) {b} {ε_global : FinEnv String Typ}
   {g g' : ExprHigh String Typ}
   {e_g : ExprLow String Typ}
   {st _st'}
@@ -340,11 +338,11 @@ theorem run'_preserves_well_formed {Typ : Type} [DecidableEq Typ] [Repr Typ] (en
   e_g.well_formed ε_global.toEnv →
   e_g.well_typed ε_global.toEnv →
   Rewrite.run' g rw b st = .ok g' _st' →
-  ∃ e_g', g'.lower = some e_g' ∧ e_g'.well_formed (ε_global ++ vrw.ε_ext).toEnv := by
+  ∃ e_g', g'.lower = some e_g' ∧ e_g'.well_formed (vrw.ε_ext ∪ ε_global).toEnv := by
   intro hpat hlower hwf hwt hrun
   grind [run'_ok_implements _ vrw hpat hlower hwf hwt hrun]
 
-theorem run'_preserves_well_typed {Typ : Type} [DecidableEq Typ] [Repr Typ] (env_well_formed : Env String Typ → Prop) {b} {ε_global : FinEnv String Typ}
+theorem run'_preserves_well_typed {Typ : Type} [Key Typ] [DecidableEq Typ] [Repr Typ] (env_well_formed : Env String Typ → Prop) {b} {ε_global : FinEnv String Typ}
   {g g' : ExprHigh String Typ}
   {e_g : ExprLow String Typ}
   {st _st'}
@@ -356,7 +354,7 @@ theorem run'_preserves_well_typed {Typ : Type} [DecidableEq Typ] [Repr Typ] (env
   e_g.well_formed ε_global.toEnv →
   e_g.well_typed ε_global.toEnv →
   Rewrite.run' g rw b st = .ok g' _st' →
-  ∃ e_g', g'.lower = some e_g' ∧ e_g'.well_typed (ε_global ++ vrw.ε_ext).toEnv := by
+  ∃ e_g', g'.lower = some e_g' ∧ e_g'.well_typed (vrw.ε_ext ∪ ε_global).toEnv := by
   intro hpat hlower hwf hwt hrun
   grind [run'_ok_implements _ vrw hpat hlower hwf hwt hrun]
 

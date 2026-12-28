@@ -7,7 +7,7 @@ Authors: Maï-Linh Cordonnier
 module
 
 public import Graphiti.Core.Graph.Module
-public import Graphiti.Core.AssocList.Basic
+public import Graphiti.Core.TreeMap.Lemmas
 public import Graphiti.Core.Trace
 
 @[expose] public section
@@ -17,9 +17,9 @@ namespace Graphiti.NatModule
 -- g ∘ f. state = (f(in), g(f(in)), trace_history [new, old])
 @[drunfold, drcomponents] def gcompfHist (T : Type)(f g : T -> T) : NatModule ((List T) × (List T) × (Trace Nat)) :=
   {
-    inputs := [(0, ⟨ T, λ s tt s' => s' = (s.fst.concat (f tt), s.snd.fst, (.input 0 ⟨T, tt⟩) :: s.snd.snd) ⟩)].toAssocList,
+    inputs := .ofList [(0, ⟨ T, λ s tt s' => s' = (s.fst.concat (f tt), s.snd.fst, (.input 0 ⟨T, tt⟩) :: s.snd.snd) ⟩)],
     internals := [λ s s' => s' = (∅, s.snd.fst ++ s.fst.map g, s.snd.snd)],
-    outputs := [(0, ⟨ T, λ s tt s' => (s.fst, s.snd.fst, (.output 0 ⟨T, tt⟩) :: s.snd.snd) = (s'.fst, tt :: s'.snd.fst, s'.snd.snd) ⟩)].toAssocList,
+    outputs := .ofList [(0, ⟨ T, λ s tt s' => (s.fst, s.snd.fst, (.output 0 ⟨T, tt⟩) :: s.snd.snd) = (s'.fst, tt :: s'.snd.fst, s'.snd.snd) ⟩)],
     init_state := λ s => s = ([], [], []),
   }
 

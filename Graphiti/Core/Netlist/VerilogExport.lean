@@ -28,7 +28,7 @@ def format_ident : InternalPort String → String
 | ⟨.internal n, i⟩ => s!"{n}_{i}"
 
 def find_ident (inst : PortMap String (InternalPort String)) (port : String) :=
-  format_ident <$> inst.find? ⟨.top, port⟩
+  format_ident <$> inst[(⟨.top, port⟩ : InternalPort String)]?
 
 def toPortList (inst : PortMap String (InternalPort String)) : List String :=
   inst.toList.map (λ (a, b) => s!".{format_ident a}({format_ident b})")
@@ -45,9 +45,9 @@ def format_declaration (inst : List (String × InternalPort String)) :=
   inst.map (λ (s, i) => s!"{s} {format_ident i};")
 
 def format_declarations (inst : PortMapping String) :=
-  "\n".intercalate (format_declaration ((inst.input.mapVal (λ | _, ⟨.top, b⟩ => ("input wire [0:0]", ⟨.top, b⟩)
+  "\n".intercalate (format_declaration ((inst.input.map (λ | _, ⟨.top, b⟩ => ("input wire [0:0]", ⟨.top, b⟩)
                                                               | _, b => ("wire [0:0]", b))).toList.map Prod.snd)
-                   ++ format_declaration ((inst.output.mapVal (λ | _, ⟨.top, b⟩ => ("output wire [0:0]", ⟨.top, b⟩)
+                   ++ format_declaration ((inst.output.map (λ | _, ⟨.top, b⟩ => ("output wire [0:0]", ⟨.top, b⟩)
                                                                  | _, b => ("wire [0:0]", b))).toList.map Prod.snd))
 
 def format_declarations_with_interface (v : VerilogInterface) :=
@@ -56,12 +56,12 @@ def format_declarations_with_interface (v : VerilogInterface) :=
   "\n".intercalate <| format_declaration inps ++ format_declaration outs
 
 def simple_interface (inps outs : List String): VerilogInterface :=
-  ⟨inps.map (λ x => (⟨.top, x⟩, "input wire [0:0]")) |>.toAssocList,
-   outs.map (λ x => (⟨.top, x⟩, "output wire [0:0]")) |>.toAssocList⟩
+  ⟨.ofList (inps.map (λ x => (⟨.top, x⟩, "input wire [0:0]"))),
+   .ofList (outs.map (λ x => (⟨.top, x⟩, "output wire [0:0]")))⟩
 
 def format_local_decls (inst : PortMapping String) :=
-  "\n".intercalate (format_declaration ((inst.input.mapVal (λ b _ => ("input wire [0:0]", b))).toList.map Prod.snd)
-                    ++ format_declaration ((inst.output.mapVal (λ b _ => ("output wire [0:0]", b))).toList.map Prod.snd))
+  "\n".intercalate (format_declaration ((inst.input.map (λ b _ => ("input wire [0:0]", b))).toList.map Prod.snd)
+                    ++ format_declaration ((inst.output.map (λ b _ => ("output wire [0:0]", b))).toList.map Prod.snd))
 
 def build_local_module (typ : String) (inst : VerilogInterface) (body : String) :=
   let v := ", ".intercalate (inst.input.toList.map
@@ -71,20 +71,20 @@ def build_local_module (typ : String) (inst : VerilogInterface) (body : String) 
   ++ s!"{body}\n"
   ++ s!"endmodule"
 
-def build_verilog_instances (env : IdentMap String VerilogTemplate) (e : ExprHigh String String): Option String := do
-  let s ← e.modules.toList.mapM (λ x => env.find? x.2.2 >>= (VerilogTemplate.instantiation · x.1 x.2.1))
+def build_verilog_instances (env : List (String × VerilogTemplate)) (e : ExprHigh String String): Option String := do
+  let s ← e.modules.mapM (λ x => env.lookup x.2.2 >>= (VerilogTemplate.instantiation · x.1 x.2.1))
   return "\n".intercalate s
 
-def build_verilog_mods (env : IdentMap String VerilogTemplate): String :=
-  env.toList.map (λ x => x.2.module) |> "\n\n".intercalate
+def build_verilog_mods (env : List (String × VerilogTemplate)): String :=
+  env.map (λ x => x.2.module) |> "\n\n".intercalate
 
 def build_verilog_conns (e : ExprHigh String String): String :=
   "\n".intercalate <| e.connections.map (λ ⟨o, i⟩ => s!"assign {format_ident i} = {format_ident o};")
 
-def build_verilog_body (env : IdentMap String VerilogTemplate) (e : ExprHigh String String) := do
+def build_verilog_body (env : List (String × VerilogTemplate)) (e : ExprHigh String String) := do
   return s!"{← build_verilog_instances env e}\n\n{build_verilog_conns e}"
 
-def build_verilog_module (modName : String) (env : IdentMap String VerilogTemplate) (e : ExprHigh String String) (v : VerilogInterface) : Option String := do
+def build_verilog_module (modName : String) (env : List (String × VerilogTemplate)) (e : ExprHigh String String) (v : VerilogInterface) : Option String := do
   let body ← build_verilog_body env e
   let args := ", ".intercalate ((e.inputPorts ++ e.outputPorts).map (InternalPort.mk .top ·) |>.map format_ident)
   s!"{build_verilog_mods env}\n\nmodule {modName}({args});\n{format_declarations_with_interface v}\n\n{body}\nendmodule\n"

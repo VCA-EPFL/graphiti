@@ -15,7 +15,7 @@ public import Graphiti.Core.Graph.Module
 namespace Graphiti
 
 variable {Ident S: Type _}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 
 class WellFormed (mod : Module Ident S) :=
   can_input :  (ident: InternalPort Ident) → (s: S) → (v: (mod.inputs.getIO ident).fst) → Prop

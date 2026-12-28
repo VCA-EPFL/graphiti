@@ -16,11 +16,9 @@ public import Graphiti.Core.Graph.WellTyped
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti
 
-def Module.toBaseExprLow {Ident Typ S} (m : Module Ident S) (inst : Ident) (typ : Typ) : ExprLow Ident Typ :=
+def Module.toBaseExprLow {Ident Typ S} [Key Ident] (m : Module Ident S) (inst : Ident) (typ : Typ) : ExprLow Ident Typ :=
   .base (m.toPortMapping inst) typ
 
 namespace ExprLow
@@ -28,7 +26,7 @@ namespace ExprLow
 section ExprLowLowering
 
 variable {Ident Typ}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 
 variable (ε : Env Ident Typ)
 
@@ -39,8 +37,6 @@ variable (ε : Env Ident Typ)
 | .base i e => [e]
 | .connect _ e => e.ident_list
 | .product a b => a.ident_list ++ b.ident_list
-
-theorem filterId_empty {α} [DecidableEq α] : PortMapping.filterId (Ident := α) ∅ = ∅ := by rfl
 
 @[drunfold] def build_module'
     : (e : ExprLow Ident Typ) → Option (Σ T, Module Ident T)
@@ -103,7 +99,7 @@ end ExprLowLowering
 
 section ExprLowLemmas
 
-variable {Ident Typ}
+variable {Ident Typ} [Key Ident]
 
 variable (ε : Env Ident Typ)
 
@@ -116,10 +112,7 @@ def wf_mapping : ExprLow Ident Typ → Bool
 | .base inst typ =>
   match ε typ with
   | .some mod =>
-    inst.input.keysList.Perm mod.2.inputs.keysList
-    ∧ inst.output.keysList.Perm mod.2.outputs.keysList
-    ∧ inst.input.keysList.Nodup
-    ∧ inst.output.keysList.Nodup
+    inst.input.keys = mod.2.inputs.keys ∧ inst.output.keys = mod.2.outputs.keys
   | .none => false
 | .product e₁ e₂ => e₁.wf_mapping ∧ e₂.wf_mapping
 | .connect _ e => e.wf_mapping
@@ -128,8 +121,8 @@ def well_formed : ExprLow Ident Typ → Bool
 | .base inst typ =>
   match ε typ with
   | .some mod =>
-    inst.input.keysList.Perm mod.2.inputs.keysList
-    ∧ inst.output.keysList.Perm mod.2.outputs.keysList
+    inst.input.keys = mod.2.inputs.keys
+    ∧ inst.output.keys = mod.2.outputs.keys
     ∧ inst.input.invertible
     ∧ inst.output.invertible
   | .none => false
@@ -166,7 +159,7 @@ theorem well_formed_implies_wf_mapping {e} :
     intro hwf
     dsimp [wf, wf_mapping, ExprLow.all, well_formed] at *
     split at hwf <;> try contradiction
-    simp_all [AssocList.invertible]
+    simp_all
   | connect c e ih =>
     intro hwf
     dsimp [wf, wf_mapping, ExprLow.all, well_formed] at *
@@ -250,7 +243,7 @@ theorem build_module_unfold_2 {r i} :
 
 theorem mapPorts2_unfold_base {e' : ExprLow Ident Typ} {inst typ} {f g} :
   mapPorts2 f g (base inst typ) = some e' →
-  e' = base {input := inst.input.mapVal (λ _ => f), output := inst.output.mapVal (λ _ => g)} typ := by
+  e' = base {input := inst.input.map (λ _ => f), output := inst.output.map (λ _ => g)} typ := by
   dsimp [mapPorts2, mapInputPorts, mapOutputPorts]
   intro h
   rw [Option.bind_eq_some_iff] at h
@@ -312,7 +305,7 @@ end ExprLowLemmas
 section ExprLowLemmas
 
 variable {Ident Typ}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 variable [DecidableEq Typ]
 
 variable {ε : Env Ident Typ}
@@ -345,36 +338,12 @@ theorem wf_modify_expression {e : ExprLow Ident Typ} {i i'}:
     simp only [Bool.and_eq_true] at *
     grind
 
-theorem mapKey_comm2 {α} {m : PortMap Ident α} {inst : PortMap Ident (InternalPort Ident)} {f i}:
-  Function.Bijective f →
-  (inst.mapVal fun _ => f).invertible →
-  inst.invertible →
-  inst.contains i →
-  (inst.mapVal fun _ => f).bijectivePortRenaming i = (f ∘ inst.bijectivePortRenaming) i := by
-  intro hbij hinst_map hinst hcontains
-  have hfind : ∃ v, inst.find? i = some v := by
-    have : (inst.find? i).isSome := AssocList.contains_some hcontains
-    exact Option.isSome_iff_exists.mp this
-  obtain ⟨v, hv⟩ := hfind
-  have hv2 : inst.bijectivePortRenaming i = v := AssocList.bijectivePortRenaming_eq3 hinst hv
-  have hfind_mapped : (inst.mapVal (fun _ => f)).find? i = some (f v) := by
-    rw [AssocList.find?_mapVal, hv]; rfl
-  rw [AssocList.bijectivePortRenaming_eq3 hinst_map hfind_mapped,← hv2]; rfl
-
-theorem mapKey_valid_domain {α β γ} [BEq α] [LawfulBEq α] {m : AssocList α β} {f g : α → γ}:
-  (∀ i, m.contains i → f i = g i) →
-  m.mapKey f = m.mapKey g := by
-  induction m with
-  | nil => intros; rfl
-  | cons k v xs ih =>
-    intro h
-    simp only [AssocList.mapKey, AssocList.cons.injEq, true_and]; and_intros
-    · specialize h k (by simp); assumption
-    · apply ih; intro k h'; apply h; simp_all
-
-theorem mapKey_compose {α β γ δ} {m : AssocList α β} {f : α → γ} {g : γ → δ} :
-  (m.mapKey f).mapKey g = m.mapKey (g ∘ f) := by
-  induction m <;> simpa
+theorem mapKey_comm2 {inst : PortMap Ident (InternalPort Ident)} {f i} (h : (inst.map fun _ => f).invertible)
+    (h' : inst.invertible) (hi : i ∈ inst) :
+    (inst.map fun _ => f).bijectivePortRenaming i = (f ∘ inst.bijectivePortRenaming) i := by
+  obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp (Std.ExtTreeMap.mem_iff_isSome_getElem?.mp hi)
+  rw [Std.ExtTreeMap.bijectivePortRenaming_of_getElem? h (j := f v) (by simp [hv]), Function.comp_apply,
+    Std.ExtTreeMap.bijectivePortRenaming_of_getElem? h' hv]
 
 /-
 Pretty sure these are true based on wf_mapping.  But it also relies on the correctness of bijectivePortRenaming, that it
@@ -384,37 +353,24 @@ before it to ensure that it will actually perform the renaming correctly.  Howev
 to ensure two different properties.  In many cases just having bijectiveness is useful, in others one actually has to
 ensure that one is renaming correctly.
 -/
-theorem mapKey_comm {α} {m : PortMap Ident α} {inst : PortMap Ident (InternalPort Ident)} {f} {hbij : Function.Bijective f}:
-  (inst.mapVal (fun _ => f)).invertible →
-  inst.invertible →
-  (∀ i, AssocList.contains i m → AssocList.contains i inst) →
-  m.mapKey ((inst.mapVal fun _ => f).bijectivePortRenaming) = (m.mapKey inst.bijectivePortRenaming).mapKey f := by
-  intros; rw [mapKey_valid_domain, mapKey_compose]
-  intro i cont; apply mapKey_comm2 <;> solve_by_elim
+theorem mapKey_comm {α} {m : PortMap Ident α} {inst : PortMap Ident (InternalPort Ident)} {f} (hbij : Function.Bijective f)
+    (h : (inst.map (fun _ => f)).invertible) (h' : inst.invertible) (hk : inst.keys = m.keys) :
+    (m.mapKey (inst.map fun _ => f).bijectivePortRenaming : PortMap Ident α) =
+      (m.mapKey inst.bijectivePortRenaming : PortMap Ident α).mapKey f := by
+  rw [Std.ExtTreeMap.mapKey_mapKey Std.ExtTreeMap.bijectivePortRenaming_injective hbij.injective]
+  exact Std.ExtTreeMap.mapKey_congr fun i hi => mapKey_comm2 h h' ((Std.ExtTreeMap.mem_iff_of_keys_eq hk).mpr hi)
 
-theorem eraseAll_comm_inputs {S f g i} {Hinj : Function.Injective f} {m : Module Ident S}:
-  AssocList.eraseAll (f i) (m.mapPorts2 f g).inputs = AssocList.mapKey f (AssocList.eraseAll i m.inputs) := by
-  obtain ⟨min, mout, mint⟩ := m
-  unfold Module.mapPorts2 Module.mapInputPorts Module.mapOutputPorts
-  exact (AssocList.eraseAll_comm_mapKey (Hinj := Hinj))
+theorem eraseAll_comm_inputs {S f g i} (hf : Function.Injective f) {m : Module Ident S} :
+    (m.mapPorts2 f g).inputs.erase (f i) = (m.inputs.erase i).mapKey f := Std.ExtTreeMap.erase_mapKey hf
 
-theorem eraseAll_comm_outputs {S f g i} {Hinj : Function.Injective g} {m : Module Ident S}:
-  AssocList.eraseAll (g i) (m.mapPorts2 f g).outputs = AssocList.mapKey g (AssocList.eraseAll i m.outputs) := by
-  obtain ⟨min, mout, mint⟩ := m
-  unfold Module.mapPorts2 Module.mapInputPorts Module.mapOutputPorts
-  exact (AssocList.eraseAll_comm_mapKey (Hinj := Hinj))
+theorem eraseAll_comm_outputs {S f g i} (hg : Function.Injective g) {m : Module Ident S} :
+    (m.mapPorts2 f g).outputs.erase (g i) = (m.outputs.erase i).mapKey g := Std.ExtTreeMap.erase_mapKey hg
 
-theorem find?_comm_inputs {S f g i} {m : Module Ident S} (inj : Function.Injective f) :
-  (AssocList.find? (f i) (m.mapPorts2 f g).inputs) = (AssocList.find? i m.inputs) := by
-  obtain ⟨min, mout, mint⟩ := m
-  unfold Module.mapPorts2 Module.mapInputPorts Module.mapOutputPorts
-  exact AssocList.mapKey_find? inj
+theorem find?_comm_inputs {S f g i} {m : Module Ident S} (hf : Function.Injective f) :
+    (m.mapPorts2 f g).inputs[f i]? = m.inputs[i]? := Std.ExtTreeMap.getElem?_mapKey hf
 
-theorem find?_comm_outputs {S f g i} {m : Module Ident S} (inj : Function.Injective g):
-  (AssocList.find? (g i) (m.mapPorts2 f g).outputs) = (AssocList.find? i m.outputs) := by
-  obtain ⟨min, mout, mint⟩ := m
-  unfold Module.mapPorts2 Module.mapInputPorts Module.mapOutputPorts
-  exact AssocList.mapKey_find? inj
+theorem find?_comm_outputs {S f g i} {m : Module Ident S} (hg : Function.Injective g) :
+    (m.mapPorts2 f g).outputs[g i]? = m.outputs[i]? := Std.ExtTreeMap.getElem?_mapKey hg
 
 omit [DecidableEq Ident] in
 theorem mapPorts2_mapKey_inputs {S} {f g} {m : Module Ident S} :
@@ -423,13 +379,6 @@ theorem mapPorts2_mapKey_inputs {S} {f g} {m : Module Ident S} :
 omit [DecidableEq Ident] in
 theorem mapPorts2_mapKey_outputs {S} {f g} {m : Module Ident S} :
   (m.mapPorts2 f g).outputs = m.outputs.mapKey g := rfl
-
-theorem keysInMap_iff {α β} [DecidableEq α] {m : AssocList α β} {k} : m.contains k ↔ k ∈ m.keysList := by
-  constructor <;> intros
-  · solve_by_elim [AssocList.keysInMap]
-  · by_cases h' : AssocList.contains k m <;> try assumption
-    have h := AssocList.keysNotInMap h'
-    contradiction
 
 omit [DecidableEq Typ] in
 theorem rename_build_module_eq {e e' : ExprLow Ident Typ} {f g} (h : Function.Bijective f) (h' : Function.Bijective g) :
@@ -441,7 +390,7 @@ theorem rename_build_module_eq {e e' : ExprLow Ident Typ} {f g} (h : Function.Bi
   | base map typ =>
     intro hwf_mapping hloc heq
     cases hfind : (ε typ).isSome
-    · simp [-AssocList.find?_eq] at hfind
+    · simp at hfind
       rw [build_module_unfold_2 hfind]
       simp [drunfold] at heq
       repeat rw [Option.bind_eq_some_iff] at heq
@@ -473,24 +422,11 @@ theorem rename_build_module_eq {e e' : ExprLow Ident Typ} {f g} (h : Function.Bi
       unfold Module.mapPorts2
       unfold Module.mapInputPorts Module.mapOutputPorts; dsimp
       congr 1
-      · rw [mapKey_comm]
-        · rw [Option.guard_eq_some'] at *
-          assumption
-        · simp [drunfold,all'] at hloc; apply hloc.left
-        · unfold wf_mapping at *; rw [hfind] at hwf_mapping; simp at hwf_mapping
-          intro i hi
-          rw [keysInMap_iff] at hi ⊢
-          rwa [List.Perm.mem_iff hwf_mapping.left]
-        · assumption
-      . rw [mapKey_comm]
-        · rw [Option.guard_eq_some'] at *
-          assumption
-        · simp [drunfold,all'] at hloc; apply hloc.right
-        · unfold wf_mapping at *; rw [hfind] at hwf_mapping; simp at hwf_mapping
-          intro i hi
-          rw [keysInMap_iff] at hi ⊢
-          rwa [List.Perm.mem_iff hwf_mapping.right.left]
-        · assumption
+      all_goals
+        simp only [Option.guard_eq_some'] at *
+        simp only [wf_mapping, hfind, Bool.decide_and, Bool.and_eq_true, decide_eq_true_eq] at hwf_mapping
+        simp only [locally_wf, all', Bool.decide_and, Bool.decide_eq_true, Bool.and_eq_true] at hloc
+        grind [mapKey_comm]
   | connect c e ih =>
     intro hwf_mapping hloc heq
     dsimp [wf_mapping] at hwf_mapping
@@ -514,8 +450,8 @@ theorem rename_build_module_eq {e e' : ExprLow Ident Typ} {f g} (h : Function.Bi
       rw [hbuild1]; dsimp [Sigma.map];
       unfold Sigma.map at hbuild2; rename_i val; cases val'; cases m; dsimp at *
       cases hbuild2; congr 3
-      · rewrite [eraseAll_comm_inputs (Hinj := h.injective)]; rfl
-      · rewrite [eraseAll_comm_outputs (Hinj := h'.injective)]; rfl
+      · rewrite [eraseAll_comm_inputs h.injective]; rfl
+      · rewrite [eraseAll_comm_outputs h'.injective]; rfl
       · rewrite [find?_comm_outputs h'.injective, find?_comm_inputs h.injective]; rfl
   | product e₁ e₂ ih₁ ih₂ =>
     intro hwf_mapping hloc heq
@@ -540,11 +476,10 @@ theorem rename_build_module_eq {e e' : ExprLow Ident Typ} {f g} (h : Function.Bi
       unfold Sigma.map at ih2₁ ih2₂ ⊢; dsimp at *
       rename_i val val1; cases val; cases val1
       cases ih2₁; cases ih2₂
-      dsimp [Module.product]; congr 3 <;> simp [Module.mapInputPorts, mapPorts2_mapKey_outputs, mapPorts2_mapKey_inputs,AssocList.mapVal_mapKey,AssocList.mapVal_mapKey,AssocList.mapKey_append]
-
-theorem mapVal_keysList
-  {α γ β} (f : α → β → γ) (l : AssocList α β) :
-  (l.mapVal f).keysList = l.keysList := by simp [AssocList.keysList]
+      dsimp [Module.product]; congr 3 <;>
+        simp only [mapPorts2_mapKey_outputs, mapPorts2_mapKey_inputs, Std.ExtTreeMap.map_mapKey h.injective,
+          Std.ExtTreeMap.map_mapKey h'.injective, Std.ExtTreeMap.mapKey_union h.injective, Std.ExtTreeMap.mapKey_union h'.injective,
+          Module.mapInputPorts, Module.mapOutputPorts, Module.mapPorts2]
 
 omit [DecidableEq Typ] in
 theorem mapPorts2_well_formed {e e' : ExprLow Ident Typ} {f g} (h : Function.Bijective f) (h' : Function.Bijective g) :
@@ -569,11 +504,7 @@ theorem mapPorts2_well_formed {e e' : ExprLow Ident Typ} {f g} (h : Function.Bij
     dsimp [well_formed]
     rw [‹ε typ = _›]; simp
     obtain ⟨ha, hb, hc, hd⟩ := hwf;
-    and_intros
-    · grind [mapVal_keysList]
-    · grind [mapVal_keysList]
-    · simp_all
-    · simp_all
+    simp_all
   | product e₁ e₂ =>
     intro hwf hmap
     obtain ⟨e₁', e₂', hmap1, hmap2, hprod⟩ := mapPorts2_unfold_product hmap
@@ -607,7 +538,7 @@ theorem mapPorts2_well_formed2 {e e' : ExprLow Ident Typ} {f g} (h : Function.Bi
     dsimp [locally_wf, all'] at hloc
     simp only [Bool.decide_and, Bool.decide_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hloc hwf ⊢
     obtain ⟨ha, hb, hc, hd⟩ := hwf;
-    and_intros <;> grind [mapVal_keysList]
+    simp_all
   | product e₁ e₂ =>
     intro hloc hwf hmap
     obtain ⟨e₁', e₂', hmap1, hmap2, hprod⟩ := mapPorts2_unfold_product hmap
@@ -657,7 +588,7 @@ omit [DecidableEq Typ] in
 theorem refines_renamePorts_1 {e e' inst} :
   e.wf_mapping ε → e.locally_wf → e.renamePorts inst = some e' → ([e| e, ε ]).renamePorts inst ⊑ ([e| e', ε]) := by
   intro hwf; unfold renamePorts Module.renamePorts
-  solve_by_elim [refines_mapPorts2_1, AssocList.bijectivePortRenaming_bijective]
+  solve_by_elim [refines_mapPorts2_1, Std.ExtTreeMap.bijectivePortRenaming_bijective]
 
 omit [DecidableEq Typ] in
 theorem refines_renamePorts_1' {e e' inst} :
@@ -669,7 +600,7 @@ omit [DecidableEq Typ] in
 theorem refines_renamePorts_2 {e e' inst} :
   e.wf_mapping ε → e.locally_wf → e.renamePorts inst = some e' → ([e| e', ε]) ⊑ ([e| e, ε ]).renamePorts inst := by
   intro hwf; unfold renamePorts Module.renamePorts
-  solve_by_elim [refines_mapPorts2_2, AssocList.bijectivePortRenaming_bijective]
+  solve_by_elim [refines_mapPorts2_2, Std.ExtTreeMap.bijectivePortRenaming_bijective]
 
 omit [DecidableEq Typ] in
 theorem refines_renamePorts_2' {e e' inst} :
@@ -683,7 +614,7 @@ theorem refines_renamePorts_well_formed {e e' : ExprLow Ident Typ} {inst} :
   unfold renamePorts; intro hmap hwf
   apply mapPorts2_well_formed
   any_goals assumption
-  all_goals apply AssocList.bijectivePortRenaming_bijective
+  all_goals apply Std.ExtTreeMap.bijectivePortRenaming_bijective
 
 end ExprLowLemmas
 
@@ -693,7 +624,7 @@ universe v w t
 
 variable {Ident : Type w}
 variable {Typ : Type t}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 
 variable {S : Type v}
 variable (smod : Module Ident S)
@@ -777,47 +708,9 @@ theorem findInput_iff_contains {e T m i} :
     rename_i mod h
     rw [h] at hbuild; dsimp at hbuild; cases hbuild
     simp only [Bool.decide_and, Bool.and_eq_true, decide_eq_true_eq] at hwf
-    rcases hwf with ⟨hwf1, hwf2, hwf3, hwf4⟩
-    simp only [AssocList.invertible, List.empty_eq, Bool.decide_and, Bool.and_eq_true,
-      decide_eq_true_eq] at hwf3 hwf4
-    rcases hwf3 with ⟨hwf3', hwf3, hwf3''⟩
-    rcases hwf4 with ⟨hwf4', hwf4, hwf4''⟩
-    by_cases h : findInput i (base inst typ) <;> symm
-    · rw [h]
-      dsimp [findInput] at *
-      simp only [AssocList.any_eq, List.any_eq_true, decide_eq_true_eq, Prod.exists, exists_eq_right] at h
-      rcases h with ⟨k, h'⟩
-      have hfind := AssocList.find?_in_toList2 hwf3 h'
-      have hin' : k ∈ inst.input.keysList := by
-        unfold AssocList.keysList; simp [*]; solve_by_elim
-      have hin : k ∈ mod.snd.inputs.keysList := by
-        unfold AssocList.keysList at *; rw [← List.Perm.mem_iff] <;> assumption
-      have : AssocList.bijectivePortRenaming inst.input k = i := by
-        apply AssocList.bijectivePortRenaming_eq3 <;> solve | assumption | simp [*, AssocList.invertible]
-      rwa [←this,←AssocList.mapKey_contains,AssocList.keysList_contains_iff]
-      exact AssocList.bijectivePortRenaming_bijective.injective
-    · have h' := h; simp only [Bool.not_eq_true] at h'; rw [h']; clear h'; unfold findInput at h
-      simp only [AssocList.any_eq, List.any_eq_true, decide_eq_true_eq,
-        Prod.exists, exists_eq_right, not_exists] at h
-      suffices ¬ AssocList.contains i (mod.snd.renamePorts inst).inputs by simp only [this]
-      intro hcontains
-      rw [AssocList.keysList_contains_iff] at hcontains
-      simp at hcontains
-      unfold AssocList.keysList at hcontains
-      rw [AssocList.mapKey_toList] at hcontains
-      simp only [List.toList_toAssocList, List.map_map, List.mem_map, Function.comp_apply,
-        Prod.exists] at hcontains
-      rcases hcontains with ⟨a, b, h1, h2⟩
-      subst i
-      specialize h a
-      apply h; clear h
-      simp (disch := solve_by_elim [List.Perm.nodup]) only [AssocList.find?_in_toList_iff] at *
-      have hcontains : a ∈ (AssocList.keysList inst.input) := by
-        rw [List.Perm.mem_iff hwf1]
-        apply AssocList.keysList_find; simp [-AssocList.find?_eq, h1]
-      rw [←AssocList.keysList_contains_iff,←AssocList.contains_find?_iff] at hcontains
-      obtain ⟨rv, hcontains⟩ := hcontains
-      rw [AssocList.bijectivePortRenaming_eq3] <;> solve | assumption | simp [*, AssocList.invertible]
+    simp only [findInput, Module.renamePorts_inputs]
+    rw [Bool.eq_iff_iff, decide_eq_true_eq, Std.ExtTreeMap.contains_iff_mem,
+      Std.ExtTreeMap.mem_mapKey_bijectivePortRenaming hwf.2.2.1 hwf.1]
   | product e₁ e₂ he₁ he₂ =>
     intro wf hbuild
     simp only [findInput, Bool.decide_or, Bool.decide_eq_true]
@@ -830,8 +723,7 @@ theorem findInput_iff_contains {e T m i} :
     dsimp [Module.product]
     simp only [well_formed, Bool.decide_and, Bool.decide_eq_true, Bool.and_eq_true] at wf
     rw [he₁ wf.1 hbuild1, he₂ wf.2 hbuild2]
-    rw [AssocList.contains_append]
-    simp only [AssocList.contains_mapval]
+    simp only [Std.ExtTreeMap.contains_union, Std.ExtTreeMap.contains_map, Bool.or_comm]
   | connect c e ihe =>
     intro wf hbuild
     simp only [findInput, Bool.decide_or, Bool.decide_eq_true]
@@ -842,9 +734,7 @@ theorem findInput_iff_contains {e T m i} :
     dsimp [Module.connect']
     simp only [well_formed, Bool.decide_and, Bool.decide_eq_true, Bool.and_eq_true] at wf
     rw [ihe wf hbuild1]
-    simp [-AssocList.find?_eq, -AssocList.contains_eq]
-    rw [←AssocList.contains_eraseAll2]
-    simp
+    simp only [Std.ExtTreeMap.contains_erase_eq_and, Bool.decide_and, Bool.decide_eq_true]
 
 theorem findOutput_iff_contains {e T m o} :
   e.well_formed ε →
@@ -857,47 +747,9 @@ theorem findOutput_iff_contains {e T m o} :
     rename_i mod h
     rw [h] at hbuild; dsimp at hbuild; cases hbuild
     simp only [Bool.decide_and, Bool.and_eq_true, decide_eq_true_eq] at hwf
-    rcases hwf with ⟨hwf1, hwf2, hwf3, hwf4⟩
-    simp only [AssocList.invertible, List.empty_eq, Bool.decide_and, Bool.and_eq_true,
-      decide_eq_true_eq] at hwf3 hwf4
-    rcases hwf3 with ⟨hwf3', hwf3, hwf3''⟩
-    rcases hwf4 with ⟨hwf4', hwf4, hwf4''⟩
-    by_cases h : findOutput o (base inst typ) <;> symm
-    · rw [h]
-      dsimp [findOutput] at *
-      simp only [AssocList.any_eq, List.any_eq_true, decide_eq_true_eq, Prod.exists, exists_eq_right] at h
-      rcases h with ⟨k, h'⟩
-      have hfind := AssocList.find?_in_toList2 hwf4 h'
-      have hin' : k ∈ inst.output.keysList := by
-        unfold AssocList.keysList; simp [*]; solve_by_elim
-      have hin : k ∈ mod.snd.outputs.keysList := by
-        unfold AssocList.keysList at *; rw [← List.Perm.mem_iff] <;> assumption
-      have : AssocList.bijectivePortRenaming inst.output k = o := by
-        apply AssocList.bijectivePortRenaming_eq3 <;> solve | assumption | simp [*, AssocList.invertible]
-      rwa [←this,←AssocList.mapKey_contains,AssocList.keysList_contains_iff]
-      exact AssocList.bijectivePortRenaming_bijective.injective
-    · have h' := h; simp only [Bool.not_eq_true] at h'; rw [h']; clear h'; unfold findOutput at h
-      simp only [AssocList.any_eq, List.any_eq_true, decide_eq_true_eq,
-        Prod.exists, exists_eq_right, not_exists] at h
-      suffices ¬ AssocList.contains o (mod.snd.renamePorts inst).outputs by simp only [this]
-      intro hcontains
-      rw [AssocList.keysList_contains_iff] at hcontains
-      simp at hcontains
-      unfold AssocList.keysList at hcontains
-      rw [AssocList.mapKey_toList] at hcontains
-      simp only [List.toList_toAssocList, List.map_map, List.mem_map, Function.comp_apply,
-        Prod.exists] at hcontains
-      rcases hcontains with ⟨a, b, h1, h2⟩
-      subst o
-      specialize h a
-      apply h; clear h
-      simp (disch := solve_by_elim [List.Perm.nodup]) only [AssocList.find?_in_toList_iff] at *
-      have hcontains : a ∈ (AssocList.keysList inst.output) := by
-        rw [List.Perm.mem_iff hwf2]
-        apply AssocList.keysList_find; simp [-AssocList.find?_eq, h1]
-      rw [←AssocList.keysList_contains_iff,←AssocList.contains_find?_iff] at hcontains
-      obtain ⟨rv, hcontains⟩ := hcontains
-      rw [AssocList.bijectivePortRenaming_eq3] <;> solve | assumption | simp [*, AssocList.invertible]
+    simp only [findOutput, Module.renamePorts_outputs]
+    rw [Bool.eq_iff_iff, decide_eq_true_eq, Std.ExtTreeMap.contains_iff_mem,
+      Std.ExtTreeMap.mem_mapKey_bijectivePortRenaming hwf.2.2.2 hwf.2.1]
   | product e₁ e₂ he₁ he₂ =>
     intro wf hbuild
     simp only [findOutput, Bool.decide_or, Bool.decide_eq_true]
@@ -910,8 +762,7 @@ theorem findOutput_iff_contains {e T m o} :
     dsimp [Module.product]
     simp only [well_formed, Bool.decide_and, Bool.decide_eq_true, Bool.and_eq_true] at wf
     rw [he₁ wf.1 hbuild1, he₂ wf.2 hbuild2]
-    rw [AssocList.contains_append]
-    simp only [AssocList.contains_mapval]
+    simp only [Std.ExtTreeMap.contains_union, Std.ExtTreeMap.contains_map, Bool.or_comm]
   | connect c e ihe =>
     intro wf hbuild
     simp only [findOutput, Bool.decide_or, Bool.decide_eq_true]
@@ -922,9 +773,7 @@ theorem findOutput_iff_contains {e T m o} :
     dsimp [Module.connect']
     simp only [well_formed, Bool.decide_and, Bool.decide_eq_true, Bool.and_eq_true] at wf
     rw [ihe wf hbuild1]
-    simp [-AssocList.find?_eq, -AssocList.contains_eq]
-    rw [←AssocList.contains_eraseAll2]
-    simp
+    simp only [Std.ExtTreeMap.contains_erase_eq_and, Bool.decide_and, Bool.decide_eq_true]
 
 -- TODO: more general commutativity
 -- theorem refines_product_commutative {e₁ e₂} :
@@ -944,7 +793,7 @@ theorem findOutput_iff_contains {e T m o} :
 --   rw [wf1,wf2] at ⊢
 --   apply Module.refines_product_commutative
 --   constructor
---   · simp [AssocList.disjoint_keys, List.inter]
+--   · simp [Std.ExtTreeMap.disjointKeys_iff]
 
 theorem refines_product_commutative {inst typ inst' typ'} :
     inst_disjoint inst inst' →
@@ -964,95 +813,11 @@ theorem refines_product_commutative {inst typ inst' typ'} :
   obtain ⟨m'₁, hfind₁, heq₁⟩ := wf1
   obtain ⟨m'₂, hfind₂, heq₂⟩ := wf2
   cases heq₂; cases heq₁
-  constructor
-  · dsimp [well_formed] at wf1' wf2'
-    rw [hfind₁] at wf1'
-    rw [hfind₂] at wf2'
-    simp only [Bool.decide_and, Bool.decide_eq_true, Bool.and_eq_true, decide_eq_true_eq] at wf1' wf2'
-    simp only [AssocList.disjoint_keys, List.inter, Module.renamePorts_inputs,
-      List.elem_eq_contains, List.contains_eq_mem, List.filter_eq_nil_iff, decide_eq_true_eq]
-    intro ident hin hin'
-    unfold AssocList.keysList at hin hin'
-    rw [AssocList.mapKey_toList2] at hin hin'
-    simp only [List.map_map, List.mem_map, Function.comp_apply, Prod.exists] at hin hin'
-    obtain ⟨k, r, hin, hbij_eq⟩ := hin
-    obtain ⟨k', r', hin', hbij_eq'⟩ := hin'
-    subst ident
-    -- have hbij_eq := AssocList.bijectivePortRenaming_bijective.injectiv
-    obtain ⟨wf1₁, wf1₂, wf1₃, wf1₄⟩ := wf1'
-    have wf1₃' := wf1₃
-    simp only [AssocList.invertible, List.empty_eq, Bool.decide_and, Bool.and_eq_true,
-      decide_eq_true_eq] at wf1₃
-    obtain ⟨wf1', wf1'', wf1'''⟩ := wf1₃
-    obtain ⟨wf2₁, wf2₂, wf2₃, wf2₄⟩ := wf2'
-    have wf2₃' := wf2₃
-    simp only [AssocList.invertible, List.empty_eq, Bool.decide_and, Bool.and_eq_true,
-      decide_eq_true_eq] at wf2₃
-    obtain ⟨wf2', wf2'', wf2'''⟩ := wf2₃
-    have hin1' := AssocList.find?_in_toList2 (List.Perm.nodup wf1₁ wf1'') hin
-    have hin2' := AssocList.find?_in_toList2 (List.Perm.nodup wf2₁ wf2'') hin'
-    have hin1'' := AssocList.keysList_find?_iff.mp (by rw [hin1']; simp)
-    have hin2'' := AssocList.keysList_find?_iff.mp (by rw [hin2']; simp)
-    rw [List.Perm.mem_iff (wf1₁.symm), ← AssocList.keysList_find?_iff] at hin1''
-    rw [List.Perm.mem_iff (wf2₁.symm), ← AssocList.keysList_find?_iff] at hin2''
-    obtain ⟨v1, hin1''⟩ := hin1''
-    obtain ⟨v2, hin2''⟩ := hin2''
-    rw [AssocList.bijectivePortRenaming_eq3 wf1₃' hin1'', AssocList.bijectivePortRenaming_eq3 wf2₃' hin2''] at hbij_eq'
-    subst v2;
-    have hin1''' := AssocList.keysList_find?_iff.mp (by exists k; exact AssocList.inverse_correct wf1''' hin1'')
-    have hin2''' := AssocList.keysList_find?_iff.mp (by exists k'; exact AssocList.inverse_correct wf2''' hin2'')
-    rw [AssocList.inverse_keysList] at hin1''' hin2'''
-    unfold inst_disjoint at disj
-    simp only [Bool.decide_and, Bool.decide_eq_true, Bool.and_eq_true] at disj
-    obtain ⟨hl, hr⟩ := disj
-    unfold AssocList.disjoint_vals at *
-    simp only [List.inter, List.elem_eq_contains, List.contains_eq_mem, List.filter_eq_nil_iff,
-      decide_eq_true_eq] at hl hr
-    grind
-  · dsimp [well_formed] at wf1' wf2'
-    rw [hfind₁] at wf1'
-    rw [hfind₂] at wf2'
-    simp only [Bool.decide_and, Bool.decide_eq_true, Bool.and_eq_true, decide_eq_true_eq] at wf1' wf2'
-    simp only [AssocList.disjoint_keys, List.inter, Module.renamePorts_outputs,
-      List.elem_eq_contains, List.contains_eq_mem, List.filter_eq_nil_iff, decide_eq_true_eq]
-    intro ident hin hin'
-    unfold AssocList.keysList at hin hin'
-    rw [AssocList.mapKey_toList2] at hin hin'
-    simp only [List.map_map, List.mem_map, Function.comp_apply, Prod.exists] at hin hin'
-    obtain ⟨k, r, hin, hbij_eq⟩ := hin
-    obtain ⟨k', r', hin', hbij_eq'⟩ := hin'
-    subst ident
-    -- have hbij_eq := AssocList.bijectivePortRenaming_bijective.injectiv
-    obtain ⟨wf1₁, wf1₂, wf1₃, wf1₄⟩ := wf1'
-    have wf1₄' := wf1₄
-    simp only [AssocList.invertible, List.empty_eq, Bool.decide_and, Bool.and_eq_true,
-      decide_eq_true_eq] at wf1₄
-    obtain ⟨wf1', wf1'', wf1'''⟩ := wf1₄
-    obtain ⟨wf2₁, wf2₂, wf2₃, wf2₄⟩ := wf2'
-    have wf2₄' := wf2₄
-    simp only [AssocList.invertible, List.empty_eq, Bool.decide_and, Bool.and_eq_true,
-      decide_eq_true_eq] at wf2₄
-    obtain ⟨wf2', wf2'', wf2'''⟩ := wf2₄
-    have hin1' := AssocList.find?_in_toList2 (List.Perm.nodup wf1₂ wf1'') hin
-    have hin2' := AssocList.find?_in_toList2 (List.Perm.nodup wf2₂ wf2'') hin'
-    have hin1'' := AssocList.keysList_find?_iff.mp (by rw [hin1']; simp)
-    have hin2'' := AssocList.keysList_find?_iff.mp (by rw [hin2']; simp)
-    rw [List.Perm.mem_iff (wf1₂.symm), ← AssocList.keysList_find?_iff] at hin1''
-    rw [List.Perm.mem_iff (wf2₂.symm), ← AssocList.keysList_find?_iff] at hin2''
-    obtain ⟨v1, hin1''⟩ := hin1''
-    obtain ⟨v2, hin2''⟩ := hin2''
-    rw [AssocList.bijectivePortRenaming_eq3 wf1₄' hin1'', AssocList.bijectivePortRenaming_eq3 wf2₄' hin2''] at hbij_eq'
-    subst v2;
-    have hin1''' := AssocList.keysList_find?_iff.mp (by exists k; exact AssocList.inverse_correct wf1''' hin1'')
-    have hin2''' := AssocList.keysList_find?_iff.mp (by exists k'; exact AssocList.inverse_correct wf2''' hin2'')
-    rw [AssocList.inverse_keysList] at hin1''' hin2'''
-    unfold inst_disjoint at disj
-    simp only [Bool.decide_and, Bool.decide_eq_true, Bool.and_eq_true] at disj
-    obtain ⟨hl, hr⟩ := disj
-    unfold AssocList.disjoint_vals at *
-    simp only [List.inter, List.elem_eq_contains, List.contains_eq_mem, List.filter_eq_nil_iff,
-      decide_eq_true_eq] at hl hr
-    grind
+  simp only [inst_disjoint, Std.ExtTreeMap.disjointValues, Bool.decide_and, Bool.decide_eq_true, Bool.and_eq_true,
+    List.all_eq_true, decide_eq_true_eq] at disj
+  simp only [well_formed, hfind₁, hfind₂, Bool.decide_and, Bool.decide_eq_true, Bool.and_eq_true, decide_eq_true_eq] at wf1' wf2'
+  constructor <;> simp only [Std.ExtTreeMap.disjointKeys_iff, Module.renamePorts_inputs, Module.renamePorts_outputs,
+      Std.ExtTreeMap.contains_iff_mem, Std.ExtTreeMap.mem_mapKey_bijectivePortRenaming, wf1', wf2'] <;> grind
 
 theorem wf_comm_connection'_ {e e' : ExprLow Ident Typ} {conn}:
   e.comm_connection'_ conn = .some e' →
@@ -1146,7 +911,7 @@ theorem refines_comm_connection'_ {iexpr e' conn} :
     · split at hcomm <;> try contradiction
       · (split at hcomm <;> try contradiction); cases hcomm
         dsimp [build_module, build_module']
-        simp [wf, ExprLow.all, -AssocList.contains_eq] at hwf
+        simp [wf, ExprLow.all] at hwf
         have hbuild_module₁ := wf_builds_module hwf
         simp [Option.isSome_iff_exists ] at hbuild_module₁
         obtain ⟨T₁, e₁, hbuild₁⟩ := hbuild_module₁
@@ -1157,7 +922,7 @@ theorem refines_comm_connection'_ {iexpr e' conn} :
       · (repeat' (split at hcomm <;> try contradiction)); cases hcomm
         have ⟨hwell_formed3, hwell_formed4⟩ := well_formed_product.mp hwell_formed2
         dsimp [build_module, build_module']
-        simp [wf, ExprLow.all, -AssocList.contains_eq] at hwf; obtain ⟨hwfl, hwfr⟩ := hwf
+        simp [wf, ExprLow.all] at hwf; obtain ⟨hwfl, hwfr⟩ := hwf
         have hbuild_module₁ := wf_builds_module hwfl
         have hbuild_module₂ := wf_builds_module hwfr
         simp [Option.isSome_iff_exists ] at hbuild_module₁ hbuild_module₂
@@ -1199,7 +964,7 @@ theorem refines_comm_connection'_2 {iexpr e' conn} :
     · split at hcomm <;> try contradiction
       · (split at hcomm <;> try contradiction); cases hcomm
         dsimp [build_module, build_module']
-        simp [wf, ExprLow.all, -AssocList.contains_eq] at hwf
+        simp [wf, ExprLow.all] at hwf
         have hbuild_module₁ := wf_builds_module hwf
         simp [Option.isSome_iff_exists ] at hbuild_module₁
         obtain ⟨T₁, e₁, hbuild₁⟩ := hbuild_module₁
@@ -1210,7 +975,7 @@ theorem refines_comm_connection'_2 {iexpr e' conn} :
       · (repeat' (split at hcomm <;> try contradiction)); cases hcomm
         have ⟨hwell_formed3, hwell_formed4⟩ := well_formed_product.mp hwell_formed2
         dsimp [build_module, build_module']
-        simp [wf, ExprLow.all, -AssocList.contains_eq] at hwf; obtain ⟨hwfl, hwfr⟩ := hwf
+        simp [wf, ExprLow.all] at hwf; obtain ⟨hwfl, hwfr⟩ := hwf
         have hbuild_module₁ := wf_builds_module hwfl
         have hbuild_module₂ := wf_builds_module hwfr
         simp [Option.isSome_iff_exists ] at hbuild_module₁ hbuild_module₂
@@ -1275,127 +1040,19 @@ theorem wf_fix_point_opt {iexpr f n} :
 
 variable [DecidableEq Typ]
 
-theorem check_eq_symm {iexpr iexpr' : ExprLow Ident Typ} :
-  iexpr.check_eq iexpr' → iexpr'.check_eq iexpr := by
-  induction iexpr generalizing iexpr' <;> unfold check_eq <;> cases iexpr' <;> intro heq
-  any_goals contradiction
-  · simp_all; and_intros <;> (apply AssocList.EqExt.symm; simp only [*])
-  · grind
-  · grind
+theorem check_eq_iff {e e' : ExprLow Ident Typ} : e.check_eq e' ↔ e = e' := by simp [check_eq]
 
-theorem check_eq_wf {iexpr iexpr' : ExprLow Ident Typ} :
-  iexpr.check_eq iexpr' →
-  iexpr.wf ε → iexpr'.wf ε := by
-  induction iexpr generalizing iexpr' with
-  | base typ inst =>
-    intro ih wf
-    cases iexpr' <;> try grind [ExprLow.check_eq]
-    simp only [check_eq, Bool.decide_and, Bool.and_eq_true, decide_eq_true_eq] at ih
-    dsimp [ExprLow.wf, ExprLow.all] at *
-    cases ih; subst_vars; assumption
-  | product e₁ e₂ he₁ he₂ =>
-    intro ih wf
-    cases iexpr' <;> try grind [ExprLow.check_eq]
-    dsimp [ExprLow.check_eq] at ih
-    dsimp [ExprLow.wf, ExprLow.all] at *; simp only [Bool.and_eq_true] at wf ⊢
-    simp only [Bool.decide_and, Bool.decide_eq_true, Bool.and_eq_true] at ih
-    cases ih; cases wf; and_intros <;> solve_by_elim
-  | connect c e he =>
-    intro ih wf
-    cases iexpr' <;> try grind [ExprLow.check_eq]
-    dsimp [ExprLow.check_eq] at ih
-    dsimp [ExprLow.wf, ExprLow.all] at *
-    simp only [Bool.decide_and, Bool.decide_eq_true, Bool.and_eq_true] at ih
-    cases ih; and_intros <;> solve_by_elim
+theorem check_eq_symm {e e' : ExprLow Ident Typ} : e.check_eq e' → e'.check_eq e := by grind [check_eq_iff]
 
-theorem check_eq_well_formed {iexpr iexpr' : ExprLow Ident Typ} :
-  iexpr.check_eq iexpr' →
-  iexpr.well_formed ε → iexpr'.well_formed ε := by
-  induction iexpr generalizing iexpr' with
-  | base typ inst =>
-    intro ih wf
-    cases iexpr' <;> try grind [ExprLow.check_eq]
-    simp only [check_eq, Bool.decide_and, Bool.and_eq_true, decide_eq_true_eq] at ih
-    dsimp [ExprLow.well_formed, ExprLow.all] at *
-    split at wf <;> try contradiction
-    cases ih; subst_vars; rename_i htmp; rw [htmp]; simp at *
-    repeat with_reducible cases ‹_ ∧ _›
-    and_intros
-    · apply List.Perm.trans <;> try assumption
-      apply List.Perm.map
-      solve_by_elim [AssocList.EqExt_Perm]
-    · apply List.Perm.trans <;> try assumption
-      apply List.Perm.map
-      solve_by_elim [AssocList.EqExt_Perm]
-    · apply AssocList.EqExt_invertible
-      apply AssocList.EqExt.symm
-      all_goals assumption
-    · apply AssocList.EqExt_invertible
-      apply AssocList.EqExt.symm
-      all_goals assumption
-  | product e₁ e₂ he₁ he₂ =>
-    intro ih wf
-    cases iexpr' <;> try grind [ExprLow.check_eq]
-    dsimp [ExprLow.check_eq] at ih
-    simp [well_formed_product] at *;
-    cases ih; cases wf; and_intros <;> solve_by_elim
-  | connect c e he =>
-    intro ih wf
-    cases iexpr' <;> try grind [ExprLow.check_eq]
-    dsimp [ExprLow.check_eq] at ih
-    simp [well_formed_connect] at *;
-    cases ih; and_intros <;> solve_by_elim
+theorem check_eq_wf {e e' : ExprLow Ident Typ} : e.check_eq e' → e.wf ε → e'.wf ε := by grind [check_eq_iff]
 
-theorem check_eq_refines {iexpr iexpr'} :
-  iexpr.check_eq iexpr' → iexpr.wf ε →
-  [e| iexpr, ε ] ⊑ ([e| iexpr', ε ]) := by
-  revert iexpr'
-  induction iexpr with
-  | base inst typ =>
-    intro iexpr' heq hwf
-    cases iexpr' <;> try contradiction
-    rename_i map' typ'
-    unfold check_eq at heq; simp at heq
-    obtain ⟨typeq, heq1, heq2, hnodup1, hnodup2, hnodup3, hnodup4⟩ := heq
-    dsimp [drunfold]
-    subst typ'
-    cases h: ε typ with
-    | none =>
-      apply Module.refines_reflexive
-    | some mod =>
-      dsimp; rw (occs := .pos [2]) [Module.renamePorts_EqExt (p' := inst)]
-      apply Module.refines_reflexive
-      any_goals (unfold PortMapping.wf; solve_by_elim)
-      cases map'; cases inst; solve_by_elim
-  | product e₁ e₂ ih₁ ih₂ =>
-    intro iexpr' heq hwf
-    have hwf' := check_eq_wf ‹_› ‹_›
-    cases iexpr' <;> try contradiction
-    rename_i e₁' e₂'
-    apply refines_product
-    any_goals (unfold wf ExprLow.all at hwf hwf'; unfold wf; grind)
-    apply ih₁; dsimp [check_eq] at heq; grind
-    unfold wf ExprLow.all at hwf hwf'; unfold wf; grind
-    apply ih₂; dsimp [check_eq] at heq; grind
-    unfold wf ExprLow.all at hwf hwf'; unfold wf; grind
-  | connect c e ih =>
-    intro iexpr' heq hwf
-    have hwf' := check_eq_wf ‹_› ‹_›
-    cases iexpr' <;> try contradiction
-    rename_i c' e'
-    dsimp [check_eq] at heq; simp at heq
-    repeat cases ‹_ ∧ _›; subst_vars
-    apply refines_connect
-    any_goals (unfold wf ExprLow.all at hwf hwf'; unfold wf; solve_by_elim)
-    solve_by_elim
+theorem check_eq_well_formed {e e' : ExprLow Ident Typ} : e.check_eq e' → e.well_formed ε → e'.well_formed ε := by
+  grind [check_eq_iff]
 
-theorem check_eq_refines2 {iexpr iexpr'} :
-  iexpr.check_eq iexpr' → iexpr.wf ε →
-  [e| iexpr', ε ] ⊑ ([e| iexpr, ε ]) := by
-  intro hcheck hwf
-  have t1 := check_eq_symm hcheck
-  have t2 := check_eq_wf hcheck hwf
-  solve_by_elim [check_eq_refines]
+theorem check_eq_refines {e e'} (h : e.check_eq e') : [e| e, ε ] ⊑ ([e| e', ε ]) := by
+  obtain rfl := check_eq_iff.mp h; apply Module.refines_reflexive
+
+theorem check_eq_refines2 {e e'} (h : e.check_eq e') : [e| e', ε ] ⊑ ([e| e, ε ]) := check_eq_refines (check_eq_symm h)
 
 theorem abstract_refines {iexpr expr_pat i} :
     ε i = some ⟨ _, [e| expr_pat, ε ] ⟩ →
@@ -1405,34 +1062,17 @@ theorem abstract_refines {iexpr expr_pat i} :
   induction iexpr with
   | base inst typ =>
     intro hwf
-    dsimp [drunfold, Option.bind, Option.getD] at *
     by_cases h : (ExprLow.base inst typ).check_eq expr_pat
-    · rw [h];
-      dsimp
-      simp [drunfold, Option.bind]
-      rw [hfind]; simp
-      have : ∃ m, ε typ = some m := by
-        simp only [wf, ExprLow.all] at hwf
-        simp only [←Option.isSome_iff_exists, Batteries.AssocList.contains_some, hwf]
-      let ⟨ m, hb ⟩ := this; clear this; rw [hb]; simp
-      cases expr_pat <;> simp [check_eq] at h
-      let ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h; clear h
-      subst_vars
-      dsimp [drunfold, Option.bind] at *
-      rw [hb] at hfind ⊢; simp [-AssocList.find?_eq] at *
-      rw [Module.renamePorts_empty]
-      rename_i m _; cases m
-      rw (occs := .pos [2]) [Module.renamePorts_EqExt (p' := inst)]
-      · apply Module.refines_reflexive
-      · unfold PortMapping.wf AssocList.wf; simp only [*, and_self]
-      · unfold PortMapping.wf AssocList.wf; simp only [*, and_self]
-      · cases inst; constructor <;> simp only [*]
-    · have : (if (base inst typ).check_eq expr_pat = true then base ∅ i else base inst typ) = base inst typ := by
+    · obtain rfl := check_eq_iff.mp h
+      rw [abstract, replace, if_pos h, build_module_unfold_1 hfind, Module.renamePorts_empty]
+      apply Module.refines_reflexive
+    · dsimp [drunfold, Option.bind, Option.getD] at *
+      have : (if (base inst typ).check_eq expr_pat = true then base ∅ i else base inst typ) = base inst typ := by
         simp [h]
       rw [this]; clear this
       have : ∃ m, ε typ = some m := by
         simp only [wf, ExprLow.all] at hwf
-        simp only [←Option.isSome_iff_exists, Batteries.AssocList.contains_some, hwf]
+        simp only [←Option.isSome_iff_exists, hwf]
       cases this; rename_i a ha
       dsimp [drunfold]; rw [ha]; simp [Module.refines_reflexive]
   | product e₁ e₂ ihe₁ ihe₂ =>
@@ -1444,7 +1084,7 @@ theorem abstract_refines {iexpr expr_pat i} :
       specialize ihe₁ hwf1; specialize ihe₂ hwf2
       rw [h]; dsimp; rw [build_module_unfold_1 hfind]; dsimp
       apply Module.refines_transitive (imod' := (build_module ε expr_pat).snd)
-      · apply check_eq_refines; assumption; unfold wf ExprLow.all; grind
+      · apply check_eq_refines; assumption
       · rw [Module.renamePorts_empty]; apply Module.refines_reflexive
     · unfold abstract at ihe₁ ihe₂
       have : wf ε (e₁.replace expr_pat (base ∅ i)) := by
@@ -1467,7 +1107,7 @@ theorem abstract_refines {iexpr expr_pat i} :
       specialize ih hwf
       rw [h]; dsimp; rw [build_module_unfold_1 hfind]; dsimp
       apply Module.refines_transitive (imod' := (build_module ε expr_pat).snd)
-      · apply check_eq_refines; assumption; unfold wf ExprLow.all; grind
+      · apply check_eq_refines; assumption
       · rw [Module.renamePorts_empty]; apply Module.refines_reflexive
     · have : wf ε (connect c (e.replace expr_pat (base ∅ i))) := by
         simp [wf, ExprLow.all]
@@ -1485,34 +1125,17 @@ theorem abstract_refines2 {iexpr expr_pat i} :
   induction iexpr with
   | base inst typ =>
     intro hwf
-    dsimp [drunfold, Option.bind, Option.getD] at *
     by_cases h : (ExprLow.base inst typ).check_eq expr_pat
-    · rw [h];
-      dsimp
-      simp [drunfold, Option.bind]
-      rw [hfind]; simp
-      have : ∃ m, ε typ = some m := by
-        simp only [wf, ExprLow.all] at hwf
-        simp only [←Option.isSome_iff_exists, Batteries.AssocList.contains_some, hwf]
-      let ⟨ m, hb ⟩ := this; clear this; rw [hb]; simp
-      cases expr_pat <;> simp [check_eq] at h
-      let ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h; clear h
-      subst_vars
-      dsimp [drunfold, Option.bind] at *
-      rw [hb] at hfind ⊢; simp [-AssocList.find?_eq] at *
-      rw [Module.renamePorts_empty]
-      rename_i m _; cases m
-      rw (occs := .pos [1]) [Module.renamePorts_EqExt (p' := inst)]
-      · apply Module.refines_reflexive
-      · unfold PortMapping.wf AssocList.wf; simp only [*, and_self]
-      · unfold PortMapping.wf AssocList.wf; simp only [*, and_self]
-      · cases inst; constructor <;> simp only [*]
-    · have : (if (base inst typ).check_eq expr_pat = true then base ∅ i else base inst typ) = base inst typ := by
+    · obtain rfl := check_eq_iff.mp h
+      rw [abstract, replace, if_pos h, build_module_unfold_1 hfind, Module.renamePorts_empty]
+      apply Module.refines_reflexive
+    · dsimp [drunfold, Option.bind, Option.getD] at *
+      have : (if (base inst typ).check_eq expr_pat = true then base ∅ i else base inst typ) = base inst typ := by
         simp [h]
       rw [this]; clear this
       have : ∃ m, ε typ = some m := by
         simp only [wf, ExprLow.all] at hwf
-        simp only [←Option.isSome_iff_exists, Batteries.AssocList.contains_some, hwf]
+        simp only [←Option.isSome_iff_exists, hwf]
       cases this; rename_i a ha
       dsimp [drunfold]; rw [ha]; simp [Module.refines_reflexive]
   | product e₁ e₂ ihe₁ ihe₂ =>
@@ -1525,8 +1148,7 @@ theorem abstract_refines2 {iexpr expr_pat i} :
       rw [h]; dsimp; rw [build_module_unfold_1 hfind]; dsimp
       apply Module.refines_transitive (imod' := (build_module ε expr_pat).snd)
       · rw [Module.renamePorts_empty]; apply Module.refines_reflexive
-      · apply check_eq_refines; apply check_eq_symm; assumption
-        apply check_eq_wf; assumption; unfold wf ExprLow.all; grind
+      · apply check_eq_refines2; assumption
     · unfold abstract at ihe₁ ihe₂
       have : wf ε (e₁.replace expr_pat (base ∅ i)) := by
         apply wf_abstract; simp_all [wf, ExprLow.all]
@@ -1549,8 +1171,7 @@ theorem abstract_refines2 {iexpr expr_pat i} :
       rw [h]; dsimp; rw [build_module_unfold_1 hfind]; dsimp
       apply Module.refines_transitive (imod' := (build_module ε expr_pat).snd)
       · rw [Module.renamePorts_empty]; apply Module.refines_reflexive
-      · apply check_eq_refines; apply check_eq_symm; assumption
-        apply check_eq_wf; assumption; unfold wf ExprLow.all; grind
+      · apply check_eq_refines2; assumption
     · have : wf ε (connect c (e.replace expr_pat (base ∅ i))) := by
         simp [wf, ExprLow.all]
         convert_to wf ε (e.replace expr_pat (base ∅ i));
@@ -1675,11 +1296,11 @@ theorem refines_comm_base_ {iexpr e' inst typ} :
       · dsimp [findOutput]
         intro hany
         rename_i h; apply h.1
-        dsimp [AssocList.valsList]; simp_all
+        simp_all
       · dsimp [findInput]
         intro hany
         rename_i h; apply h.2
-        dsimp [AssocList.valsList]; simp_all
+        simp_all
     · rw [well_formed_product] at hwf; cases hwf
       subst e₁; apply refines_product_commutative <;> assumption
     · simp only [Option.map_eq_some_iff] at hcomm
@@ -1704,7 +1325,7 @@ theorem build_module_build_module_interface {e : ExprLow Ident Typ} {mod} :
     rw [hbuild'] at hbuild; dsimp at hbuild;
     dsimp [build_module_interface]; rw [ihe] <;> try assumption
     dsimp [Module.toModuleInterface, Module.connect']
-    grind [AssocList.eraseAll_map_comm]
+    grind [Std.ExtTreeMap.map_erase]
   | product e1 e2 he1 he2 =>
     intro hbuild; dsimp [build_module', build_module_interface] at hbuild ⊢
     obtain ⟨a1, hbuild1, hbuild⟩ := Option.bind_eq_some_iff.mp hbuild
@@ -1712,7 +1333,7 @@ theorem build_module_build_module_interface {e : ExprLow Ident Typ} {mod} :
     rw [he1, he2] <;> try assumption
     dsimp [Module.product, Module.toModuleInterface]
     unfold Module.liftL Module.liftR; dsimp
-    simp only [←AssocList.mapVal_append, AssocList.mapVal_mapVal]
+    simp only [Std.ExtTreeMap.map_union, Std.ExtTreeMap.map_map]
 
 omit [DecidableEq Typ] in
 theorem build_module_build_module_interface' {e : ExprLow Ident Typ} {mi} :
@@ -1731,7 +1352,7 @@ theorem build_module_build_module_interface' {e : ExprLow Ident Typ} {mi} :
     obtain ⟨mod, hbuild_mod, heq_mod⟩ := ihe hbuild'
     dsimp [Module.toModuleInterface, Module.connect']
     rw [hbuild_mod]; dsimp; cases hbuild; subst_vars
-    simp [AssocList.eraseAll_map_comm, Module.connect'', Module.toModuleInterface]
+    simp [Std.ExtTreeMap.map_erase, Module.connect'', Module.toModuleInterface]
   | product e1 e2 he1 he2 =>
     intro hbuild; dsimp [build_module', build_module_interface] at hbuild ⊢
     obtain ⟨a1, hbuild1, hbuild⟩ := Option.bind_eq_some_iff.mp hbuild
@@ -1740,9 +1361,13 @@ theorem build_module_build_module_interface' {e : ExprLow Ident Typ} {mi} :
     obtain ⟨mod2, hbuild_mod2, heq_mod2⟩ := he2 hbuild2
     dsimp [Module.product, Module.toModuleInterface]
     unfold Module.liftL Module.liftR; dsimp
-    simp_all only [←AssocList.mapVal_append, AssocList.mapVal_mapVal]
+    simp_all only [Std.ExtTreeMap.map_union, Std.ExtTreeMap.map_map]
     dsimp at *; cases hbuild; subst_vars
-    simp [Module.toModuleInterface, ←AssocList.mapVal_append, AssocList.mapVal_mapVal]
+    simp [Module.toModuleInterface, Std.ExtTreeMap.map_union, Std.ExtTreeMap.map_map]
+
+theorem MatchInterface_iff_toModuleInterface {I S} {m : Module Ident I} {m' : Module Ident S} :
+    MatchInterface m m' ↔ m.toModuleInterface = m'.toModuleInterface := by
+  simp [MatchInterface_iff, Module.toModuleInterface]
 
 omit [DecidableEq Typ] in
 theorem findInput_iff_contains_interface {e m i} :
@@ -1751,7 +1376,7 @@ theorem findInput_iff_contains_interface {e m i} :
   findInput i e = m.inputs.contains i := by
   intro hwf hbuild
   obtain ⟨mod, hbuild, heq⟩ := build_module_build_module_interface' hbuild
-  subst m; dsimp [Module.toModuleInterface]; rw [AssocList.contains_mapval]
+  subst m; dsimp [Module.toModuleInterface]; rw [Std.ExtTreeMap.contains_map]
   solve_by_elim [findInput_iff_contains]
 
 omit [DecidableEq Typ] in
@@ -1761,7 +1386,7 @@ theorem findOutput_iff_contains_interface {e m i} :
   findOutput i e = m.outputs.contains i := by
   intro hwf hbuild
   obtain ⟨mod, hbuild, heq⟩ := build_module_build_module_interface' hbuild
-  subst m; dsimp [Module.toModuleInterface]; rw [AssocList.contains_mapval]
+  subst m; dsimp [Module.toModuleInterface]; rw [Std.ExtTreeMap.contains_map]
   solve_by_elim [findOutput_iff_contains]
 
 omit [DecidableEq Typ] in
@@ -1776,11 +1401,11 @@ theorem well_formed_build_module_interface {e : ExprLow Ident Typ} :
 
 theorem toModuleInterface_inputs_contains {S} {m : Module Ident S} {i} :
   m.inputs.contains i = m.toModuleInterface.inputs.contains i := by
-  grind [Module.toModuleInterface, AssocList.contains_mapval]
+  grind [Module.toModuleInterface]
 
 theorem toModuleInterface_outputs_contains {S} {m : Module Ident S} {i} :
   m.outputs.contains i = m.toModuleInterface.outputs.contains i := by
-  grind [Module.toModuleInterface, AssocList.contains_mapval]
+  grind [Module.toModuleInterface]
 
 omit [DecidableEq Typ] in
 theorem well_typed_comm_connection'_ {iexpr e' : ExprLow Ident Typ} {conn} :
@@ -1809,12 +1434,12 @@ theorem well_typed_comm_connection'_ {iexpr e' : ExprLow Ident Typ} {conn} :
         · assumption
         · constructor; exists T; and_intros
           · assumption
-          · rw [AssocList.find?_eraseAll_neq] at hf1 <;> grind
-          · rw [AssocList.find?_eraseAll_neq] at hf2 <;> grind
+          · rw [Std.ExtTreeMap.getElem?_erase_of_ne] at hf1 <;> grind
+          · rw [Std.ExtTreeMap.getElem?_erase_of_ne] at hf2 <;> grind
         · constructor; exists T'; and_intros
           · dsimp [build_module_interface]; rw [hbuild']; dsimp
-          · grind [AssocList.find?_eraseAll_neq]
-          · grind [AssocList.find?_eraseAll_neq]
+          · grind [Std.ExtTreeMap.getElem?_erase_of_ne]
+          · grind [Std.ExtTreeMap.getElem?_erase_of_ne]
       | product e1 e2 =>
         dsimp at hcomm; split at hcomm <;> try contradiction
         split at hcomm <;> try contradiction
@@ -1834,37 +1459,29 @@ theorem well_typed_comm_connection'_ {iexpr e' : ExprLow Ident Typ} {conn} :
           rename_i h1 h2 h3 h4 h5 h6 h7 h8 h9
           rw [findInput_iff_contains] at h4 <;> try assumption
           rw [←h9] at h4
-          rw [AssocList.append_find_right]; assumption
-          apply AssocList.contains_none
+          rw [Std.ExtTreeMap.getElem?_union_of_not_mem_right]; assumption
+          rw [← Std.ExtTreeMap.contains_iff_mem]
           rw [build_module_build_module_interface] at hbuild_e1 <;> try assumption
-          cases hbuild_e1; simp [-AssocList.contains_eq, Module.toModuleInterface, AssocList.contains_mapval, h4]
+          cases hbuild_e1; simp [Module.toModuleInterface, Std.ExtTreeMap.contains_map, h4]
         · dsimp; repeat with_reducible cases ‹_ ∧ _›
           rename_i h1 h2 h3 h4 h5 h6 h7 h8 h9
           rw [findOutput_iff_contains] at h5 <;> try assumption
           rw [←h8] at h5
-          rw [AssocList.append_find_right]; assumption
-          apply AssocList.contains_none
+          rw [Std.ExtTreeMap.getElem?_union_of_not_mem_right]; assumption
+          rw [← Std.ExtTreeMap.contains_iff_mem]
           rw [build_module_build_module_interface] at hbuild_e1 <;> try assumption
-          cases hbuild_e1; simp [-AssocList.contains_eq, Module.toModuleInterface, AssocList.contains_mapval, h5]
+          cases hbuild_e1; simp [Module.toModuleInterface, Std.ExtTreeMap.contains_map, h5]
       | base inst'' typ'' => contradiction
     · simp [h'] at hcomm; obtain ⟨a, hcomm, hconn⟩ := hcomm; subst_vars; cases hwt; constructor; apply ih <;> assumption
       rename_i hl hr
       rw [well_formed_connect] at wf
       specialize ih wf ‹_› ‹_›
       obtain ⟨mm, -⟩ := refines_comm_connection'_2 wf hcomm
-      rw [MatchInterface_simpler_iff] at mm
       obtain ⟨mi, T, hbuild, hf1, hf2⟩ := hr
-      unfold build_module_expr at *
       obtain ⟨mmm, hbuild', heq⟩ := build_module_build_module_interface' hbuild
       obtain ⟨mmm', hbuild''⟩ := Option.isSome_iff_exists.mp (well_formed_builds_module wf)
-      exists mmm'.2.toModuleInterface, T; and_intros
-      · solve_by_elim [build_module_build_module_interface]
-      · specialize mm c.input; dsimp [build_module] at mm
-        rw [hbuild', hbuild''] at mm; dsimp at mm
-        grind [AssocList.find?_map_comm, Module.toModuleInterface]
-      · specialize mm c.output; dsimp [build_module] at mm
-        rw [hbuild', hbuild''] at mm; dsimp at mm
-        grind [AssocList.find?_map_comm, Module.toModuleInterface]
+      simp only [MatchInterface_iff_toModuleInterface, build_module_expr, build_module, hbuild', hbuild'', Option.getD_some] at mm
+      exact ⟨_, T, build_module_build_module_interface hbuild'', by grind, by grind⟩
   | product e1 e2 he1 he2 =>
     intro wf hwt hcomm
     dsimp [comm_connection'_] at hcomm
@@ -1904,12 +1521,12 @@ theorem well_typed_comm_connection'_2 {iexpr e' : ExprLow Ident Typ} {conn} :
         · assumption
         · constructor; exists T; and_intros
           · assumption
-          · rw [AssocList.find?_eraseAll_neq] at hf1 <;> grind
-          · rw [AssocList.find?_eraseAll_neq] at hf2 <;> grind
+          · rw [Std.ExtTreeMap.getElem?_erase_of_ne] at hf1 <;> grind
+          · rw [Std.ExtTreeMap.getElem?_erase_of_ne] at hf2 <;> grind
         · constructor; exists T'; and_intros
           · dsimp [build_module_interface]; rw [hbuild']; dsimp
-          · grind [AssocList.find?_eraseAll_neq]
-          · grind [AssocList.find?_eraseAll_neq]
+          · grind [Std.ExtTreeMap.getElem?_erase_of_ne]
+          · grind [Std.ExtTreeMap.getElem?_erase_of_ne]
       | product e1 e2 =>
         dsimp at hcomm; split at hcomm <;> try contradiction
         split at hcomm <;> try contradiction
@@ -1925,26 +1542,18 @@ theorem well_typed_comm_connection'_2 {iexpr e' : ExprLow Ident Typ} {conn} :
         obtain ⟨fi1, fo1, fi2, fo2⟩ := h
         rw [findInput_iff_contains_interface] at fi1 <;> try assumption
         rw [findOutput_iff_contains_interface] at fo1 <;> try assumption
-        all_goals grind [AssocList.contains_none, AssocList.append_find_right, well_formed_connect, well_formed_product]
+        all_goals grind [Std.ExtTreeMap.getElem?_union_of_not_mem_right, Std.ExtTreeMap.contains_iff_mem, well_formed_connect, well_formed_product]
       | base inst'' typ'' => contradiction
     · simp [h'] at hcomm; obtain ⟨a, hcomm, hconn⟩ := hcomm; subst_vars; cases hwt; constructor; apply ihe <;> assumption
       rename_i hl hr
       rw [well_formed_connect] at hwf
       specialize ihe hwf ‹_› ‹_›
       obtain ⟨mm, -⟩ := refines_comm_connection'_2 hwf hcomm
-      rw [MatchInterface_simpler_iff] at mm
       obtain ⟨mi, T, hbuild, hf1, hf2⟩ := hr
-      unfold build_module_expr at *
       obtain ⟨mmm, hbuild', heq⟩ := build_module_build_module_interface' hbuild
       obtain ⟨mmm', hbuild''⟩ := Option.isSome_iff_exists.mp (well_formed_builds_module (wf_comm_connection'_ hcomm hwf))
-      exists mmm'.2.toModuleInterface, T; and_intros
-      · solve_by_elim [build_module_build_module_interface]
-      · specialize mm c.input; dsimp [build_module] at mm
-        rw [hbuild', hbuild''] at mm; dsimp at mm
-        grind [AssocList.find?_map_comm, Module.toModuleInterface]
-      · specialize mm c.output; dsimp [build_module] at mm
-        rw [hbuild', hbuild''] at mm; dsimp at mm
-        grind [AssocList.find?_map_comm, Module.toModuleInterface]
+      simp only [MatchInterface_iff_toModuleInterface, build_module_expr, build_module, hbuild', hbuild'', Option.getD_some] at mm
+      exact ⟨_, T, build_module_build_module_interface hbuild'', by grind, by grind⟩
   | product e1 e2 he1 he2 =>
     intro wf hwt hcomm
     dsimp [comm_connection'_] at hcomm
@@ -1968,23 +1577,12 @@ theorem well_formed_refines_well_typed_mi {e e' : ExprLow Ident Typ} {c} :
   e'.well_typed ε →
   (connect c e').well_typed ε := by
   intro ref wf1 wf2 wt1 wt2
-  rw [MatchInterface_simpler_iff] at ref
-  constructor; assumption
-  obtain ⟨-, wt1⟩ := wt1; clear wt2
   obtain ⟨m1, hm1⟩ := Option.isSome_iff_exists.mp (well_formed_builds_module wf1)
   obtain ⟨m2, hm2⟩ := Option.isSome_iff_exists.mp (well_formed_builds_module wf2)
-  obtain hc1 := build_module_build_module_interface hm1
-  obtain hc2 := build_module_build_module_interface hm2
-  have ref' := ref
-  replace ref := (ref c.input).1
-  replace ref' := (ref' c.output).2
-  dsimp [build_module_expr, build_module] at *
-  rw [hm1,hm2] at ref ref'; dsimp at *
-  obtain ⟨mi, T, hbuild, hf1, hf2⟩ := wt1
-  rw [hc1] at hbuild; cases hbuild; dsimp [Module.toModuleInterface] at *
-  exists m2.snd.toModuleInterface, T; and_intros <;> try assumption
-  · dsimp [Module.toModuleInterface] at *; grind
-  · dsimp [Module.toModuleInterface] at *; grind
+  obtain ⟨-, mi, T, hbuild, hf1, hf2⟩ := wt1
+  have hc1 := build_module_build_module_interface hm1
+  simp only [MatchInterface_iff_toModuleInterface, build_module_expr, build_module, hm1, hm2, Option.getD_some] at ref
+  exact ⟨wt2, _, T, build_module_build_module_interface hm2, by grind, by grind⟩
 
 omit [DecidableEq Typ] in
 theorem well_formed_refines_well_typed1 {e e' : ExprLow Ident Typ} {c} :
@@ -2021,11 +1619,11 @@ theorem well_typed_comm_connect1 {e1 e2 : ExprLow Ident Typ} {c} :
   obtain ⟨a, hbuild'⟩ := Option.isSome_iff_exists.mp (well_formed_build_module_interface hwf)
   constructor; exists T; and_intros
   · dsimp [build_module_interface]; rw [hbuild,hbuild']; dsimp
-  · dsimp; rw [AssocList.append_find_right]; assumption
-    apply AssocList.contains_none; rw [findInput_iff_contains_interface (m := a)] at hf1 <;> try assumption
+  · dsimp; rw [Std.ExtTreeMap.getElem?_union_of_not_mem_right]; assumption
+    rw [← Std.ExtTreeMap.contains_iff_mem]; rw [findInput_iff_contains_interface (m := a)] at hf1 <;> try assumption
     grind
-  · dsimp; rw [AssocList.append_find_right]; assumption
-    apply AssocList.contains_none; rw [findOutput_iff_contains_interface (m := a)] at hf2 <;> try assumption
+  · dsimp; rw [Std.ExtTreeMap.getElem?_union_of_not_mem_right]; assumption
+    rw [← Std.ExtTreeMap.contains_iff_mem]; rw [findOutput_iff_contains_interface (m := a)] at hf2 <;> try assumption
     grind
 
 omit [DecidableEq Typ] in
@@ -2042,11 +1640,11 @@ theorem well_typed_comm_connect2 {e1 e2 : ExprLow Ident Typ} {c} :
   rw [heq1] at hfi1; rw [heq2] at hfi2
   constructor; exists T; and_intros
   · assumption
-  · rw [AssocList.append_find_right] at hfi1; assumption
-    apply AssocList.contains_none; rw [findInput_iff_contains_interface (m := m1)] at hf1 <;> try assumption
+  · rw [Std.ExtTreeMap.getElem?_union_of_not_mem_right] at hfi1; assumption
+    rw [← Std.ExtTreeMap.contains_iff_mem]; rw [findInput_iff_contains_interface (m := m1)] at hf1 <;> try assumption
     grind
-  · rw [AssocList.append_find_right] at hfi2; assumption
-    apply AssocList.contains_none; rw [findOutput_iff_contains_interface (m := m1)] at hf2 <;> try assumption
+  · rw [Std.ExtTreeMap.getElem?_union_of_not_mem_right] at hfi2; assumption
+    rw [← Std.ExtTreeMap.contains_iff_mem]; rw [findOutput_iff_contains_interface (m := m1)] at hf2 <;> try assumption
     grind
 
 omit [DecidableEq Typ] in
@@ -2089,9 +1687,9 @@ theorem wt_comm_base_ {e e' : ExprLow Ident Typ} {inst typ}:
         cases hcomm; subst_vars
         rw [← well_typed_comm_connect_iff]; assumption
         dsimp [findInput]; rename_i h; obtain ⟨h1, h2⟩ := h
-        simp [AssocList.valsList] at h2 ⊢; grind
+        simp; grind
         dsimp [findOutput]; rename_i h; obtain ⟨h1, h2⟩ := h
-        simp [AssocList.valsList] at h1 ⊢; grind
+        simp; grind
         rw [well_formed_product] at hwf; apply hwf.1
       · split at hcomm <;> try contradiction
         cases hcomm
@@ -2330,35 +1928,11 @@ theorem build_module'_build_module_type {e} :
   obtain ⟨m, hbuild⟩ := wf
   rw [hbuild]; rfl
 
-theorem keysList_unchanged {α} {p : PortMap Ident (InternalPort Ident)} {ins : PortMap Ident α}:
-  (∀ x ∈ AssocList.keysList p, AssocList.contains x ins = false) →
-  (∀ x ∈ AssocList.valsList p, AssocList.contains x ins = false) →
-  AssocList.mapKey (AssocList.bijectivePortRenaming p) ins = ins := by
-  induction ins with
-  | nil => intros; rfl
-  | cons k v xs ih =>
-    intro hkey hval
-    rw [AssocList.mapKey_cons, ih] <;> try assumption
-    · suffices (AssocList.bijectivePortRenaming p k) = k by rw [this]
-      have hin : k ∉ AssocList.keysList p := by
-        intro hin
-        replace hkey := hkey _ hin
-        simp at hkey
-      have hin' : k ∉ AssocList.valsList p := by
-        intro hin
-        replace hkey := hval _ hin
-        simp at hkey
-      simp only [←AssocList.inverse_keysList] at *
-      rw [←AssocList.keysList_find?_isSome_iff,Bool.not_eq_true,Option.isSome_eq_false_iff,Option.isNone_iff_eq_none] at hin hin'
-      apply AssocList.bijectivePortRenaming_eq2 <;> assumption
-    · intro k' hin; specialize hkey _ hin
-      simp only [AssocList.contains, AssocList.any_eq, List.any_eq_false, beq_iff_eq, Prod.forall,
-        AssocList.toList, List.any_cons, Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq] at *
-      cases hkey; assumption
-    · intro k' hin; specialize hval _ hin
-      simp only [AssocList.contains, AssocList.any_eq, List.any_eq_false, beq_iff_eq, Prod.forall,
-        AssocList.toList, List.any_cons, Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq] at *
-      cases hval; assumption
+theorem keys_unchanged {α} {p : PortMap Ident (InternalPort Ident)} {ins : PortMap Ident α}
+    (hk : ∀ x ∈ p.keys, ins.contains x = false) (hv : ∀ x ∈ p.values, ins.contains x = false) :
+    ins.mapKey p.bijectivePortRenaming = ins :=
+  Std.ExtTreeMap.mapKey_eq_self fun i hi => Std.ExtTreeMap.bijectivePortRenaming_of_notMem
+    (fun h => by simp_all [← Std.ExtTreeMap.contains_iff_mem]) (fun h => by simp_all [← Std.ExtTreeMap.contains_iff_mem])
 
 omit [DecidableEq Typ] in
 theorem ensureIOUnmodified_correct {e : ExprLow Ident Typ} {p} :
@@ -2368,32 +1942,32 @@ theorem ensureIOUnmodified_correct {e : ExprLow Ident Typ} {p} :
   intro wf hi1 hi2 ho1 ho2
   generalize h : ([e| e, ε ]) = m; rcases m with ⟨ins, outs, ints, inits⟩
   simp [Module.renamePorts, Module.mapPorts2, Module.mapInputPorts, Module.mapOutputPorts]; and_intros
-  · have hi1' : ∀ x, x ∈ p.input.keysList → ins.contains x = false := by
+  · have hi1' : ∀ x, x ∈ p.input.keys → ins.contains x = false := by
       have : ins = ([e| e, ε ]).inputs := by simp [*]
       subst ins; intro x hcont; rw [←findInput_iff_contains] <;> try assumption
       solve_by_elim
       rw [build_module'_build_module_type]
       exact well_formed_implies_wf wf
-    have hi2' : ∀ x, x ∈ p.input.valsList → ins.contains x = false := by
+    have hi2' : ∀ x, x ∈ p.input.values → ins.contains x = false := by
       have : ins = ([e| e, ε ]).inputs := by simp [*]
       subst ins; intro x hcont; rw [←findInput_iff_contains] <;> try assumption
       solve_by_elim
       rw [build_module'_build_module_type]
       exact well_formed_implies_wf wf
-    apply keysList_unchanged <;> assumption
-  · have hi1' : ∀ x, x ∈ p.output.keysList → outs.contains x = false := by
+    apply keys_unchanged <;> assumption
+  · have hi1' : ∀ x, x ∈ p.output.keys → outs.contains x = false := by
       have : outs = ([e| e, ε ]).outputs := by simp [*]
       subst outs; intro x hcont; rw [←findOutput_iff_contains] <;> try assumption
       solve_by_elim
       rw [build_module'_build_module_type]
       exact well_formed_implies_wf wf
-    have hi2' : ∀ x, x ∈ p.output.valsList → outs.contains x = false := by
+    have hi2' : ∀ x, x ∈ p.output.values → outs.contains x = false := by
       have : outs = ([e| e, ε ]).outputs := by simp [*]
       subst outs; intro x hcont; rw [←findOutput_iff_contains] <;> try assumption
       solve_by_elim
       rw [build_module'_build_module_type]
       exact well_formed_implies_wf wf
-    apply keysList_unchanged <;> assumption
+    apply keys_unchanged <;> assumption
 
 theorem force_replace_eq_replace {e e₁ e₂ : ExprLow Ident Typ} :
     (e.force_replace e₁ e₂).1 = e.replace e₁ e₂ := by
@@ -2521,7 +2095,7 @@ end Refinement
 section ExprLowFoldL
 
 variable {Ident Typ}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 
 theorem build_module_product_foldl {α} {ε} {acc accb} {l : List α} {f : α → ExprLow Ident Typ}:
   (∀ i, i ∈ l → ∃ b, (ExprLow.build_module' ε (f i)) = .some b) →
@@ -2582,92 +2156,8 @@ theorem build_module_connect_foldl {α} {ε : Env Ident Typ} {acc accb} {l : Lis
       rw [haccb]
       dsimp
 
-theorem check_eq_build_module_interface [DecidableEq Typ] {ε : Env Ident Typ} {iexpr iexpr' : ExprLow Ident Typ} {a} :
-  iexpr.check_eq iexpr' →
-  build_module_interface ε iexpr = some a →
-  ∃ b, build_module_interface ε iexpr' = some b ∧ a.inputs.EqExt b.inputs ∧ a.outputs.EqExt b.outputs := by
-  induction iexpr generalizing iexpr' a with
-  | base inst typ =>
-    intro hchk hbmi
-    cases iexpr' <;> try contradiction
-    simp only [check_eq, Bool.decide_and, Bool.and_eq_true, decide_eq_true_eq] at hchk
-    repeat with_reducible cases ‹_ ∧ _›; subst_vars
-    simp only [build_module_interface, Option.map_eq_some_iff, Sigma.exists] at hbmi
-    obtain ⟨a1, b1, hε, modint⟩ := hbmi; subst_vars
-    dsimp [build_module_interface]; rw [hε]; dsimp
-    constructor; and_intros
-    · rfl
-    · rw [Module.renamePorts_EqExt]; apply Batteries.AssocList.EqExt.refl
-      all_goals (constructor <;> solve_by_elim [Batteries.AssocList.EqExt.symm])
-    · rw [Module.renamePorts_EqExt]; apply Batteries.AssocList.EqExt.refl
-      all_goals (constructor <;> solve_by_elim [Batteries.AssocList.EqExt.symm])
-  | connect c e ih =>
-    intro hchk hbuild
-    cases iexpr' <;> try contradiction
-    simp only [check_eq, Bool.decide_and, Bool.and_eq_true, decide_eq_true_eq] at hchk
-    cases hchk; subst_vars
-    rename_i c e' hchk
-    dsimp [build_module_interface] at hbuild
-    rw [Option.bind_eq_some_iff] at hbuild
-    obtain ⟨a1, hbuild, heq⟩ := hbuild
-    cases heq
-    specialize ih hchk hbuild
-    obtain ⟨bmod, hbuild', h1, h2⟩ := ih
-    constructor; and_intros
-    · dsimp [build_module_interface]; rw [hbuild']; rfl
-    · solve_by_elim [AssocList.EqExt_eraseAll]
-    · solve_by_elim [AssocList.EqExt_eraseAll]
-  | product e1 e2 ih1 ih2 =>
-    intro hchk hbuild
-    cases iexpr' <;> try contradiction
-    rename_i e1' e2'
-    simp only [check_eq, Bool.decide_and, Bool.decide_eq_true, Bool.and_eq_true] at hchk
-    obtain ⟨h1, h2⟩ := hchk
-    dsimp [build_module_interface] at hbuild
-    rw [Option.bind_eq_some_iff] at hbuild
-    obtain ⟨a1, heq, hbuild⟩ := hbuild
-    rw [Option.bind_eq_some_iff] at hbuild
-    obtain ⟨a2, heq', hbuild⟩ := hbuild
-    cases hbuild
-    obtain ⟨a1', hbuild1, hext1, hext2⟩ := ih1 h1 heq
-    obtain ⟨a2', hbuild2, hext1', hext2'⟩ := ih2 h2 heq'
-    dsimp [build_module_interface]
-    rw [hbuild1,hbuild2]; dsimp
-    constructor; and_intros
-    · rfl
-    · solve_by_elim [AssocList.EqExt_append]
-    · solve_by_elim [AssocList.EqExt_append]
-
-theorem eq_check_well_typed [DecidableEq Typ] {ε : Env Ident Typ} {iexpr iexpr' : ExprLow Ident Typ} :
-  iexpr.well_typed ε →
-  iexpr.check_eq iexpr' →
-  iexpr'.well_typed ε := by
-  induction iexpr generalizing iexpr' with
-  | base inst typ =>
-    intro hwt hchk
-    cases iexpr' <;> try contradiction
-    constructor
-  | connect c e eih =>
-    intro hwt hchk
-    cases iexpr' <;> try contradiction
-    simp [check_eq] at hchk
-    repeat with_reducible cases ‹_ ∧ _›; subst_vars
-    cases hwt
-    constructor; solve_by_elim
-    rename_i c e' h1 h2 h3
-    obtain ⟨mi, T, hbuild, hf1, hf2⟩ := h3
-    obtain ⟨mi', hbuild', heq1, heq2⟩ := check_eq_build_module_interface h1 hbuild
-    exists mi', T; and_intros
-    · assumption
-    · grind [AssocList.EqExt]
-    · grind [AssocList.EqExt]
-  | product e1 e2 he1 he2 =>
-    intro hw hchk
-    obtain ⟨hw1, hw2⟩ := hw
-    cases iexpr' <;> try contradiction
-    simp only [check_eq, Bool.decide_and, Bool.decide_eq_true, Bool.and_eq_true] at hchk
-    obtain ⟨hchk1, hchk2⟩ := hchk
-    constructor <;> grind
+theorem eq_check_well_typed [DecidableEq Typ] {ε : Env Ident Typ} {iexpr iexpr' : ExprLow Ident Typ}
+    (h : iexpr.well_typed ε) (hc : iexpr.check_eq iexpr') : iexpr'.well_typed ε := check_eq_iff.mp hc ▸ h
 
 theorem replacement_well_typed [DecidableEq Typ] {ε : Env Ident Typ} {iexpr e_new e_pat : ExprLow Ident Typ} :
   iexpr.well_typed ε →
@@ -2789,36 +2279,22 @@ theorem renamePorts_well_typed [DecidableEq Typ] {ε : Env Ident Typ} {iexpr e :
     obtain ⟨mod', hbuild'⟩ := Option.isSome_iff_exists.mp (well_formed_builds_module hwf)
     exists mod'.2.toModuleInterface, T; and_intros
     · solve_by_elim [build_module_build_module_interface]
-    · rw [rename_build_module_eq] at hb1; rotate_left
-      apply AssocList.bijectivePortRenaming_bijective; rotate_left
-      apply AssocList.bijectivePortRenaming_bijective; rotate_left
-      any_goals apply hmap
-      apply well_formed_implies_wf_mapping; assumption
-      apply well_formed_implies_wf_locally; assumption
-      rw [hbuild'] at hb1
+    · rw [rename_build_module_eq (Std.ExtTreeMap.bijectivePortRenaming_bijective (m := l.input))
+        (Std.ExtTreeMap.bijectivePortRenaming_bijective (m := l.output)) (well_formed_implies_wf_mapping hwf)
+        (well_formed_implies_wf_locally hwf) hmap, hbuild'] at hb1
       dsimp [Sigma.map] at hb1; cases hb1
       dsimp [Module.toModuleInterface] at hf1 hf2
-      rw [mapPorts2_mapKey_inputs] at hf1
-      rw [AssocList.find?_mapVal] at hf1
-      rw [AssocList.mapKey_find?] at hf1
-      dsimp [Module.toModuleInterface]
-      rw [AssocList.find?_mapVal]; assumption
-      apply AssocList.bijectivePortRenaming_bijective.injective
-    · rw [rename_build_module_eq] at hb1; rotate_left
-      apply AssocList.bijectivePortRenaming_bijective; rotate_left
-      apply AssocList.bijectivePortRenaming_bijective; rotate_left
-      any_goals apply hmap
-      apply well_formed_implies_wf_mapping; assumption
-      apply well_formed_implies_wf_locally; assumption
-      rw [hbuild'] at hb1
+      simp only [mapPorts2_mapKey_inputs, Std.ExtTreeMap.getElem?_map,
+        Std.ExtTreeMap.getElem?_mapKey Std.ExtTreeMap.bijectivePortRenaming_injective] at hf1
+      simpa [Module.toModuleInterface] using hf1
+    · rw [rename_build_module_eq (Std.ExtTreeMap.bijectivePortRenaming_bijective (m := l.input))
+        (Std.ExtTreeMap.bijectivePortRenaming_bijective (m := l.output)) (well_formed_implies_wf_mapping hwf)
+        (well_formed_implies_wf_locally hwf) hmap, hbuild'] at hb1
       dsimp [Sigma.map] at hb1; cases hb1
       dsimp [Module.toModuleInterface] at hf1 hf2
-      rw [mapPorts2_mapKey_outputs] at hf2
-      rw [AssocList.find?_mapVal] at hf2
-      rw [AssocList.mapKey_find?] at hf2
-      dsimp [Module.toModuleInterface]
-      rw [AssocList.find?_mapVal]; assumption
-      apply AssocList.bijectivePortRenaming_bijective.injective
+      simp only [mapPorts2_mapKey_outputs, Std.ExtTreeMap.getElem?_map,
+        Std.ExtTreeMap.getElem?_mapKey Std.ExtTreeMap.bijectivePortRenaming_injective] at hf2
+      simpa [Module.toModuleInterface] using hf2
   | product e1 e2 he1 he2 =>
     intro hwf hrename hwt
     obtain ⟨iexpr1', iexpr2', hmap, h1, h2⟩ := mapPorts2_unfold_product hrename; subst_vars
@@ -2844,36 +2320,22 @@ theorem renamePorts_well_typed2' [DecidableEq Typ] {ε : Env Ident Typ} {iexpr e
     obtain ⟨mod', hb1⟩ := Option.isSome_iff_exists.mp (well_formed_builds_module hwf)
     exists mod'.2.toModuleInterface, T; and_intros
     · solve_by_elim [build_module_build_module_interface]
-    · rw [rename_build_module_eq] at hb1; rotate_left
-      apply AssocList.bijectivePortRenaming_bijective; rotate_left
-      apply AssocList.bijectivePortRenaming_bijective; rotate_left
-      any_goals apply hmap
-      apply well_formed_implies_wf_mapping; assumption
-      apply well_formed_implies_wf_locally; assumption
-      rw [hbuild'] at hb1
+    · rw [rename_build_module_eq (Std.ExtTreeMap.bijectivePortRenaming_bijective (m := l.input))
+        (Std.ExtTreeMap.bijectivePortRenaming_bijective (m := l.output)) (well_formed_implies_wf_mapping (well_formed_connect.mp hwf'))
+        (well_formed_implies_wf_locally (well_formed_connect.mp hwf')) hmap, hbuild'] at hb1
       dsimp [Sigma.map] at hb1; cases hb1
       dsimp [Module.toModuleInterface]
-      rw [mapPorts2_mapKey_inputs]
-      rw [AssocList.find?_mapVal]
-      rw [AssocList.mapKey_find?]
-      dsimp [Module.toModuleInterface] at hf1 hf2
-      grind [AssocList.find?_mapVal]
-      apply AssocList.bijectivePortRenaming_bijective.injective
-    · rw [rename_build_module_eq] at hb1; rotate_left
-      apply AssocList.bijectivePortRenaming_bijective; rotate_left
-      apply AssocList.bijectivePortRenaming_bijective; rotate_left
-      any_goals apply hmap
-      apply well_formed_implies_wf_mapping; assumption
-      apply well_formed_implies_wf_locally; assumption
-      rw [hbuild'] at hb1
+      simp only [mapPorts2_mapKey_inputs, Std.ExtTreeMap.getElem?_map,
+        Std.ExtTreeMap.getElem?_mapKey Std.ExtTreeMap.bijectivePortRenaming_injective]
+      simpa [Module.toModuleInterface] using hf1
+    · rw [rename_build_module_eq (Std.ExtTreeMap.bijectivePortRenaming_bijective (m := l.input))
+        (Std.ExtTreeMap.bijectivePortRenaming_bijective (m := l.output)) (well_formed_implies_wf_mapping (well_formed_connect.mp hwf'))
+        (well_formed_implies_wf_locally (well_formed_connect.mp hwf')) hmap, hbuild'] at hb1
       dsimp [Sigma.map] at hb1; cases hb1
       dsimp [Module.toModuleInterface]
-      rw [mapPorts2_mapKey_outputs]
-      rw [AssocList.find?_mapVal]
-      rw [AssocList.mapKey_find?]
-      dsimp [Module.toModuleInterface] at hf1 hf2
-      grind [AssocList.find?_mapVal]
-      apply AssocList.bijectivePortRenaming_bijective.injective
+      simp only [mapPorts2_mapKey_outputs, Std.ExtTreeMap.getElem?_map,
+        Std.ExtTreeMap.getElem?_mapKey Std.ExtTreeMap.bijectivePortRenaming_injective]
+      simpa [Module.toModuleInterface] using hf2
   | product e1 e2 he1 he2 =>
     intro hwf' hwf hrename hwt
     obtain ⟨iexpr1', iexpr2', hmap, h1, h2⟩ := mapPorts2_unfold_product hrename; subst_vars
@@ -2989,48 +2451,37 @@ theorem build_module_connect_foldr {α} {ε : Env Ident Typ} {acc accb} {l : Lis
   = List.foldr (λ i acc => ⟨acc.1, acc.2.connect' (f i).output (f i).input⟩) (ExprLow.build_module ε acc) l := by
     sorry
 
-axiom AssocList.bijectivePortRenaming_inverse {α} [DecidableEq α] {i : AssocList α α} {x} :
-  i.invertible → i.bijectivePortRenaming x ∈ i.keysList → x ∈ i.valsList
-
 theorem build_module_interface'_unique {ε : Env Ident Typ} {e mi x y} :
   e.well_formed ε →
   build_module_interface' ε e = some mi →
-  mi.inputs.find? x = some y →
-  x ∈ e.valsList.1 := by
+  mi.inputs[x]? = some y →
+  x ∈ e.values.1 := by
   induction e generalizing mi x y with
   | base inst typ =>
-    dsimp [valsList, well_formed, build_module_interface', Module.toModuleInterface]; intro h1 h2 h3; split at h1 <;> try contradiction
+    dsimp [values, well_formed, build_module_interface', Module.toModuleInterface]; intro h1 h2 h3; split at h1 <;> try contradiction
     rename_i _ _ heq; rw [heq] at h2; dsimp at h2; cases h2
     simp at h1
-    dsimp at *
-    rw [AssocList.find?_mapVal] at h3
-    rw [show x = (AssocList.bijectivePortRenaming inst.input (AssocList.bijectivePortRenaming inst.input x)) by rw [AssocList.bijectivePortRenaming_involutive]] at h3
-    rw [AssocList.mapKey_find?] at h3
-    obtain ⟨m, h3', h4'⟩ := Option.map_eq_some_iff.mp h3
-    have h5 := AssocList.keysList_find (by rw [h3']; rfl)
-    have h6 : ((AssocList.bijectivePortRenaming inst.input x) ∈ inst.input.keysList) := by
-      grind [List.Perm.mem_iff]
-    -- unfold AssocList.bijectivePortRenaming at h6
-    -- rw [h1.2.2.1] at h6; dsimp at h6
-    apply AssocList.bijectivePortRenaming_inverse; apply h1.2.2.1; assumption; apply AssocList.bijectivePortRenaming_bijective.1
+    rw [← Std.ExtTreeMap.mem_mapKey_bijectivePortRenaming h1.2.2.1 h1.1]
+    simp only [Std.ExtTreeMap.getElem?_map, Option.map_eq_some_iff] at h3
+    grind [Std.ExtTreeMap.mem_iff_isSome_getElem?]
   | product e1 e2 he1 he2 =>
-    simp [well_formed, -AssocList.find?_eq]; intro hwf1 hwf2 hbuild hfind
+    simp [well_formed]; intro hwf1 hwf2 hbuild hfind
     have ⟨v1, v2, h1, h2, h3, h4⟩ := ExprLow.build_module_interface'_product hbuild
-    dsimp [valsList]
+    dsimp [values]
     rw [h3] at hfind
-    grind [AssocList.append_find?2]
+    grind [Std.ExtTreeMap.getElem?_union]
   | connect c e ih =>
-    simp [well_formed, -AssocList.find?_eq]; intro hwf hbuild hfind
+    simp [well_formed]; intro hwf hbuild hfind
     have hbuild' := ExprLow.build_module_interface'_connect hbuild
-    dsimp [valsList]; grind
+    dsimp [values]; grind
 
-theorem build_module_interface_build_module_interface' {ε} {e : ExprLow Ident Typ} {mi mi' x T} :
+theorem build_module_interface_build_module_interface' {ε} {e : ExprLow Ident Typ} {mi mi'} {x : InternalPort Ident} {T : Type} :
   e.well_formed ε →
-  e.unique_valsList →
+  e.unique_values →
   e.build_module_interface ε = some mi →
-  mi.inputs.find? x = some T →
+  mi.inputs[x]? = some T →
   e.build_module_interface' ε = some mi' →
-  mi'.inputs.find? x = some T := by
+  mi'.inputs[x]? = some T := by
   induction e generalizing mi mi' with
   | base inst typ => dsimp [build_module_interface, build_module_interface']; grind
   | connect c e ih =>
@@ -3042,7 +2493,7 @@ theorem build_module_interface_build_module_interface' {ε} {e : ExprLow Ident T
     dsimp at *
     rw [h1] at hbuild; dsimp at hbuild; cases hbuild
     apply ih <;> try assumption
-    apply Batteries.AssocList.find?_eraseAll; assumption
+    grind [Std.ExtTreeMap.getElem?_erase_eq_ite]
   | product e1 e2 he1 he2 =>
     intro hwf hvals h1 h2 h3
     have h1_2 := build_module_interface_product h1
@@ -3053,18 +2504,19 @@ theorem build_module_interface_build_module_interface' {ε} {e : ExprLow Ident T
     dsimp at h2
     have ⟨mi'', hbuild''⟩ := build_module_interface_build_module_interface'' h1'
     have ⟨mi''', hbuild'''⟩ := build_module_interface_build_module_interface'' h2'
-    dsimp [unique_valsList, valsList] at *
+    dsimp [unique_values, values] at *
     rw [hbuild'', hbuild'''] at h3; dsimp at h3; cases h3
-    rcases Batteries.AssocList.append_find?2 h2 with hfind | ⟨hfind1, hfind2⟩
-    · grind [well_formed_product, Batteries.AssocList.append_find_left, Batteries.AssocList.append_find_right]
+    rw [Std.ExtTreeMap.getElem?_union, Option.or_eq_some_iff] at h2
+    rcases h2 with hfind | ⟨hfind1, hfind2⟩
+    · grind [well_formed_product, Std.ExtTreeMap.getElem?_union]
     · dsimp;
-      cases h: (Batteries.AssocList.find? x mi''.inputs)
-      · grind [well_formed_product, Batteries.AssocList.append_find_left, Batteries.AssocList.append_find_right]
-      · have ⟨val', h5⟩ : ∃ val, Batteries.AssocList.find? x mi'''.inputs = some val := by grind [well_formed_product]
+      cases h: (mi''.inputs[x]?)
+      · grind [well_formed_product, Std.ExtTreeMap.getElem?_union]
+      · have ⟨val', h5⟩ : ∃ val, mi'''.inputs[x]? = some val := by grind [well_formed_product]
         have h' := List.nodup_append.mp hvals.1
         have ⟨h1, h2, h3⟩ := h'
-        have hx1 : x ∈ e1.valsList.1 := by grind [build_module_interface'_unique, well_formed_product]
-        have hx1 : x ∈ e2.valsList.1 := by grind [build_module_interface'_unique, well_formed_product]
+        have hx1 : x ∈ e1.values.1 := by grind [build_module_interface'_unique, well_formed_product]
+        have hx1 : x ∈ e2.values.1 := by grind [build_module_interface'_unique, well_formed_product]
         grind
 
 theorem well_typed_well_typed' {ε} {e : ExprLow Ident Typ} :

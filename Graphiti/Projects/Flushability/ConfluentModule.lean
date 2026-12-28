@@ -15,7 +15,7 @@ public import Mathlib.Tactic
 namespace Graphiti
 
 variable {Ident S: Type _}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 variable (mod: Module Ident S)
 
 section Confluence

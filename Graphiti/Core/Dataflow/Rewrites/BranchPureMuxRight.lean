@@ -23,7 +23,7 @@ Additionally, it checks that none of the nodes between the branch/mux pair inclu
 any types.  The assumption is that `out1` from the fork feeds the `in2` of the branch, and `out2` feeds the mux.
 -/
 def matchAllNodes : Pattern String (String × Nat) 0 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s branch_inst (pmap, branch_typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (branch_inst, pmap, branch_typ) => do
        if s.isSome then return s
 
        -- Find the branch
@@ -48,7 +48,7 @@ def matchAllNodes : Pattern String (String × Nat) 0 := fun g => do
 
        -- Check if there are any additional branches and muxes in the region
        unless nodes.all (λ x =>
-         match g.modules.find? x with
+         match g.modules.lookup x with
          | .some (_, typ) => !"branch" == typ.1 && !"mux" == typ.1
          | .none => false
        )
@@ -68,7 +68,7 @@ def matchPreAndPost : Pattern String (String × Nat) 0 := fun g => do
   return ([n, p], #v[])
 
 def matcherEmpty : Pattern String (String × Nat) 3 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s branch_inst (pmap, branch_typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (branch_inst, pmap, branch_typ) => do
        if s.isSome then return s
 
        -- Find the branch
@@ -152,7 +152,7 @@ def rhs : ExprHigh String (String × Nat) := [graph|
 def rhs_extract := (rhs M).extract ["branch", "mux", "fork", "pure"] |>.get rfl
 @[drunfold_defs]
 def rhsLower := (rhs_extract M).fst.lower_TR.get rfl
-def findRhs mod := (rhs_extract 0).fst.modules.find? mod |>.map Prod.fst
+def findRhs mod := (rhs_extract 0).fst.modules.lookup mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) :=
   { abstractions := [],

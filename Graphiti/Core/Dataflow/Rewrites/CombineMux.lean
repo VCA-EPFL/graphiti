@@ -29,7 +29,7 @@ def findUpperForkInput (g : ExprHigh String (String × Nat)) (nn : NextNode Stri
     return nextFork
 
 def matcher : Pattern String (String × Nat) 3 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s inst (pmap, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (inst, pmap, typ) => do
       if s.isSome then return s
       unless typ.1 = "fork2" do return none
 
@@ -115,7 +115,7 @@ def rhs : ExprHigh String (String × Nat) := [graph|
 def rhs_extract := (rhs M).extract ["mux", "joinT", "joinF", "split"] |>.get rfl
 @[drunfold_defs]
 def rhsLower := (rhs_extract M).fst.lower_TR.get rfl
-def findRhs mod := (rhs_extract 0).fst.modules.find? mod |>.map Prod.fst
+def findRhs mod := (rhs_extract 0).fst.modules.lookup mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) :=
   { abstractions := [],

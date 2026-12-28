@@ -62,7 +62,7 @@ def cccfg' := ((codeToCCCFG prog.code).toOption.get!).standardiseNames |>.get!
 
 /-- Replace the instruction of the node `n5`. -/
 def replaceN5 (i : Instruction) : ExprHigh String DFGandCFG :=
-  { GCD.gcdCFG with modules := GCD.gcdCFG.modules.mapVal fun k v => if k = "n5" then (v.1, .cfg i) else v }
+  { GCD.gcdCFG with modules := GCD.gcdCFG.modules.map fun (k, v) => (k, if k = "n5" then (v.1, .cfg i) else v) }
 
 #guard check (replaceN5 (.Iop .Omod [4, 5] 4 4))
 /- The wrong number of arguments. -/
@@ -129,7 +129,7 @@ def withCode (entrypoint : Node) (code : List (String × Instruction)) : Functio
 def countLowered (p : DFGandCFG → Bool) (f : Function) : Option Nat := do
   let g ← f.toCFG.toOption
   let g ← resToOption (lowerToDFG noOracle g |>.run { (default : RewriteState String DFGandCFG) with log_graphs := false })
-  return g.modules.toList.countP (p ·.2.2)
+  return g.modules.countP (p ·.2.2)
 
 /-- A loop `while (r1 != 0) { body }` for every body, and then `r9 = r2; return r9`. -/
 def loops (bodies : List (List (Operation × List Reg × Reg))) : Function :=

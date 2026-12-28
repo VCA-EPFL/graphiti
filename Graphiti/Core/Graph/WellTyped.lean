@@ -15,12 +15,12 @@ public import Graphiti.Core.Graph.ExprLow
 
 namespace Graphiti
 
-structure ModuleInterface (Ident) where
+structure ModuleInterface (Ident) [Key Ident] where
   inputs : PortMap Ident Type
   outputs : PortMap Ident Type
 
-def Module.toModuleInterface {S Ident} (m : Module Ident S) : ModuleInterface Ident :=
-  ⟨m.inputs.mapVal (λ k v => v.1), m.outputs.mapVal (λ k v => v.1)⟩
+def Module.toModuleInterface {S Ident} [Key Ident] (m : Module Ident S) : ModuleInterface Ident :=
+  ⟨m.inputs.map (λ k v => v.1), m.outputs.map (λ k v => v.1)⟩
 
 namespace ExprLow
 
@@ -29,7 +29,7 @@ section BuildModule
 universe i t
 variable {Ident : Type i}
 variable {Typ : Type t}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 -- variable [DecidableEq Typ]
 
 variable (ε : Env Ident Typ)
@@ -39,11 +39,11 @@ def build_module_interface : ExprLow Ident Typ → Option (ModuleInterface Ident
   (ε e).map (λ mod => (mod.2.renamePorts i).toModuleInterface)
 | .connect c e =>
   e.build_module_interface >>= λ mi =>
-  pure ⟨mi.inputs.eraseAll c.input, mi.outputs.eraseAll c.output⟩
+  pure ⟨mi.inputs.erase c.input, mi.outputs.erase c.output⟩
 | product e₁ e₂ =>
   e₁.build_module_interface >>= λ m₁ =>
   e₂.build_module_interface >>= λ m₂ =>
-  pure ⟨m₁.inputs ++ m₂.inputs, m₁.outputs ++ m₂.outputs⟩
+  pure ⟨m₂.inputs ∪ m₁.inputs, m₂.outputs ∪ m₁.outputs⟩
 
 def build_module_interface' : ExprLow Ident Typ → Option (ModuleInterface Ident)
 | .base i e =>
@@ -53,7 +53,7 @@ def build_module_interface' : ExprLow Ident Typ → Option (ModuleInterface Iden
 | product e₁ e₂ =>
   e₁.build_module_interface' >>= λ m₁ =>
   e₂.build_module_interface' >>= λ m₂ =>
-  pure ⟨m₁.inputs ++ m₂.inputs, m₁.outputs ++ m₂.outputs⟩
+  pure ⟨m₂.inputs ∪ m₁.inputs, m₂.outputs ∪ m₁.outputs⟩
 
 def well_typed : ExprLow Ident Typ → Prop
 | .base i e => True
@@ -61,8 +61,8 @@ def well_typed : ExprLow Ident Typ → Prop
   e.well_typed
   ∧ ∃ mi T,
       e.build_module_interface ε = .some mi
-      ∧ mi.inputs.find? c.input = .some T
-      ∧ mi.outputs.find? c.output = .some T
+      ∧ mi.inputs[c.input]? = .some T
+      ∧ mi.outputs[c.output]? = .some T
 | product e₁ e₂ => e₁.well_typed ∧ e₂.well_typed
 
 def well_typed'' (m : ModuleInterface Ident) : ExprLow Ident Typ → Prop
@@ -70,38 +70,38 @@ def well_typed'' (m : ModuleInterface Ident) : ExprLow Ident Typ → Prop
 | .connect c e =>
   e.well_typed'' m
   ∧ ∃ T,
-      m.inputs.find? c.input = .some T
-      ∧ m.outputs.find? c.output = .some T
+      m.inputs[c.input]? = .some T
+      ∧ m.outputs[c.output]? = .some T
 | product e₁ e₂ => e₁.well_typed'' m ∧ e₂.well_typed'' m
 
 def well_typed' e :=
   ∃ mi, e.build_module_interface' ε = some mi ∧ well_typed'' mi e
 
-def valsList : ExprLow Ident Typ → List (InternalPort Ident) × List (InternalPort Ident)
-| base inst typ => (inst.input.valsList, inst.output.valsList)
-| product e1 e2 => let e1' := e1.valsList; let e2' := e2.valsList; (e1'.1 ++ e2'.1, e1'.2 ++ e2'.2)
-| connect c e => e.valsList
+def values : ExprLow Ident Typ → List (InternalPort Ident) × List (InternalPort Ident)
+| base inst typ => (inst.input.values, inst.output.values)
+| product e1 e2 => let e1' := e1.values; let e2' := e2.values; (e1'.1 ++ e2'.1, e1'.2 ++ e2'.2)
+| connect c e => e.values
 
-def unique_valsList (e : ExprLow Ident Typ) := e.valsList.1.Nodup ∧ e.valsList.2.Nodup
+def unique_values (e : ExprLow Ident Typ) := e.values.1.Nodup ∧ e.values.2.Nodup
 
 variable {ε}
 
 theorem build_module_interface_product {e1 e2 : ExprLow Ident Typ} {m} :
   (e1.product e2).build_module_interface ε = some m →
   ∃ m1 m2, e1.build_module_interface ε = some m1 ∧ e2.build_module_interface ε = some m2
-           ∧ m.inputs = m1.inputs ++ m2.inputs ∧ m.outputs = m1.outputs ++ m2.outputs := by
+           ∧ m.inputs = m2.inputs ∪ m1.inputs ∧ m.outputs = m2.outputs ∪ m1.outputs := by
   dsimp [build_module_interface]; grind [Option.bind_eq_some_iff]
 
 theorem build_module_interface_connect {e : ExprLow Ident Typ} {c} {m} :
   (e.connect c).build_module_interface ε = some m →
   ∃ m', e.build_module_interface ε = some m'
-        ∧ m.inputs = m'.inputs.eraseAll c.input ∧ m.outputs = m'.outputs.eraseAll c.output := by
+        ∧ m.inputs = m'.inputs.erase c.input ∧ m.outputs = m'.outputs.erase c.output := by
   dsimp [build_module_interface]; grind [Option.bind_eq_some_iff]
 
 theorem build_module_interface'_product {e1 e2 : ExprLow Ident Typ} {m} :
   (e1.product e2).build_module_interface' ε = some m →
   ∃ m1 m2, e1.build_module_interface' ε = some m1 ∧ e2.build_module_interface' ε = some m2
-           ∧ m.inputs = m1.inputs ++ m2.inputs ∧ m.outputs = m1.outputs ++ m2.outputs := by
+           ∧ m.inputs = m2.inputs ∪ m1.inputs ∧ m.outputs = m2.outputs ∪ m1.outputs := by
   dsimp [build_module_interface']; grind [Option.bind_eq_some_iff]
 
 theorem build_module_interface'_connect {e : ExprLow Ident Typ} {c} {m} :
@@ -135,7 +135,7 @@ namespace ExprHigh
 section WellTyped
 
 variable {Ident Typ}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 variable [DecidableEq Typ]
 
 variable (ε : Env Ident Typ)

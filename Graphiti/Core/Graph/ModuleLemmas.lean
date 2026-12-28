@@ -7,20 +7,18 @@ Authors: Yann Herklotz
 module
 
 public import Graphiti.Core.Graph.Module
-public import Graphiti.Core.AssocList.Bijective
+public import Graphiti.Core.TreeMap.Lemmas
 
 public import Mathlib.Tactic.Convert
 public import Mathlib.Logic.Function.Basic
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti
 
-structure Disjoint {Ident S T} [DecidableEq Ident] (mod1 : Module Ident S) (mod2 : Module Ident T) : Prop where
-  inputs_disjoint : mod1.inputs.disjoint_keys mod2.inputs
-  outputs_disjoint : mod1.outputs.disjoint_keys mod2.outputs
+structure Disjoint {Ident S T} [Key Ident] (mod1 : Module Ident S) (mod2 : Module Ident T) : Prop where
+  inputs_disjoint : mod1.inputs.disjointKeys mod2.inputs
+  outputs_disjoint : mod1.outputs.disjointKeys mod2.outputs
 
 section Match
 
@@ -30,7 +28,7 @@ in `Prop` even though it seems to be accepted.
 -/
 
 variable {Ident}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 variable {I S}
 
 /--
@@ -38,10 +36,10 @@ Match two interfaces of two modules, which implies that the types of all the
 input and output rules match.
 -/
 class MatchInterface (imod : Module Ident I) (smod : Module Ident S) : Prop where
-  inputs_present ident :
-    (imod.inputs.find? ident).isSome = (smod.inputs.find? ident).isSome
-  outputs_present ident :
-    (imod.outputs.find? ident).isSome = (smod.outputs.find? ident).isSome
+  inputs_present (ident : InternalPort Ident) :
+    (imod.inputs[ident]? : Option (RelIO I)).isSome = (smod.inputs[ident]? : Option (RelIO S)).isSome
+  outputs_present (ident : InternalPort Ident) :
+    (imod.outputs[ident]? : Option (RelIO I)).isSome = (smod.outputs[ident]? : Option (RelIO S)).isSome
   input_types ident : (imod.inputs.getIO ident).1 = (smod.inputs.getIO ident).1
   output_types ident : (imod.outputs.getIO ident).1 = (smod.outputs.getIO ident).1
 
@@ -50,32 +48,17 @@ private theorem option_map_fst_eq_iff {A B} {a : Option (RelIO A)} {b : Option (
       a.isSome = b.isSome ∧ (a.getD ⟨PUnit, fun _ _ _ => False⟩).1 = (b.getD ⟨PUnit, fun _ _ _ => False⟩).1 := by
   cases a <;> cases b <;> simp
 
-theorem MatchInterface_simpler {imod : Module Ident I} {smod : Module Ident S} :
-  (∀ ident, (imod.inputs.mapVal (λ _ => Sigma.fst)).find? ident = (smod.inputs.mapVal (λ _ => Sigma.fst)).find? ident) →
-  (∀ ident, (imod.outputs.mapVal (λ _ => Sigma.fst)).find? ident = (smod.outputs.mapVal (λ _ => Sigma.fst)).find? ident) →
-  MatchInterface imod smod := by
-  intro h1 h2
-  simp only [AssocList.find?_mapVal, option_map_fst_eq_iff] at h1 h2
-  refine ⟨fun i => (h1 i).1, fun i => (h2 i).1, fun i => (h1 i).2, fun i => (h2 i).2⟩
-
-theorem MatchInterface_simpler2 {imod : Module Ident I} {smod : Module Ident S} {ident} :
-  MatchInterface imod smod →
-  (imod.inputs.mapVal (λ _ => Sigma.fst)).find? ident = (smod.inputs.mapVal (λ _ => Sigma.fst)).find? ident
-  ∧ (imod.outputs.mapVal (λ _ => Sigma.fst)).find? ident = (smod.outputs.mapVal (λ _ => Sigma.fst)).find? ident := by
-  rintro ⟨h1, h2, h3, h4⟩
-  simp only [PortMap.getIO] at h3 h4
-  simp only [AssocList.find?_mapVal, option_map_fst_eq_iff]
-  grind
-
-theorem MatchInterface_simpler_iff {imod : Module Ident I} {smod : Module Ident S} :
-  MatchInterface imod smod ↔
-  (∀ ident, (imod.inputs.mapVal (λ _ => Sigma.fst)).find? ident = (smod.inputs.mapVal (λ _ => Sigma.fst)).find? ident
-  ∧ (imod.outputs.mapVal (λ _ => Sigma.fst)).find? ident = (smod.outputs.mapVal (λ _ => Sigma.fst)).find? ident) := by
+/-- Two interfaces match if the ports have the same types. -/
+theorem MatchInterface_iff {imod : Module Ident I} {smod : Module Ident S} :
+    MatchInterface imod smod ↔
+      imod.inputs.map (λ _ => Sigma.fst) = smod.inputs.map (λ _ => Sigma.fst) ∧
+      imod.outputs.map (λ _ => Sigma.fst) = smod.outputs.map (λ _ => Sigma.fst) := by
+  simp only [Std.ExtTreeMap.ext_getElem?_iff, Std.ExtTreeMap.getElem?_map, option_map_fst_eq_iff]
   constructor
-  · intro h ident; apply MatchInterface_simpler2 h
-  · intro ha; apply MatchInterface_simpler (fun i => (ha i).1) (fun i => (ha i).2)
+  · rintro ⟨h1, h2, h3, h4⟩; exact ⟨fun i => ⟨h1 i, h3 i⟩, fun i => ⟨h2 i, h4 i⟩⟩
+  · rintro ⟨h1, h2⟩; exact ⟨fun i => (h1 i).1, fun i => (h2 i).1, fun i => (h1 i).2, fun i => (h2 i).2⟩
 
-instance : MatchInterface (@Module.empty Ident S) (Module.empty I) :=
+instance : MatchInterface (@Module.empty Ident _ S) (Module.empty I) :=
   ⟨ fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl ⟩
 
 instance {m : Module Ident S} : MatchInterface m m :=
@@ -84,7 +67,7 @@ instance {m : Module Ident S} : MatchInterface m m :=
 theorem MatchInterface_EqExt {S} {imod imod' : Module Ident S} :
   imod.EqExt imod' → MatchInterface imod imod' := by
   rintro ⟨Hinp, Hout, -, -⟩
-  constructor <;> intro i <;> simp only [PortMap.getIO, Hinp i, Hout i]
+  constructor <;> intro i <;> simp only [Hinp, Hout]
 
 theorem MatchInterface_transitive {I J S} {imod : Module Ident I} {smod : Module Ident S} (jmod : Module Ident J) :
   MatchInterface imod jmod →
@@ -108,43 +91,18 @@ theorem MatchInterface_symmetric {I S} {imod : Module Ident I} (smod : Module Id
 instance MatchInterface_connect {I S} {o i} {imod : Module Ident I} {smod : Module Ident S}
          [mm : MatchInterface imod smod]
          : MatchInterface (imod.connect' o i) (smod.connect' o i) := by
-  simp only [MatchInterface_simpler_iff] at *
-  intro ident
-  simp only [Module.connect', AssocList.eraseAll_map_comm]
-  by_cases h1 : ident = i <;> by_cases h2 : ident = o <;> simp_all [AssocList.find?_eraseAll_neq, -AssocList.find?_eq]
+  rw [MatchInterface_iff] at mm ⊢
+  simp only [Module.connect', Std.ExtTreeMap.map_erase, mm, and_self]
 
-private theorem getIO_mapVal_append_liftL {S S'} {a : PortMap Ident (RelIO S)} {b : PortMap Ident (RelIO S')} {ident}
-    (h : a.contains ident) :
-    PortMap.getIO (a.mapVal (fun _ => Module.liftL) ++ b.mapVal (fun _ => Module.liftR)) ident = Module.liftL (a.getIO ident) := by
-  obtain ⟨x, hx⟩ := AssocList.contains_find?_iff.mpr h
-  simp [PortMap.getIO, AssocList.append_find_left, AssocList.find?_mapVal, hx, -AssocList.find?_eq, -AssocList.find?_map_comm]
-
-private theorem getIO_mapVal_append_liftR {S S'} {a : PortMap Ident (RelIO S)} {b : PortMap Ident (RelIO S')} {ident}
-    (h : ¬ a.contains ident) :
-    PortMap.getIO (a.mapVal (fun _ => Module.liftL) ++ b.mapVal (fun _ => Module.liftR)) ident = Module.liftR (b.getIO ident) := by
-  unfold PortMap.getIO
-  rw [AssocList.append_find_right _ _ (by simp only [AssocList.find?_mapVal, AssocList.contains_none h, Option.map_none])]
-  simp only [AssocList.find?_mapVal]
-  cases b.find? ident <;> simp [Module.liftR]
-
-private theorem getIO_mapVal_append_fst {S S'} {a : PortMap Ident (RelIO S)} {b : PortMap Ident (RelIO S')} {ident} :
-    (PortMap.getIO (a.mapVal (fun _ => Module.liftL) ++ b.mapVal (fun _ => Module.liftR)) ident).fst =
-      if a.contains ident then (a.getIO ident).fst else (b.getIO ident).fst := by
-  split <;> simp [getIO_mapVal_append_liftL, getIO_mapVal_append_liftR, Module.liftL, Module.liftR, *, -AssocList.contains_eq]
-
-private theorem find?_isSome_eq_contains {α β} [DecidableEq α] {m : AssocList α β} {k} :
-    (m.find? k).isSome = m.contains k :=
-  Bool.eq_iff_iff.mpr AssocList.contains_find?_isSome_iff
+private theorem isSome_eq_contains {α} {m : PortMap Ident α} {k} : (m[k]?).isSome = m.contains k :=
+  Std.ExtTreeMap.contains_eq_isSome_getElem?.symm
 
 theorem MatchInterface_product {I J S T} {imod : Module Ident I} {tmod : Module Ident T}
          {smod : Module Ident S} (jmod : Module Ident J) [inst1 : MatchInterface imod tmod]
          [inst2 : MatchInterface smod jmod] :
          MatchInterface (imod.product smod) (tmod.product jmod) := by
-  obtain ⟨i1, o1, it1, ot1⟩ := inst1
-  obtain ⟨i2, o2, it2, ot2⟩ := inst2
-  simp only [find?_isSome_eq_contains] at i1 o1 i2 o2
-  constructor <;> intro ident <;> simp only [Module.product, AssocList.lift_append, find?_isSome_eq_contains,
-    AssocList.contains_append, AssocList.contains_mapval, getIO_mapVal_append_fst, *]
+  simp only [MatchInterface_iff, Module.product, Std.ExtTreeMap.map_union, Std.ExtTreeMap.map_map] at *
+  exact ⟨congrArg₂ _ inst2.1 inst1.1, congrArg₂ _ inst2.2 inst1.2⟩
 
 instance MatchInterface_product_instance {I J S T} {imod : Module Ident I} {tmod : Module Ident T}
          {smod : Module Ident S} (jmod : Module Ident J) [MatchInterface imod tmod]
@@ -154,64 +112,42 @@ instance MatchInterface_product_instance {I J S T} {imod : Module Ident I} {tmod
 theorem match_interface_inputs_contains {I S} {imod : Module Ident I} {smod : Module Ident S}
   [MatchInterface imod smod] {k}:
   imod.inputs.contains k ↔ smod.inputs.contains k := by
-  simp only [← AssocList.contains_find?_isSome_iff, ‹MatchInterface imod smod›.inputs_present k]
+  simp only [← isSome_eq_contains, ‹MatchInterface imod smod›.inputs_present k]
 
 theorem match_interface_outputs_contains {I S} {imod : Module Ident I} {smod : Module Ident S}
   [MatchInterface imod smod] {k}:
   imod.outputs.contains k ↔ smod.outputs.contains k := by
-  simp only [← AssocList.contains_find?_isSome_iff, ‹MatchInterface imod smod›.outputs_present k]
+  simp only [← isSome_eq_contains, ‹MatchInterface imod smod›.outputs_present k]
 
 theorem MatchInterface_mapInputPorts {I S} {imod : Module Ident I}
          {smod : Module Ident S} [inst : MatchInterface imod smod] {f} :
          Function.Bijective f →
          MatchInterface (imod.mapInputPorts f) (smod.mapInputPorts f) := by
-  simp only [MatchInterface_simpler_iff] at *
-  intro hf ident
-  have hinj := hf.injective
-  have hbij := (Function.bijective_iff_existsUnique f).mp hf ident
-  obtain ⟨ha, hb1, hb2⟩ := hbij; subst ident
-  obtain ⟨h1, h2⟩ := inst ha; obtain ⟨h1', h2'⟩ := inst (f ha); clear inst
-  and_intros <;> (simp (disch := assumption) only [Module.mapInputPorts, AssocList.find?_mapVal, AssocList.mapKey_find?] at *; assumption)
+  simp only [MatchInterface_iff, Module.mapInputPorts] at *
+  intro hf; simp only [Std.ExtTreeMap.map_mapKey hf.injective, inst, and_self]
 
 theorem MatchInterface_mapOutputPorts {I S} {imod : Module Ident I}
          {smod : Module Ident S} [inst : MatchInterface imod smod] {f} :
          Function.Bijective f →
          MatchInterface (imod.mapOutputPorts f) (smod.mapOutputPorts f) := by
-  simp only [MatchInterface_simpler_iff] at *
-  intro hf ident
-  have hinj := hf.injective
-  have hbij := (Function.bijective_iff_existsUnique f).mp hf ident
-  obtain ⟨ha, hb1, hb2⟩ := hbij; subst ident
-  obtain ⟨h1, h2⟩ := inst ha; obtain ⟨h1', h2'⟩ := inst (f ha); clear inst
-  and_intros <;> (simp (disch := assumption) only [Module.mapOutputPorts, AssocList.find?_mapVal, AssocList.mapKey_find?] at *; assumption)
+  simp only [MatchInterface_iff, Module.mapOutputPorts] at *
+  intro hf; simp only [Std.ExtTreeMap.map_mapKey hf.injective, inst, and_self]
 
 instance MatchInterface_product_associative {I S J} {imod : Module Ident I} {smod : Module Ident S} {jmod : Module Ident J} : MatchInterface (imod.product (smod.product jmod)) ((imod.product smod).product jmod) := by
-  constructor <;> intro ident <;> simp only [Module.product, AssocList.lift_append, find?_isSome_eq_contains,
-    AssocList.contains_append, AssocList.contains_mapval, getIO_mapVal_append_fst, Bool.or_assoc]
-  all_goals repeat' split
-  all_goals simp_all [-AssocList.contains_eq]
+  simp [MatchInterface_iff, Module.product, Std.ExtTreeMap.map_union, Std.ExtTreeMap.map_map, Std.ExtTreeMap.union_assoc,
+    Module.liftL, Module.liftR]
 
 instance MatchInterface_product_associative' {I S J} {imod : Module Ident I} {smod : Module Ident S} {jmod : Module Ident J}
   : MatchInterface ((imod.product smod).product jmod) (imod.product (smod.product jmod))
   := MatchInterface_symmetric _ MatchInterface_product_associative
 
-private theorem disjoint_keys_contains {α β γ} [DecidableEq α] {a : AssocList α β} {b : AssocList α γ} {i}
-    (h : a.disjoint_keys b) (ha : a.contains i) : ¬ b.contains i := by
-  obtain ⟨x, hx⟩ := AssocList.contains_find?_iff.mpr ha
-  simp [← AssocList.contains_find?_isSome_iff, AssocList.disjoint_keys_find_some h hx, -AssocList.contains_eq, -AssocList.find?_eq]
-
-private theorem getIO_fst_of_not_contains {S} {m : PortMap Ident (RelIO S)} {ident} (h : ¬ m.contains ident) :
-    (m.getIO ident).fst = PUnit := by
-  simp [PortMap.getIO_none _ _ (AssocList.contains_none h)]
-
 theorem MatchInterface_product_commutative {I S} {imod : Module Ident I} {smod : Module Ident S}
   (h : Disjoint imod smod)
   : MatchInterface (imod.product smod) (smod.product imod) := by
   obtain ⟨hl, hr⟩ := h
-  constructor <;> intro ident <;> simp only [Module.product, AssocList.lift_append, find?_isSome_eq_contains,
-    AssocList.contains_append, AssocList.contains_mapval, getIO_mapVal_append_fst, Bool.or_comm]
-  all_goals split <;> split <;>
-    simp_all [disjoint_keys_contains hl, disjoint_keys_contains hr, getIO_fst_of_not_contains, -AssocList.contains_eq]
+  simp only [MatchInterface_iff, Module.product, Std.ExtTreeMap.map_union, Std.ExtTreeMap.map_map, Module.liftL, Module.liftR]
+  constructor <;> apply Std.ExtTreeMap.union_comm_of_disjointKeys <;>
+    simp only [Std.ExtTreeMap.disjointKeys_iff, Std.ExtTreeMap.contains_map] at * <;> grind
 
 end Match
 
@@ -296,7 +232,7 @@ section Refinementφ
 variable {I : Type _}
 variable {S : Type _}
 variable {Ident : Type _}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 
 variable (imod : Module Ident I)
 variable (smod : Module Ident S)
@@ -354,59 +290,35 @@ theorem smod_eq_in {f} {ident} : (smod.mapInputPorts f).outputs.getIO ident = sm
 theorem imod_eq_out {f} {ident} : (imod.mapOutputPorts f).inputs.getIO ident = imod.inputs.getIO ident := rfl
 theorem smod_eq_out {f} {ident} : (smod.mapOutputPorts f).inputs.getIO ident = smod.inputs.getIO ident := rfl
 
-theorem product_take_right_in {ident} {J} {imod₂ : Module Ident J}:
-  imod.inputs.find? ident = none →
-  (imod.product imod₂).inputs.getIO ident = liftR (imod₂.inputs.getIO ident) := by
-  intros;
-  dsimp [product, PortMap.getIO]
-  cases hinps₂ : imod₂.inputs.find? ident
-  · rw [AssocList.append_find_right] <;> simp only [AssocList.find?_mapVal, *]; dsimp [liftR]
-    congr; simp
-    rfl
-  · rw [AssocList.append_find_right] <;> simp only [AssocList.find?_mapVal, *]; dsimp [liftR]; rfl
+theorem product_take_right_in {ident} {J} {imod₂ : Module Ident J} (h : imod.inputs[ident]? = none) :
+    (imod.product imod₂).inputs.getIO ident = liftR (imod₂.inputs.getIO ident) := getIO_product_liftR (by simpa using h)
 
-theorem product_take_right_out {ident} {J} {imod₂ : Module Ident J}:
-  imod.outputs.find? ident = none →
-  (imod.product imod₂).outputs.getIO ident = liftR (imod₂.outputs.getIO ident) := by
-  intros;
-  dsimp [product, PortMap.getIO]
-  cases hinps₂ : imod₂.outputs.find? ident
-  · rw [AssocList.append_find_right] <;> simp only [AssocList.find?_mapVal, *]; dsimp [liftR]
-    congr; simp
-    rfl
-  · rw [AssocList.append_find_right] <;> simp only [AssocList.find?_mapVal, *]; dsimp [liftR]; rfl
+theorem product_take_right_out {ident} {J} {imod₂ : Module Ident J} (h : imod.outputs[ident]? = none) :
+    (imod.product imod₂).outputs.getIO ident = liftR (imod₂.outputs.getIO ident) := getIO_product_liftR (by simpa using h)
 
-theorem product_take_left_in {ident} {J} {imod₂ : Module Ident J} {v}:
-  imod.inputs.find? ident = some v →
-  (imod.product imod₂).inputs.getIO ident = liftL v := by
-  intros ha;
-  dsimp [product, PortMap.getIO]
-  rw [AssocList.append_find_left (by simp only [AssocList.find?_mapVal, ha]; rfl)]
-  rfl
+theorem product_take_left_in {ident} {J} {imod₂ : Module Ident J} {v} (h : imod.inputs[ident]? = some v) :
+    (imod.product imod₂).inputs.getIO ident = liftL v :=
+  (getIO_product_liftL (by simp [Std.ExtTreeMap.contains_eq_isSome_getElem?, h])).trans (by simp [PortMap.getIO, h])
 
-theorem product_take_left_out {ident} {J} {imod₂ : Module Ident J} {v}:
-  imod.outputs.find? ident = some v →
-  (imod.product imod₂).outputs.getIO ident = liftL v := by
-  intros ha;
-  dsimp [product, PortMap.getIO]
-  rw [AssocList.append_find_left (by simp only [AssocList.find?_mapVal, ha]; rfl)]
-  rfl
+theorem product_take_left_out {ident} {J} {imod₂ : Module Ident J} {v} (h : imod.outputs[ident]? = some v) :
+    (imod.product imod₂).outputs.getIO ident = liftL v :=
+  (getIO_product_liftL (by simp [Std.ExtTreeMap.contains_eq_isSome_getElem?, h])).trans (by simp [PortMap.getIO, h])
 
 private theorem product_inputs_getIO_left_fst {J K} {m₁ : Module Ident J} {m₂ : Module Ident K} {ident}
     (h : m₁.inputs.contains ident) : ((m₁.product m₂).inputs.getIO ident).fst = (m₁.inputs.getIO ident).fst :=
-  congrArg Sigma.fst (getIO_mapVal_append_liftL h)
+  congrArg Sigma.fst (getIO_product_liftL h)
 
 private theorem product_inputs_getIO_right_fst {J K} {m₁ : Module Ident J} {m₂ : Module Ident K} {ident}
     (h : ¬ m₁.inputs.contains ident) : ((m₁.product m₂).inputs.getIO ident).fst = (m₂.inputs.getIO ident).fst :=
-  congrArg Sigma.fst (getIO_mapVal_append_liftR h)
+  congrArg Sigma.fst (getIO_product_liftR h)
 
 private theorem product_outputs_getIO_left_fst {J K} {m₁ : Module Ident J} {m₂ : Module Ident K} {ident}
     (h : m₁.outputs.contains ident) : ((m₁.product m₂).outputs.getIO ident).fst = (m₁.outputs.getIO ident).fst :=
-  congrArg Sigma.fst (getIO_mapVal_append_liftL h)
+  congrArg Sigma.fst (getIO_product_liftL h)
 
 private theorem product_outputs_getIO_right_fst {J K} {m₁ : Module Ident J} {m₂ : Module Ident K} {ident}
     (h : ¬ m₁.outputs.contains ident) : ((m₁.product m₂).outputs.getIO ident).fst = (m₂.outputs.getIO ident).fst :=
-  congrArg Sigma.fst (getIO_mapVal_append_liftR h)
+  congrArg Sigma.fst (getIO_product_liftR h)
 
 /-- Executing an input rule of a product executes the rule of the module that owns the port. -/
 private theorem product_inputs_getIO_snd {J K} {m₁ : Module Ident J} {m₂ : Module Ident K} {ident} {s s' : J × K} {v} :
@@ -416,8 +328,8 @@ private theorem product_inputs_getIO_snd {J K} {m₁ : Module Ident J} {m₂ : M
       else
         (m₂.inputs.getIO ident).snd s.2 (cast (product_inputs_getIO_right_fst h) v) s'.2 ∧ s.1 = s'.1 := by
   split
-  · rw [PortMap.rw_rule_execution (a := (m₁.product m₂).inputs.getIO ident) (getIO_mapVal_append_liftL ‹_›)]; rfl
-  · rw [PortMap.rw_rule_execution (a := (m₁.product m₂).inputs.getIO ident) (getIO_mapVal_append_liftR ‹_›)]; rfl
+  · rw [PortMap.rw_rule_execution (a := (m₁.product m₂).inputs.getIO ident) (getIO_product_liftL ‹_›)]; rfl
+  · rw [PortMap.rw_rule_execution (a := (m₁.product m₂).inputs.getIO ident) (getIO_product_liftR ‹_›)]; rfl
 
 /-- Executing an output rule of a product executes the rule of the module that owns the port. -/
 private theorem product_outputs_getIO_snd {J K} {m₁ : Module Ident J} {m₂ : Module Ident K} {ident} {s s' : J × K} {v} :
@@ -427,44 +339,44 @@ private theorem product_outputs_getIO_snd {J K} {m₁ : Module Ident J} {m₂ : 
       else
         (m₂.outputs.getIO ident).snd s.2 (cast (product_outputs_getIO_right_fst h) v) s'.2 ∧ s.1 = s'.1 := by
   split
-  · rw [PortMap.rw_rule_execution (a := (m₁.product m₂).outputs.getIO ident) (getIO_mapVal_append_liftL ‹_›)]; rfl
-  · rw [PortMap.rw_rule_execution (a := (m₁.product m₂).outputs.getIO ident) (getIO_mapVal_append_liftR ‹_›)]; rfl
+  · rw [PortMap.rw_rule_execution (a := (m₁.product m₂).outputs.getIO ident) (getIO_product_liftL ‹_›)]; rfl
+  · rw [PortMap.rw_rule_execution (a := (m₁.product m₂).outputs.getIO ident) (getIO_product_liftR ‹_›)]; rfl
 
 private theorem product_inputs_contains {J K} {m₁ : Module Ident J} {m₂ : Module Ident K} {ident} :
     (m₁.product m₂).inputs.contains ident = (m₁.inputs.contains ident || m₂.inputs.contains ident) := by
-  simp only [product, AssocList.lift_append, AssocList.contains_append, AssocList.contains_mapval]
+  simp only [product, Std.ExtTreeMap.contains_union, Std.ExtTreeMap.contains_map, Bool.or_comm]
 
 private theorem product_outputs_contains {J K} {m₁ : Module Ident J} {m₂ : Module Ident K} {ident} :
     (m₁.product m₂).outputs.contains ident = (m₁.outputs.contains ident || m₂.outputs.contains ident) := by
-  simp only [product, AssocList.lift_append, AssocList.contains_append, AssocList.contains_mapval]
+  simp only [product, Std.ExtTreeMap.contains_union, Std.ExtTreeMap.contains_map, Bool.or_comm]
 
 omit mm in
 theorem rule_product_associative_input {J} (jmod : Module Ident J) {i₁ i₂ i₃} {new_i new_s new_j} {ident} {v}:
   ((imod.product (smod.product jmod)).inputs.getIO ident).snd (i₁, i₂, i₃) v (new_i, new_s, new_j) →
   (((imod.product smod).product jmod).inputs.getIO ident).snd ((i₁, i₂), i₃) ((MatchInterface.input_types ident).mp v) ((new_i, new_s), new_j) := by
   by_cases h1 : imod.inputs.contains ident <;> by_cases h2 : smod.inputs.contains ident <;>
-    simp_all [product_inputs_getIO_snd, product_inputs_contains, -AssocList.contains_eq]
+    simp_all [product_inputs_getIO_snd, product_inputs_contains, -Std.ExtTreeMap.contains_iff_mem]
 
 omit mm in
 theorem rule_product_associative_output {J} (jmod : Module Ident J) {i₁ i₂ i₃} {new_i new_s new_j} {ident} {v}:
   ((imod.product (smod.product jmod)).outputs.getIO ident).snd (i₁, i₂, i₃) v (new_i, new_s, new_j) →
   (((imod.product smod).product jmod).outputs.getIO ident).snd ((i₁, i₂), i₃) ((MatchInterface.output_types ident).mp v) ((new_i, new_s), new_j) := by
   by_cases h1 : imod.outputs.contains ident <;> by_cases h2 : smod.outputs.contains ident <;>
-    simp_all [product_outputs_getIO_snd, product_outputs_contains, -AssocList.contains_eq]
+    simp_all [product_outputs_getIO_snd, product_outputs_contains, -Std.ExtTreeMap.contains_iff_mem]
 
 omit mm in
 theorem rule_product_associative'_input {J} (jmod : Module Ident J) {i₁ i₂ i₃} {new_i new_s new_j} {ident} {v}:
   (((imod.product smod).product jmod).inputs.getIO ident).snd ((i₁, i₂), i₃) v ((new_i, new_s), new_j) →
   ((imod.product (smod.product jmod)).inputs.getIO ident).snd (i₁, i₂, i₃) ((MatchInterface.input_types ident).mp v) (new_i, new_s, new_j) := by
   by_cases h1 : imod.inputs.contains ident <;> by_cases h2 : smod.inputs.contains ident <;>
-    simp_all [product_inputs_getIO_snd, product_inputs_contains, -AssocList.contains_eq]
+    simp_all [product_inputs_getIO_snd, product_inputs_contains, -Std.ExtTreeMap.contains_iff_mem]
 
 omit mm in
 theorem rule_product_associative'_output {J} (jmod : Module Ident J) {i₁ i₂ i₃} {new_i new_s new_j} {ident} {v}:
   (((imod.product smod).product jmod).outputs.getIO ident).snd ((i₁, i₂), i₃) v ((new_i, new_s), new_j) →
   ((imod.product (smod.product jmod)).outputs.getIO ident).snd (i₁, i₂, i₃) ((MatchInterface.output_types ident).mp v) (new_i, new_s, new_j) := by
   by_cases h1 : imod.outputs.contains ident <;> by_cases h2 : smod.outputs.contains ident <;>
-    simp_all [product_outputs_getIO_snd, product_outputs_contains, -AssocList.contains_eq]
+    simp_all [product_outputs_getIO_snd, product_outputs_contains, -Std.ExtTreeMap.contains_iff_mem]
 
 omit mm in
 theorem rule_product_commutative_input {i₁ i₂} {mid_i mid_s} {ident} {v} (h : Disjoint imod smod) :
@@ -474,7 +386,7 @@ theorem rule_product_commutative_input {i₁ i₂} {mid_i mid_s} {ident} {v} (h 
   intro _ rule
   simp only [product_inputs_getIO_snd] at rule ⊢
   by_cases h1 : imod.inputs.contains ident
-  · have h2 := disjoint_keys_contains h.1 h1
+  · have h2 := Std.ExtTreeMap.disjointKeys_iff.mp h.1 _ h1
     simp only [h1, h2, ↓reduceDIte, Bool.false_eq_true] at rule ⊢
     simpa [cast_cast] using rule
   · simp only [h1, ↓reduceDIte, Bool.false_eq_true] at rule ⊢
@@ -491,7 +403,7 @@ theorem rule_product_commutative_output {i₁ i₂} {mid_i mid_s} {ident} {v} (h
   intro _ rule
   simp only [product_outputs_getIO_snd] at rule ⊢
   by_cases h1 : imod.outputs.contains ident
-  · have h2 := disjoint_keys_contains h.2 h1
+  · have h2 := Std.ExtTreeMap.disjointKeys_iff.mp h.2 _ h1
     simp only [h1, h2, ↓reduceDIte, Bool.false_eq_true] at rule ⊢
     simpa [cast_cast] using rule
   · simp only [h1, ↓reduceDIte, Bool.false_eq_true] at rule ⊢
@@ -524,10 +436,10 @@ theorem refines_φ_reflexive_ext imod' (h : imod.EqExt imod') (mm := MatchInterf
   obtain ⟨Hl, Hr, Hint, -⟩ := h
   refine ⟨?_, ?_, ?_⟩
   · intro ident mid_i v hrule
-    rw [PortMap.rw_rule_execution (PortMap.EqExt_getIO Hl ident)] at hrule
+    rw [PortMap.rw_rule_execution (congrArg (PortMap.getIO · ident) Hl)] at hrule
     refine ⟨mid_i, mid_i, hrule, .done _, rfl⟩
   · intro ident mid_i v hrule
-    rw [PortMap.rw_rule_execution (PortMap.EqExt_getIO Hr ident)] at hrule
+    rw [PortMap.rw_rule_execution (congrArg (PortMap.getIO · ident) Hr)] at hrule
     refine ⟨init_i, mid_i, .done _, hrule, rfl⟩
   · intro r mid_i hr hrule
     refine ⟨mid_i, .step _ _ _ _ (Hint.mem_iff.mp hr) hrule (.done _), rfl⟩
@@ -585,7 +497,7 @@ section Refinement
 variable {I : Type _}
 variable {S : Type _}
 variable {Ident : Type _}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 
 variable (imod : Module Ident I)
 variable (smod : Module Ident S)
@@ -795,20 +707,20 @@ theorem refines_φ_connect [MatchInterface imod smod] {φ i o} :
   · intro ident mid_i v hrule
     by_cases h : ident = i
     · exfalso; apply PortMap.getIO_not_contained_false hrule
-      simpa [connect', h] using AssocList.eraseAll_not_contains2 imod.inputs i
-    · rw [PortMap.rw_rule_execution (a := (imod.connect' o i).inputs.getIO ident) (PortMap.getIO_eraseAll_neq h)] at hrule
+      simpa [connect', h] using PortMap.rule_contains hrule
+    · rw [PortMap.rw_rule_execution (a := (imod.connect' o i).inputs.getIO ident) (PortMap.getIO_erase_neq h)] at hrule
       obtain ⟨a, b, hsa, hex, hφ⟩ := hin _ _ _ hrule
       refine ⟨a, b, ?_, existSR_cons _ _ hex, hφ⟩
-      rw [PortMap.rw_rule_execution (a := (smod.connect' o i).inputs.getIO ident) (PortMap.getIO_eraseAll_neq h)]
+      rw [PortMap.rw_rule_execution (a := (smod.connect' o i).inputs.getIO ident) (PortMap.getIO_erase_neq h)]
       simpa [cast_cast] using hsa
   · intro ident mid_i v hrule
     by_cases h : ident = o
     · exfalso; apply PortMap.getIO_not_contained_false hrule
-      simpa [connect', h] using AssocList.eraseAll_not_contains2 imod.outputs o
-    · rw [PortMap.rw_rule_execution (a := (imod.connect' o i).outputs.getIO ident) (PortMap.getIO_eraseAll_neq h)] at hrule
+      simpa [connect', h] using PortMap.rule_contains hrule
+    · rw [PortMap.rw_rule_execution (a := (imod.connect' o i).outputs.getIO ident) (PortMap.getIO_erase_neq h)] at hrule
       obtain ⟨a, b, hex, hsb, hφ⟩ := hout _ _ _ hrule
       refine ⟨a, b, existSR_cons _ _ hex, ?_, hφ⟩
-      rw [PortMap.rw_rule_execution (a := (smod.connect' o i).outputs.getIO ident) (PortMap.getIO_eraseAll_neq h)]
+      rw [PortMap.rw_rule_execution (a := (smod.connect' o i).outputs.getIO ident) (PortMap.getIO_erase_neq h)]
       simpa [cast_cast] using hsb
   · intro rule mid_i hmem hrule
     simp only [connect', List.mem_cons] at hmem
@@ -841,9 +753,9 @@ theorem refines_φ_mapInputPorts {I S} {imod : Module Ident I} {smod : Module Id
   intro ident mid_i v hrule
   obtain ⟨ident', rfl⟩ := h.surjective ident
   have hi : (imod.mapInputPorts f).inputs.getIO (f ident') = imod.inputs.getIO ident' := by
-    simp only [mapInputPorts, PortMap.getIO, AssocList.mapKey_find? h.injective]
+    simp only [mapInputPorts, PortMap.getIO, Std.ExtTreeMap.getElem?_mapKey h.injective]
   have hs : (smod.mapInputPorts f).inputs.getIO (f ident') = smod.inputs.getIO ident' := by
-    simp only [mapInputPorts, PortMap.getIO, AssocList.mapKey_find? h.injective]
+    simp only [mapInputPorts, PortMap.getIO, Std.ExtTreeMap.getElem?_mapKey h.injective]
   rw [PortMap.rw_rule_execution hi] at hrule
   obtain ⟨a, b, hsa, hex, hφ⟩ := hin _ _ _ hrule
   refine ⟨a, b, ?_, hex, hφ⟩
@@ -867,9 +779,9 @@ theorem refines_φ_mapOutputPorts {I S} {imod : Module Ident I} {smod : Module I
   intro ident mid_i v hrule
   obtain ⟨ident', rfl⟩ := h.surjective ident
   have hi : (imod.mapOutputPorts f).outputs.getIO (f ident') = imod.outputs.getIO ident' := by
-    simp only [mapOutputPorts, PortMap.getIO, AssocList.mapKey_find? h.injective]
+    simp only [mapOutputPorts, PortMap.getIO, Std.ExtTreeMap.getElem?_mapKey h.injective]
   have hs : (smod.mapOutputPorts f).outputs.getIO (f ident') = smod.outputs.getIO ident' := by
-    simp only [mapOutputPorts, PortMap.getIO, AssocList.mapKey_find? h.injective]
+    simp only [mapOutputPorts, PortMap.getIO, Std.ExtTreeMap.getElem?_mapKey h.injective]
   rw [PortMap.rw_rule_execution hi] at hrule
   obtain ⟨a, b, hex, hsb, hφ⟩ := hout _ _ _ hrule
   refine ⟨a, b, hex, ?_, hφ⟩
@@ -896,7 +808,7 @@ theorem refines_mapPorts2 {I S} {imod : Module Ident I} {smod : Module Ident S} 
 theorem refines_renamePorts {I S} {imod : Module Ident I} {smod : Module Ident S} {p} :
   imod ⊑ smod →
   imod.renamePorts p ⊑ smod.renamePorts p := by
-  intro Href; apply refines_mapPorts2 AssocList.bijectivePortRenaming_bijective AssocList.bijectivePortRenaming_bijective Href
+  intro Href; apply refines_mapPorts2 Std.ExtTreeMap.bijectivePortRenaming_bijective Std.ExtTreeMap.bijectivePortRenaming_bijective Href
 
 theorem refines_eq' {imod : TModule Ident} {smod : TModule Ident} :
   imod = smod → imod.snd ⊑ smod.snd := by
@@ -919,7 +831,7 @@ theorem equivalent_reflexive {I} {imod : Module Ident I} : imod ≡ imod := by
 
 end Refinement
 
-variable {Ident}
+variable {Ident} [Key Ident]
 variable {α : Type _}
 variable {β : Type _ → Type _}
 
@@ -958,7 +870,7 @@ abbrev acc_io (S : Type _) := PortMap Ident (RelIO S)
 abbrev acc_init (S : Type _) := S → Prop
 
 @[simp] abbrev foldl_int {α} := dep_foldl (α := α) (β := acc_int)
-@[simp] abbrev foldl_io {α} := dep_foldl (α := α) (β := @acc_io Ident)
+@[simp] abbrev foldl_io {α} := dep_foldl (α := α) (β := acc_io (Ident := Ident))
 @[simp] abbrev foldl_init {α} := dep_foldl (α := α) (β := acc_init)
 
 theorem foldl_acc_plist_2 (acc : TModule Ident) (l : List α) (f : Type _ → α → Type _)
@@ -992,7 +904,7 @@ theorem foldl_acc_plist_2 (acc : TModule Ident) (l : List α) (f : Type _ → α
       | cons hd tl HR => simp only [List.foldl_cons, HR]
 
 @[simp] abbrev foldr_int {α} := dep_foldr (α := α) (β := acc_int)
-@[simp] abbrev foldr_io {α} := dep_foldr (α := α) (β := @acc_io Ident)
+@[simp] abbrev foldr_io {α} := dep_foldr (α := α) (β := acc_io (Ident := Ident))
 @[simp] abbrev foldr_init {α} := dep_foldr (α := α) (β := acc_init)
 
 theorem foldr_acc_plist_2 (acc : TModule Ident) (l : List α) (f : α → Type _ → Type _)
@@ -1034,17 +946,12 @@ theorem foldr_acc_plist_2 (acc : TModule Ident) (l : List α) (f : α → Type _
 
 variable [DecidableEq Ident]
 
-theorem erase_decide_map {Ident δ S} [DecidableEq Ident] {l : PortMap Ident (RelIO S)} {f : δ → (InternalPort Ident)}
-  {hd : δ} {tl : List δ} {hdup : (hd :: tl).Nodup} {hfInj : Function.Injective f} :
-  (PortMap.getIO (AssocList.eraseAllP (λ k v => decide (k ∈ List.map f tl)) l) (f hd))
-  = PortMap.getIO l (f hd)
-  := by
-  unfold PortMap.getIO
-  rw [AssocList.find?_eraseAllP_false]
-  simp only [List.mem_map, decide_eq_false_iff_not, not_exists, not_and]
-  intro _ x hx heq
-  rw [hfInj heq] at hx
-  simp_all [List.nodup_cons]
+theorem getIO_filter_notMem {Ident δ S} [Key Ident] [DecidableEq Ident] {l : PortMap Ident (RelIO S)} {f : δ → InternalPort Ident}
+    {hd : δ} {tl : List δ} (hdup : (hd :: tl).Nodup) (hf : Function.Injective f) :
+    PortMap.getIO (l.filter fun k _ => k ∉ List.map f tl) (f hd) = PortMap.getIO l (f hd) := by
+  have : f hd ∉ List.map f tl := by simp_all [hf.eq_iff]
+  simp only [PortMap.getIO, Std.ExtTreeMap.getElem?_filter_eq, this, not_false_eq_true, decide_true]
+  cases l[f hd]? <;> simp [Option.filter]
 
 theorem foldr_connect' (l : List α) (acc : TModule Ident) (f g : α → InternalPort Ident)
   (hfInj : Function.Injective f) (hgInj : Function.Injective g) (Hdup : l.Nodup) :
@@ -1052,8 +959,8 @@ theorem foldr_connect' (l : List α) (acc : TModule Ident) (f g : α → Interna
   = ⟨
       acc.1,
       {
-        inputs := AssocList.eraseAllP (λ k v => k ∈ List.map g l) acc.2.inputs,
-        outputs := AssocList.eraseAllP (λ k v => k ∈ List.map f l) acc.2.outputs,
+        inputs := acc.2.inputs.filter (λ k _ => k ∉ List.map g l),
+        outputs := acc.2.outputs.filter (λ k _ => k ∉ List.map f l),
         internals :=
           List.foldr
             (λ i acc' => connect'' (acc.2.outputs.getIO (f i)).2 (acc.2.inputs.getIO (g i)).2 :: acc')
@@ -1062,20 +969,20 @@ theorem foldr_connect' (l : List α) (acc : TModule Ident) (f g : α → Interna
       }
     ⟩ := by
   induction l generalizing acc with
-  | nil => simpa
+  | nil => simp
   | cons hd tl HR =>
     dsimp; rw [HR]; dsimp [Module.connect']; congr 2
-    · rw [AssocList.eraseAll_eraseAllP]; congr; funext k v; grind
-    · rw [AssocList.eraseAll_eraseAllP]; congr; funext k v; grind
-    · rw [erase_decide_map (hdup := Hdup) (hfInj := hfInj), erase_decide_map (hdup := Hdup) (hfInj := hgInj)]
+    · rw [Std.ExtTreeMap.erase_filter]; congr; funext k v; simp
+    · rw [Std.ExtTreeMap.erase_filter]; congr; funext k v; simp
+    · rw [connect''_congr (getIO_filter_notMem Hdup hfInj) (getIO_filter_notMem Hdup hgInj)]
     · simp at Hdup; simpa [Hdup]
 
 @[simp]
-theorem renamePorts_inputs {Ident S} [DecidableEq Ident] {m : Module Ident S} {i}:
+theorem renamePorts_inputs {Ident S} [Key Ident] [DecidableEq Ident] {m : Module Ident S} {i}:
   (m.renamePorts i).inputs = m.inputs.mapKey i.input.bijectivePortRenaming := rfl
 
 @[simp]
-theorem renamePorts_outputs {Ident S} [DecidableEq Ident] {m : Module Ident S} {i}:
+theorem renamePorts_outputs {Ident S} [Key Ident] [DecidableEq Ident] {m : Module Ident S} {i}:
   (m.renamePorts i).outputs = m.outputs.mapKey i.output.bijectivePortRenaming := rfl
 
 end Module

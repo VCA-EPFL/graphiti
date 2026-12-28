@@ -28,8 +28,8 @@ def isNonPure' (typ : String) : Bool :=
   && !"mux".isPrefixOf typ
   && !"branch".isPrefixOf typ
 
-def isNonPure {Ident α} [BEq Ident] (g : ExprHigh Ident (String × α)) (node : Ident) : Bool :=
-  match g.modules.find? node with
+def isNonPure {Ident α} [Key Ident] [BEq Ident] (g : ExprHigh Ident (String × α)) (node : Ident) : Bool :=
+  match g.modules.lookup node with
   | .none => false
   | .some inst => isNonPure' inst.2.1
 
@@ -41,19 +41,19 @@ def isNonPureFork' (typ : String) : Bool :=
   && !"mux".isPrefixOf typ
   && !"branch".isPrefixOf typ
 
-def isNonPureFork {Ident α} [BEq Ident] (g : ExprHigh Ident (String × α)) (node : Ident) : Bool :=
-  match g.modules.find? node with
+def isNonPureFork {Ident α} [Key Ident] [BEq Ident] (g : ExprHigh Ident (String × α)) (node : Ident) : Bool :=
+  match g.modules.lookup node with
   | .none => false
   | .some inst => isNonPureFork' inst.2.1
 
-def nonPureMatcher {Ident α} [BEq Ident] (p : Pattern Ident (String × α) 0) : Pattern Ident (String × α) 0
+def nonPureMatcher {Ident α} [Key Ident] [BEq Ident] (p : Pattern Ident (String × α) 0) : Pattern Ident (String × α) 0
 | g => p g |>.map λ body => (body.1.filter (fun x => isNonPure g x), #v[])
 
-def nonPureForkMatcher {Ident α} [BEq Ident] (p : Pattern Ident (String × α) 0) : Pattern Ident (String × α) 0
+def nonPureForkMatcher {Ident α} [Key Ident] [BEq Ident] (p : Pattern Ident (String × α) 0) : Pattern Ident (String × α) 0
 | g => p g |>.map λ body => (body.1.filter (fun x => isNonPureFork g x), #v[])
 
 def allPattern (f : String → Bool) : Pattern String (String × Nat) 0
-| g => pure (g.modules.filter (λ _ (_, typ) => f typ.1) |>.toList |>.map (·.1), #v[])
+| g => pure (g.modules.filter (λ (_, _, typ) => f typ.1) |>.map (·.1), #v[])
 
 def extractType (s : String) : String :=
   let parts := s.splitOn " "
@@ -62,7 +62,7 @@ def extractType (s : String) : String :=
 def match_node {n : Nat} (extract_type : (String × Nat) → RewriteResultSL (Vector (String × Nat) n)) (nn : String)
     (g : ExprHigh String (String × Nat))
     : RewriteResultSL (List String × Vector (String × Nat) n) := do
-  let (_map, typ) ← ofOption' (.error s!"{decl_name%}: module '{nn}' not found") (g.modules.find? nn)
+  let (_map, typ) ← ofOption' (.error s!"{decl_name%}: module '{nn}' not found") (g.modules.lookup nn)
   let types ← extract_type typ
   return ([nn], types)
 

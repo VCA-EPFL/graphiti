@@ -27,7 +27,7 @@ of every closed region that the pattern describes as a pure node.
 -/
 def normalizeBranches (oracle : Oracle) (rw : RewriteHigh String DFGandCFG) (g : IndexedGraph DFGandCFG) :
     RewriteResult String DFGandCFG (IndexedGraph DFGandCFG) :=
-  let branches := g.graph.modules.toList.filterMap fun (name, _, typ) => if typ matches .dfg (.branch _) then some name else none
+  let branches := g.graph.modules.filterMap fun (name, _, typ) => if typ matches .dfg (.branch _) then some name else none
   runWithPure (generatePure oracle) rw "branch" branches g
 
 /-- Lower a CFG to a DFG: translate the instructions, combine the register accesses, and normalise every

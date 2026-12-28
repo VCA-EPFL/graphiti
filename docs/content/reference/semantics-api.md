@@ -17,11 +17,12 @@ Defined in `Types.lean`.
 | --- | --- |
 | `InstIdent Ident` | `top` for the enclosing module, or `internal (i : Ident)` for a named instance. |
 | `InternalPort Ident` | `inst : InstIdent Ident` and `name : Ident`. An `Ident` coerces to a port with `inst := .top`. |
-| `IdentMap Ident α` | `Batteries.AssocList Ident α`. |
-| `PortMap Ident α` | `Batteries.AssocList (InternalPort Ident) α`. |
+| `Key Ident` | Class for the keys of maps: a type with a lawful order. There are instances for `String`, `Nat`, pairs and ports. |
+| `PortMap Ident α` | `Std.ExtTreeMap (InternalPort Ident) α`. Two port maps with the same entries are equal. |
+| `PortMap.ofList l` | The map with the entries `l`. The last entry of a port wins. |
 | `PortMap.getIO l n` | The rule for port `n`, or `⟨PUnit, fun _ _ _ => False⟩` when `n` is absent. |
 | `PortMapping Ident` | `input` and `output`, both `PortMap Ident (InternalPort Ident)`. Maps a component's ports to wire names. |
-| `PortMapping.hashPortMapping` | Eight hex digits of a hash of the sorted mapping. Used as a node name. |
+| `PortMapping.hashPortMapping` | The hex digits of the 64-bit hash of the mapping. Used as a node name. |
 | `Interface Ident` | Lists of input and output ports. |
 
 ## Modules
@@ -89,7 +90,7 @@ Lemmas used throughout the proofs:
 | --- | --- | --- |
 | `Connection Ident` | `Graph/ExprLow.lean` | `output` and `input`, both `InternalPort Ident`. |
 | `ExprLow Ident Typ` | `Graph/ExprLow.lean` | `base (map : PortMapping Ident) (typ : Typ)`, `product l r`, `connect (c : Connection Ident) e`. |
-| `ExprHigh Ident Typ` | `Graph/ExprHigh.lean` | `modules : IdentMap Ident (PortMapping Ident × Typ)` and `connections : List (Connection Ident)`. |
+| `ExprHigh Ident Typ` | `Graph/ExprHigh.lean` | `modules : List (Ident × PortMapping Ident × Typ)`, whose order `lower` keeps, and `connections : List (Connection Ident)`. |
 | `ExprHigh.lower`, `lower_TR` | `Graph/ExprHigh.lean` | Nest the nodes into products and wrap them in connections. `none` for an empty graph. |
 | `ExprLow.higher_correct f e` | `Graph/ExprHigh.lean` | Back to `ExprHigh`, naming nodes with `f`. `ExprLow.higher` uses `hashPortMapping`. |
 | `ExprHigh.extract g names` | `Graph/ExprHigh.lean` | Splits `g` into the subgraph of `names` with its internal connections, and the rest. |
@@ -111,7 +112,7 @@ Lemmas used throughout the proofs:
 | Name | File | Definition |
 | --- | --- | --- |
 | `Env Ident Typ` | `Graph/Environment.lean` | `Typ → Option (TModule1 Ident)`. |
-| `FinEnv Ident Typ` | `Graph/Environment.lean` | `Batteries.AssocList Typ (TModule1 Ident)`. `FinEnv.toEnv` is lookup. |
+| `FinEnv Ident Typ` | `Graph/Environment.lean` | `Std.ExtTreeMap Typ (TModule1 Ident)`. `FinEnv.toEnv` is lookup, and `ε₂ ∪ ε₁` prefers the entries of `ε₁`. |
 | `Env.union`, `Env.subsetOf`, `Env.independent` | `Graph/Environment.lean` | Left-biased union, inclusion, and disjoint domains. |
 | `FinEnv.max_typeD` | `Graph/Environment.lean` | Largest type number in the environment. |
 | `ExprLow.build_module' ε e` | `Graph/ExprLowLemmas.lean` | The module of `e`: `renamePorts` for `base`, `connect'` for `connect`, `product` for `product`. `none` if a type is missing from `ε`. |

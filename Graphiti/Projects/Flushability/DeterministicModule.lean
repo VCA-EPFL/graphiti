@@ -14,7 +14,7 @@ public import Mathlib.Tactic
 namespace Graphiti
 
   variable {Ident S : Type _}
-  variable [DecidableEq Ident]
+  variable [Key Ident] [DecidableEq Ident]
 
 class DeterministicInputs (mod: Module Ident S) where
   input_deterministic: ∀ ident s₁ v s₂ s₃,

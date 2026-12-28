@@ -20,7 +20,7 @@ namespace Graphiti.LoopRewrite
 open StringModule
 
 def matcher : Pattern String (String × Nat) 8 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s inst (pmap, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (inst, pmap, typ) => do
        if s.isSome then return s
        unless typ.1 == "initBool" do return none
 
@@ -145,39 +145,39 @@ def rewrite : Rewrite String (String × Nat) :=
 /--
 Essentially tagger + join without internal rule
 -/
-@[drunfold_defs] def NatModule.tagger_untagger_val_ghost (TagT : Type 0) [_i: DecidableEq TagT] (T : Type 0) (name := "tagger_untagger_val_ghost") : NatModule (NatModule.Named name (List (TagT × T) × Batteries.AssocList TagT (T × (Nat × T)) × List (T × (Nat × T)))) :=
+@[drunfold_defs] def NatModule.tagger_untagger_val_ghost (TagT : Type 0) [_i: Key TagT] (T : Type 0) (name := "tagger_untagger_val_ghost") : NatModule (NatModule.Named name (List (TagT × T) × Std.ExtTreeMap TagT (T × (Nat × T)) × List (T × (Nat × T)))) :=
   {
-    inputs := [
+    inputs := .ofList [
       -- Complete computation
       -- Models the input of the Cal + Untagger (coming from a previously tagged region)
       (0, ⟨ (TagT × T) × (Nat × T), λ (oldOrder, oldMap, oldVal) ((tag,el), r) (newOrder, newMap, newVal) =>
         -- Tag must be used, but no value ready, otherwise block:
-        (tag ∈ oldOrder.map Prod.fst ∧ oldMap.find? tag = none) ∧
-        newMap = oldMap.cons tag (el, r) ∧ newOrder = oldOrder ∧ newVal = oldVal ⟩),
+        (tag ∈ oldOrder.map Prod.fst ∧ oldMap[tag]? = none) ∧
+        newMap = oldMap.insert tag (el, r) ∧ newOrder = oldOrder ∧ newVal = oldVal ⟩),
       -- Enq a value to be tagged
       -- Models the input of the Tagger (coming from outside)
       (1, ⟨ T, λ (oldOrder, oldMap, oldVal) v (newOrder, newMap, newVal) =>
         newMap = oldMap ∧ newOrder = oldOrder ∧ newVal = oldVal.concat (v, 0, v) ⟩)
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       -- Allocate fresh tag and output with value
       -- Models the output of the Tagger
       (0, ⟨ (TagT × T) × (Nat × T), λ (oldOrder, oldMap, oldVal) ((tag, v), z) (newOrder, newMap, newVal) =>
         -- Tag must be unused otherwise block (alternatively we
         -- could an implication to say undefined behavior):
-        (tag ∉ oldOrder.map Prod.fst ∧ oldMap.find? tag = none) ∧
+        (tag ∉ oldOrder.map Prod.fst ∧ oldMap[tag]? = none) ∧
         newMap = oldMap ∧ newOrder = oldOrder.concat (tag, v) ∧ (v, z) :: newVal = oldVal⟩),
       -- Dequeue + free tag
       -- Models the output of the Cal + Untagger
       (1, ⟨ T, λ (oldorder, oldmap, oldVal) el (neworder, newmap, newVal) =>
         -- tag must be used otherwise, but no value brought, undefined behavior:
-        ∃ tag r, oldorder = tag :: neworder ∧ oldmap.find? tag.fst = some (el, r) ∧
-        newmap = oldmap.eraseAll tag.fst ∧ newVal = oldVal ⟩),
-    ].toAssocList,
-    init_state := λ s => s = ⟨[], Batteries.AssocList.nil, []⟩,
+        ∃ tag r, oldorder = tag :: neworder ∧ oldmap[tag.fst]? = some (el, r) ∧
+        newmap = oldmap.erase tag.fst ∧ newVal = oldVal ⟩),
+    ],
+    init_state := λ s => s = ⟨[], ∅, []⟩,
   }
 
-@[drunfold_defs] def StringModule.tagger_untagger_val_ghost TagT [DecidableEq TagT] T :=
+@[drunfold_defs] def StringModule.tagger_untagger_val_ghost TagT [Key TagT] T :=
   NatModule.tagger_untagger_val_ghost TagT T |>.stringify
 
 def liftF2 {α β γ δ} (f : α -> β × δ) : α × (Nat × γ) -> (β × (Nat × γ)) × δ
@@ -187,7 +187,7 @@ def liftF2 {α β γ δ} (f : α -> β × δ) : α × (Nat × γ) -> (β × (Nat
 
 @[drunfold_defs]
 def ghost_rhs {Data : Type} (DataS : String) (f : Data → Data × Bool)
-    : ExprHigh String String × IdentMap String (TModule1 String) := [graphEnv|
+    : ExprHigh String String × FinEnv String String := [graphEnv|
     i_in [type = "io"];
     o_out [type = "io"];
 
@@ -214,7 +214,7 @@ def ghost_rhs_extract T := @ghost_rhs Unit T (λ _ => default) |>.1
   |>.extract ["tag_split", "tagger", "merge", "branch", "mod"]
   |>.get rfl
 
-def environmentRhsGhost {Data : Type} (DataS : String) (f : Data → Data × Bool): IdentMap String (TModule1 String) := ghost_rhs DataS f |>.snd
+def environmentRhsGhost {Data : Type} (DataS : String) (f : Data → Data × Bool): FinEnv String String := ghost_rhs DataS f |>.snd
 
 @[drunfold_defs]
 def rhsGhostLower (DataS : String):= (@ghost_rhs_extract DataS |>.1).lower_TR.get rfl

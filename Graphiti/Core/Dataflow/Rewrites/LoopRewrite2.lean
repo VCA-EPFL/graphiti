@@ -17,7 +17,7 @@ namespace Graphiti.LoopRewrite2
 open StringModule
 
 def matcher (initNode : Option String) : Pattern String (String × Nat) 6 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s inst (pmap, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (inst, pmap, typ) => do
        if s.isSome then return s
        unless (match initNode with | .some initNode' => inst == initNode' | .none => typ.1 == "initBool") do return none
 
@@ -112,7 +112,7 @@ def rhs : ExprHigh String (String × Nat) := [graph|
 def rhs_extract := (rhs T M).extract ["branch", "tag_split", "mod", "merge", "tagger", "split_tag", "split_bool", "join_tag", "join_bool"] |>.get rfl
 @[drunfold_defs]
 def rhsLower := (rhs_extract T M).fst.lower_TR.get rfl
-def findRhs mod := (rhs_extract #v[0, 0, 0, 0, 0, 0] 0).fst.modules.find? mod |>.map Prod.fst
+def findRhs mod := (rhs_extract #v[0, 0, 0, 0, 0, 0] 0).fst.modules.lookup mod |>.map Prod.fst
 
 def rewrite (initNode : Option String) : Rewrite String (String × Nat) :=
   {

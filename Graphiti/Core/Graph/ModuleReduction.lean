@@ -11,7 +11,7 @@ public import Lean
 public import Mathlib.Tactic.FinCases
 
 public import Graphiti.Core.Tactic
-public import Graphiti.Core.AssocList
+public import Graphiti.Core.TreeMap.Reduce
 public import Graphiti.Core.Graph.Module
 public import Graphiti.Core.Graph.ExprHighLemmas
 
@@ -21,32 +21,30 @@ open Lean.Elab
 open Lean.Elab.Command
 open Lean.Elab.Term
 
-open Batteries (AssocList)
-
 namespace Graphiti.Module
 
-variable {Ident : Type _}
+variable {Ident : Type _} [Key Ident]
 
 def product' {S : Type _} (m1 m2 : Module Ident S) : Module Ident S :=
   {
-    inputs := m1.inputs ++ m2.inputs,
-    outputs := m1.outputs ++ m2.outputs,
+    inputs := m2.inputs ∪ m1.inputs,
+    outputs := m2.outputs ∪ m1.outputs,
     internals := m1.internals ++ m2.internals,
     init_state := λ s => m1.init_state s ∧ m2.init_state s,
   }
 
 def liftLM {S S' : Type _} (m1 : Module Ident S) : Module Ident (S × S') :=
   {
-    inputs := m1.inputs.mapVal (λ _ => Module.liftL)
-    outputs := m1.outputs.mapVal (λ _ => Module.liftL)
+    inputs := m1.inputs.map (λ _ => Module.liftL)
+    outputs := m1.outputs.map (λ _ => Module.liftL)
     internals := m1.internals.map Module.liftL'
     init_state := λ (s1, s2) => m1.init_state s1
   }
 
 def liftRM {S S' : Type _} (m1 : Module Ident S) : Module Ident (S' × S) :=
   {
-    inputs := m1.inputs.mapVal (λ _ => Module.liftR)
-    outputs := m1.outputs.mapVal (λ _ => Module.liftR)
+    inputs := m1.inputs.map (λ _ => Module.liftR)
+    outputs := m1.outputs.map (λ _ => Module.liftR)
     internals := m1.internals.map Module.liftR'
     init_state := λ (s1, s2) => m1.init_state s2
   }
@@ -107,33 +105,27 @@ def cons_internals {S : Type _} (m1 : Module Ident S) (r : S → S → Prop) : M
 
 @[drnorm] theorem product_liftLM_comm {S S' : Type _} {m1 m2 : Module Ident S} :
   (m1.product' m2).liftLM (S' := S') = m1.liftLM.product' m2.liftLM := by
-  simp only [product', liftLM, AssocList.mapVal_append, List.map_append]
+  simp only [product', liftLM, Std.ExtTreeMap.map_union, List.map_append]
 
 @[drnorm] theorem product_liftRM_comm {S S' : Type _} {m1 m2 : Module Ident S} :
   (m1.product' m2).liftRM (S' := S') = m1.liftRM.product' m2.liftRM := by
-  simp only [product', liftRM, AssocList.mapVal_append, List.map_append]
+  simp only [product', liftRM, Std.ExtTreeMap.map_union, List.map_append]
 
 variable [DecidableEq Ident]
 
 def erase_input {S : Type _} (m1 : Module Ident S) (i : InternalPort Ident) : Module Ident S :=
-  { m1 with inputs := m1.inputs.eraseAll i }
+  { m1 with inputs := m1.inputs.erase i }
 
 def erase_output {S : Type _} (m1 : Module Ident S) (o : InternalPort Ident) : Module Ident S :=
-  { m1 with outputs := m1.outputs.eraseAll o }
-
-def erase_inputP (m1 : PortMapping Ident) (i : InternalPort Ident) : PortMapping Ident :=
-  { m1 with input := m1.input.eraseAllVal i }
-
-def erase_outputP (m1 : PortMapping Ident) (o : InternalPort Ident) : PortMapping Ident :=
-  { m1 with output := m1.input.eraseAllVal o }
+  { m1 with outputs := m1.outputs.erase o }
 
 @[drnorm] theorem renamePorts_liftLM_comm {S S' : Type _} {m1 : Module Ident S} {p} :
   (m1.renamePorts p).liftLM (S' := S') = m1.liftLM.renamePorts p := by
-  simp only [renamePorts, liftLM, mapPorts2, mapInputPorts, mapOutputPorts, AssocList.mapVal_mapKey]
+  simp only [renamePorts, liftLM, mapPorts2, mapInputPorts, mapOutputPorts, Std.ExtTreeMap.map_mapKey Std.ExtTreeMap.bijectivePortRenaming_injective]
 
 @[drnorm] theorem renamePorts_liftRM_comm {S S' : Type _} {m1 : Module Ident S} {p} :
   (m1.renamePorts p).liftRM (S' := S') = m1.liftRM.renamePorts p := by
-  simp only [renamePorts, liftRM, mapPorts2, mapInputPorts, mapOutputPorts, AssocList.mapVal_mapKey]
+  simp only [renamePorts, liftRM, mapPorts2, mapInputPorts, mapOutputPorts, Std.ExtTreeMap.map_mapKey Std.ExtTreeMap.bijectivePortRenaming_injective]
 
 theorem connect'_norm {S : Type _} {m : Module Ident S} {o i} :
   m.connect' o i
@@ -147,19 +139,6 @@ theorem connect'_norm {S : Type _} {m : Module Ident S} {o i} :
 
 @[drnorm] theorem erase_input_output {S : Type _} {m : Module Ident S} {o i} :
   (m.erase_input i).erase_output o = (m.erase_output o).erase_input i := rfl
-
-def renameAssocList' {α β γ} [BEq α] (m : AssocList α β) (p : AssocList α γ) : AssocList γ β :=
-  match m with
-  | .nil => .nil
-  | .cons k v xs =>
-    match p.find? k with
-    | .some k' => renameAssocList' xs p |>.cons k' v
-    | .none => renameAssocList' xs p
-
-def renamePorts' {S : Type _} (m : Module Ident S) (p : PortMapping Ident) : Module Ident S :=
-  { m with inputs := renameAssocList' m.inputs p.input
-           outputs := renameAssocList' m.outputs p.output
-  }
 
 def SigmaSnd {a b} := @Sigma.snd a b
 
@@ -175,76 +154,24 @@ namespace Graphiti
 
 open Lean Meta Simp Qq
 
-/--
-Reduce `toString 5` to `"5"`
--/
-@[inline] meta def reduceModuleconnect'Imp (e : Expr) : SimpM Simp.DStep := do
-  -- trace[Meta.Tactic.simp.rewrite] m!"Heyyyy\n{e}\nwhnf: {← withDefault <| Meta.whnf e}"
-  -- let rd ← withDefault <| whnf e
-  -- let rd1 ← withDefault <| reduce <| rd.getArg! 2
-  -- let rd2 ← withDefault <| reduce <| rd.getArg! 3
-  let rdm := e.getArg! 3
-  let rdo ← withDefault <| whnf <| e.getArg! 4
-  let rdi ← withDefault <| whnf <| e.getArg! 5
-  -- unless rdm.isAppOf ``Module.mk do
-  --   trace[Meta.Tactic.simp.rewrite] m!"Heyyyy\n{rdm}"
-  --   return .continue
-  let findo ← mkAppM ``Batteries.AssocList.find? #[rdo, ← mkAppM ``Module.outputs #[rdm]]
-  let ruleo ← withDefault <| whnf findo
-  unless ruleo.isAppOf ``Option.some do
-    trace[Meta.Tactic.simp.debug] m!"Error:\n{findo}\n{rdo}\n{ruleo}"
-    return .continue
-  let findi ← mkAppM ``Batteries.AssocList.find? #[rdi, ← mkAppM ``Module.inputs #[rdm]]
-  let rulei ← withDefault <| whnf findi
-  unless rulei.isAppOf ``Option.some do
-    trace[Meta.Tactic.simp.debug] m!"Error:\n{findi}\n{rdi}\n{rulei}"
-    return .continue
-  let eraseOut ← mkAppM ``Batteries.AssocList.eraseAll #[rdo, ← mkAppM ``Module.outputs #[rdm]]
-  let eraseIn ← mkAppM ``Batteries.AssocList.eraseAll #[rdi, ← mkAppM ``Module.inputs #[rdm]]
-  let consList ← mkAppM ``List.cons #[← mkAppM ``Module.connect'' #[← mkAppM ``Sigma.snd #[ruleo.getArg! 1], ← mkAppM ``Sigma.snd #[rulei.getArg! 1]], ← mkAppM ``Module.internals #[rdm]]
-  let mod ← mkAppM ``Module.mk #[eraseIn, eraseOut, consList, ← mkAppM ``Module.init_state #[rdm]]
-  return .done mod
+/-- Evaluate a term with the kernel, because `Meta.whnf` is too slow for terms that contain maps. -/
+meta def reduceWithKernel : DSimproc := fun e => return .done (← kernelWhnf e)
 
-@[inline] meta def reduceModuleconnect'2Imp (e : Expr) : SimpM Simp.DStep := do
-  -- trace[Meta.Tactic.simp.rewrite] m!"Heyyyy\n{e}\nwhnf: {← withDefault <| Meta.whnf e}"
-  -- let rd ← withDefault <| whnf e
-  -- let rd1 ← withDefault <| reduce <| rd.getArg! 2
-  -- let rd2 ← withDefault <| reduce <| rd.getArg! 3
-  let rdm ← withDefault <| whnf <| e.getArg! 3
-  let rdo ← withDefault <| whnf <| e.getArg! 4
-  let rdi ← withDefault <| whnf <| e.getArg! 5
-  unless rdm.isAppOf ``Module.mk do
-    trace[Meta.Tactic.simp.debug] m!"Error:\n{rdm}"
-    return .continue
-  let findo ← mkAppM ``Batteries.AssocList.find? #[rdo, rdm.getArg! 3]
-  let ruleo ← withDefault <| whnf findo
-  unless ruleo.isAppOf ``Option.some do
-    trace[Meta.Tactic.simp.debug] m!"Error:\n{findo}\n{rdo}\n{ruleo}"
-    return .continue
-  let findi ← mkAppM ``Batteries.AssocList.find? #[rdi, rdm.getArg! 2]
-  let rulei ← withDefault <| whnf findi
-  unless rulei.isAppOf ``Option.some do
-    trace[Meta.Tactic.simp.debug] m!"Error:\n{findi}\n{rdi}\n{rulei}"
-    return .continue
-  let eraseOut ← mkAppM ``Batteries.AssocList.eraseAll #[rdo, rdm.getArg! 3]
-  let eraseIn ← mkAppM ``Batteries.AssocList.eraseAll #[rdi, rdm.getArg! 2]
-  let consList ← mkAppM ``List.cons #[← mkAppM ``Module.connect'' #[← mkAppM ``Sigma.snd #[ruleo.getArg! 1], ← mkAppM ``Sigma.snd #[rulei.getArg! 1]], rdm.getArg! 4]
-  let mod ← mkAppM ``Module.mk #[eraseIn, eraseOut, consList, rdm.getArg! 5]
-  return .done mod
+/-- Evaluate the rule of a port in a concrete map.  `Module.liftL` and `Module.liftR` are left folded. -/
+meta def reducePortMapgetIOImp : DSimproc := fun e => do
+  let e' ← deltaExpand e (· == ``PortMap.getIO)
+  let_expr Option.getD _ m default := e'.headBeta | return .continue
+  let some r ← evalFind? m | return .continue
+  match_expr r with
+  | Option.some _ v => return .visit v
+  | _ => return .visit default
 
-@[inline] meta def reduceAssocListfind?Imp (e : Expr) : SimpM Simp.DStep := do
-  return .done (← withDefault <| whnf e)
-
-dsimproc [] reduceModuleconnect' (Module.connect' _ _ _) := reduceModuleconnect'Imp
-dsimproc [] reduceModuleconnect'2 (Module.connect' (Module.mk _ _ _ _) _ _) := reduceModuleconnect'2Imp
-dsimproc [drcompute] reduceAssocListfind? (Batteries.AssocList.find? _ _) := reduceAssocListfind?Imp
-dsimproc [drcompute] reducePortMapgetIO (PortMap.getIO _ _) := reduceAssocListfind?Imp
-dsimproc [] reduceStringifyInput (NatModule.stringify_input _) := reduceAssocListfind?Imp
-dsimproc [] reduceEraseAll (Batteries.AssocList.eraseAll _ _) := reduceAssocListfind?Imp
-dsimproc [] reduceListPartition (Prod.fst (List.partition _ _)) := reduceAssocListfind?Imp
-dsimproc [] reduceExprHighLower (ExprHigh.lower_TR _) := reduceAssocListfind?Imp
-dsimproc [] reduceExprHighLowerConnTR (ExprHigh.lower'_conn_TR _ _) := reduceAssocListfind?Imp
-dsimproc [] reduceExprHighLowerProdTR (ExprHigh.lower'_prod_TR _ _) := reduceAssocListfind?Imp
+attribute [drcompute] reduceFind reduceContains
+dsimproc [drcompute] reducePortMapgetIO (PortMap.getIO _ _) := reducePortMapgetIOImp
+dsimproc [] reduceListPartition (Prod.fst (List.partition _ _)) := reduceWithKernel
+dsimproc [] reduceExprHighLower (ExprHigh.lower_TR _) := reduceWithKernel
+dsimproc [] reduceExprHighLowerConnTR (ExprHigh.lower'_conn_TR _ _) := reduceWithKernel
+dsimproc [] reduceExprHighLowerProdTR (ExprHigh.lower'_prod_TR _ _) := reduceWithKernel
 
 open Lean Meta in
 /--
@@ -256,6 +183,14 @@ dsimproc [simp] reduceOptionGetSome (Option.get (some _) _) := fun e => do
   let_expr Option.get _ x _ := e | return .continue
   let_expr some _ a := x | return .continue
   return .visit a
+
+/--
+Remove a cast between types that are syntactically equal after their maps have been evaluated.  `Meta.isDefEq` would
+evaluate the maps again, because they still occur in the type of the proof.
+-/
+dsimproc_decl reduceEqMp (Eq.mp _ _) := fun e => do
+  let_expr Eq.mp α β _ a := e | return .continue
+  if α == β then return .visit a else return .continue
 
 /--
 Reduce a module `[e| e, ε ]` or its state type `[T| e, ε ]` that has been wrapped into an `Opaque` goal by
@@ -270,7 +205,7 @@ It also reduces the right-hand side of a goal `⟨_, m⟩ = ⟨_, [e| e, ε ]⟩
 -/
 macro "dr_reduce_module" : tactic =>
   `(tactic|
-     (dsimp -failIfUnchanged [drunfold_defs, toString, reduceAssocListfind?, reduceListPartition]
+     (dsimp -failIfUnchanged [drunfold_defs, toString, reduceFind, reduceListPartition]
       dsimp -failIfUnchanged [reduceExprHighLower, reduceExprHighLowerProdTR, reduceExprHighLowerConnTR]
       dsimp -failIfUnchanged [ExprHigh.uncurry, ExprLow.build_module_expr, ExprLow.build_module_type, ExprLow.build_module, ExprLow.build_module', toString]
       first
@@ -278,15 +213,10 @@ macro "dr_reduce_module" : tactic =>
         | simp only [drenv]
         | rw [sigma_rw (by simp only [drenv]; rfl)]
       dsimp -failIfUnchanged
-      dsimp -failIfUnchanged [Module.renamePorts, Module.mapPorts2, Module.mapOutputPorts, Module.mapInputPorts, reduceAssocListfind?]
-      simp -failIfUnchanged (disch := decide) only [AssocList.bijectivePortRenaming_invert]
-      dsimp -failIfUnchanged [Module.product]
-      dsimp -failIfUnchanged
-      dsimp -failIfUnchanged only [Module.connect']
-      dsimp -failIfUnchanged only [reduceEraseAll]
-      dsimp -failIfUnchanged
+      dsimp -failIfUnchanged [Module.renamePorts, Module.mapPorts2, Module.mapOutputPorts, Module.mapInputPorts, Module.product]
+      dsimp -failIfUnchanged only [Module.connect', reducePortMapgetIO]
+      reduce_maps
       dsimp -failIfUnchanged [drcomponents]
-      dsimp -failIfUnchanged [PortMap.getIO, reduceAssocListfind?]
       try unfold Module.connect''
       dsimp -failIfUnchanged [toString, drcomponents]))
 
@@ -313,11 +243,6 @@ elab mods:declModifiers "defmodule " name:ident binders:bracketedBinder* " := " 
   elabCommand <|← `($mods:declModifiers def_module $name $binders:bracketedBinder* := $t reduction_by dr_reduce_module)
 
 macro "solve_match_interface" : tactic =>
-  `(tactic|
-    (rw [MatchInterface_simpler_iff]
-     intros; and_intros
-     <;> (apply Batteries.AssocList.find?_eq_contains
-          <;> (intro k heq; replace heq := Batteries.AssocList.keysInMap heq; fin_cases heq <;> rfl)))
-  )
+  `(tactic| (rw [MatchInterface_iff]; constructor <;> (reduce_maps; try rfl)))
 
 end Graphiti

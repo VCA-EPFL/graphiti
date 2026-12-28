@@ -21,11 +21,9 @@ Defines `RewriteError`, `Node`, `RuntimeEntry`, `RewriteState`, `RewriteResult`,
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti
 
-variable (Ident Typ : Type _)
+variable (Ident : Type _) [Key Ident] (Typ : Type _)
 
 inductive RewriteError where
 | error (s : String)
@@ -55,17 +53,17 @@ structure Node where
   type : Typ
 deriving Repr, Inhabited, DecidableEq
 
-instance {Ident} [ToString Ident] [Lean.ToJson Ident] [Lean.ToJson Typ] : Lean.ToJson (Node Ident Typ) where
+instance {Ident} [Key Ident] [ToString Ident] [Lean.ToJson Ident] [Lean.ToJson Typ] : Lean.ToJson (Node Ident Typ) where
   toJson a :=
     Lean.Json.mkObj [("name", Lean.toJson a.name), ("ports", Lean.toJson a.ports), ("type", Lean.toJson a.type)]
 
-def Node.ofTuple {Ident Typ} (x : Ident × PortMapping Ident × Typ) : Node Ident Typ :=
+def Node.ofTuple {Ident Typ} [Key Ident] (x : Ident × PortMapping Ident × Typ) : Node Ident Typ :=
   ⟨x.1, x.2.1, x.2.2⟩
 
-def Node.ofGraph {Ident Typ} [BEq Ident] (g : ExprHigh Ident Typ) (i : Ident) : Option (Node Ident Typ) :=
-  Node.ofTuple <$> g.modules.findEntry? i
+def Node.ofGraph {Ident Typ} [Key Ident] [BEq Ident] (g : ExprHigh Ident Typ) (i : Ident) : Option (Node Ident Typ) :=
+  Node.ofTuple <$> g.modules.find? (·.1 == i)
 
-def Node.ofGraphList {Ident Typ} [BEq Ident] (g : ExprHigh Ident Typ) (i : List Ident) : List (Node Ident Typ) :=
+def Node.ofGraphList {Ident Typ} [Key Ident] [BEq Ident] (g : ExprHigh Ident Typ) (i : List Ident) : List (Node Ident Typ) :=
   Node.ofGraph g <$> i |>.reduceOption
 
 def _root_.List.toVec {α} (l : List α) n : Option (Vector α n) :=
@@ -74,7 +72,7 @@ def _root_.List.toVec {α} (l : List α) n : Option (Vector α n) :=
   else
     .none
 
-def Node.ofGraphVector {Ident Typ n} [BEq Ident] (g : ExprHigh Ident Typ) (i : List Ident) : Option (Vector (Node Ident Typ) n) :=
+def Node.ofGraphVector {Ident Typ n} [Key Ident] [BEq Ident] (g : ExprHigh Ident Typ) (i : List Ident) : Option (Vector (Node Ident Typ) n) :=
   Node.ofGraph g <$> i |>.reduceOption |>.toVec n
 
 structure RuntimeEntry where
@@ -83,7 +81,8 @@ structure RuntimeEntry where
   output_graph : ExprHigh Ident Typ
   matched_subgraph : List Ident
   matched_subgraph_types : List Typ
-  renamed_input_nodes : AssocList Ident (Option Ident)
+  /-- The new names of the matched nodes, in the order of the pattern. -/
+  renamed_input_nodes : List (Ident × Option Ident)
   new_output_nodes : List Ident
   fresh_types : Typ
   debug : Option String := .none
@@ -114,7 +113,7 @@ instance [Repr Ident] [Repr Typ] [Lean.ToJson Ident] [Lean.ToJson Typ] [ToString
       , ("output_graph", Lean.Format.pretty (width := 10000) <| repr <| r.output_graph)
       , ("matched_subgraph", Lean.toJson r.matched_subgraph)
       , ("matched_subgraph_types", Lean.toJson r.matched_subgraph_types)
-      , ("renamed_input_nodes", Lean.Json.mkObj <| r.renamed_input_nodes.toList.map (λ a => (toString a.1, Lean.toJson a.2)))
+      , ("renamed_input_nodes", Lean.Json.mkObj <| r.renamed_input_nodes.map (λ a => (toString a.1, Lean.toJson a.2)))
       , ("new_output_nodes", Lean.toJson r.new_output_nodes)
       , ("fresh_types", Lean.toJson r.fresh_types)
       , ("debug", Lean.toJson r.debug)
@@ -135,7 +134,7 @@ deriving Repr, Inhabited, DecidableEq
 variable (Ident Typ) in
 abbrev RewriteResult := EStateM RewriteError (RewriteState Ident Typ)
 variable (Ident Typ) in
-abbrev RewriteResult' (T : Type _ → Type _ → Type _) := EStateM RewriteError (RewriteState Ident Typ) (T Ident Typ)
+abbrev RewriteResult' (T : (Ident : Type _) → [Key Ident] → Type _ → Type _) := EStateM RewriteError (RewriteState Ident Typ) (T Ident Typ)
 abbrev RewriteResultSL := Except RewriteError
 
 def RewriteResultSL.runWithState {α} (r : RewriteResultSL α) : RewriteResult Ident Typ α :=

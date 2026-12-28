@@ -101,7 +101,7 @@ def rewrite_index :=
 
 def reverse_rewrite_with_index (rinfo : RuntimeEntry String (String × Nat)) : RewriteResult' String (String × Nat) Rewrite := do
   let name ← ofOption (.error s!"{decl_name%}: no rinfo report") rinfo.name
-  let rw ← ofOption (.error s!"{decl_name%}: '{name}' reverse rewrite generation failed") <| rewrite_index.find? name
+  let rw ← ofOption (.error s!"{decl_name%}: '{name}' reverse rewrite generation failed") <| rewrite_index[name]?
   reverse_rewrite rw rinfo
 
 /--

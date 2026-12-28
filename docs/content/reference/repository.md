@@ -52,7 +52,7 @@ is mathlib, pinned to the same tag as the Lean version.
 | `Basic.lean`, `BasicLemmas.lean` | Small utilities, simprocs that compute `toString` on literals, and supporting lemmas. |
 | `Simp.lean` | Registration of the `dr...` simp sets. |
 | `Types.lean` | Ports, port maps and port mappings. |
-| `AssocList/` | Extra functions and lemmas for `Batteries.AssocList`, including `bijectivePortRenaming`. |
+| `TreeMap/` | The class `Key`, extra functions and lemmas for `Std.ExtTreeMap`, including `bijectivePortRenaming`, and the simprocs in `Reduce.lean` that evaluate maps in proofs. |
 | `StateTransition.lean` | Generic transition systems and their behaviours. |
 | `Trace.lean`, `StateTrace.lean` | Modules as transition systems, and the proof that refinement implies trace inclusion. |
 | `Tactic.lean` | Custom tactics. |

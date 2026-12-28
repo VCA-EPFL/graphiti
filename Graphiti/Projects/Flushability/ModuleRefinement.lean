@@ -8,7 +8,7 @@ public import Graphiti.Projects.Flushability.Outputability
 
 namespace Graphiti
 
-variable {Ident S₁ S₂: Type _}
+variable {Ident S₁ S₂: Type _} [Key Ident]
 variable (mod₁: Module Ident S₁) (mod₂: Module Ident S₂)
 variable (φ: S₁ → S₂ → Prop)
 variable [DecidableEq Ident]
@@ -17,14 +17,14 @@ variable [MatchInterface mod₁ mod₂]
 section EmptyRefinesModule
 
 variable [MatchInterface (Module.empty S₂) mod₁] in
-theorem refines₀': @Module.empty Ident S₂ ⊑_{@TTrue S₂ S₁} mod₁ := by
+theorem refines₀': @Module.empty Ident _ S₂ ⊑_{@TTrue S₂ S₁} mod₁ := by
   unfold Module.refines_φ
   intro init_i init_s Hφ
   apply Module.comp_refines.mk
   . intros _ _ _ h
-    simp[Module.empty, PortMap.getIO] at h
+    simpa [Module.empty] using PortMap.rule_contains h
   . intros _ _ _ h
-    simp[Module.empty, PortMap.getIO] at h
+    simpa [Module.empty] using PortMap.rule_contains h
   . intros _ _ h _
     simp[Module.empty] at h
 

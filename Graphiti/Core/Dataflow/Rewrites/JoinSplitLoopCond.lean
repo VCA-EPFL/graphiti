@@ -21,7 +21,7 @@ variable (M : Nat)
 
 -- Search for a fork Bool 2 that feeds an Init and a Branch
 def matcher : Pattern String (String × Nat) 3 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s inst (pmap, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (inst, pmap, typ) => do
       if s.isSome then return s
         unless typ.1 == "initBool" do return none
 
@@ -108,7 +108,7 @@ def rhs_extract := (rhs M).extract ["branch", "condFork", "init", "join", "split
 @[drunfold_defs]
 def rhsLower := (rhs M).lower_TR.get rfl
 
-def findRhs mod := (rhs_extract 0).fst.modules.find? mod |>.map Prod.fst
+def findRhs mod := (rhs_extract 0).fst.modules.lookup mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) :=
   { abstractions := [],

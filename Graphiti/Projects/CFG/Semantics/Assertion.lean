@@ -18,8 +18,6 @@ in `P` (`safe_of_build`).  This property is preserved by refinement (`Safe.refin
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG
 
 /-- A value on a wire, together with its type. -/
@@ -46,14 +44,8 @@ def Safe (m : Module String S) (Q P : Assertion) : Prop :=
 /-- A rule that can be executed is part of the port map. -/
 theorem getIO_mem {ports : PortMap String (RelIO S)} {p s v s'} (h : (ports.getIO p).2 s v s') :
     (p, ports.getIO p) ∈ ports.toList := by
-  cases hp : ports.find? p with
-  | none =>
-    have : ports.getIO p = ⟨PUnit, fun _ _ _ => False⟩ := by unfold PortMap.getIO; rw [hp]; rfl
-    generalize ports.getIO p = r at *
-    subst this; contradiction
-  | some r =>
-    have : ports.getIO p = r := by unfold PortMap.getIO; rw [hp]; rfl
-    rw [this]; grind [AssocList.find?_in_toList]
+  obtain ⟨r, hr⟩ := Option.isSome_iff_exists.mp (Std.ExtTreeMap.contains_eq_isSome_getElem? (t := ports) ▸ PortMap.rule_contains h)
+  simp [PortMap.getIO, hr]
 
 theorem Contract.safe {m : Module String S} {inv} (h : Contract m Q P inv) : Safe m Q P :=
   ⟨inv, h.init, fun _ _ _ _ hs hq hr => h.input _ (getIO_mem hr) _ _ _ hs hq hr,
@@ -100,20 +92,24 @@ theorem Safe.run {m : Module String S} (h : Safe m Q P) {Q' : Assertion} (hq : �
 
 /-! ### Composition -/
 
-theorem mem_append {α β} {a b : AssocList α β} {p} : p ∈ (a.append b).toList ↔ p ∈ a.toList ∨ p ∈ b.toList := by
-  induction a <;> simp_all [AssocList.append, or_assoc]
+theorem mem_toList_union {α β} [Key α] {a b : Std.ExtTreeMap α β} {p} (h : p ∈ (b ∪ a).toList) : p ∈ a.toList ∨ p ∈ b.toList := by
+  obtain ⟨k, v⟩ := p
+  simp only [Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some, Std.ExtTreeMap.getElem?_union, Option.or_eq_some_iff] at *
+  grind
 
 theorem Contract.rename {m : Module String S} {inv f g} (h : Contract m (fun p => Q (f p)) (fun p => P (g p)) inv) :
     Contract (m.mapPorts2 f g) Q P inv where
   init := h.init
   input := by
     have := h.input
-    simp only [Module.mapPorts2, Module.mapInputPorts, Module.mapOutputPorts, AssocList.toList_mapKey, List.mem_map]
-    rintro _ ⟨p, hp, rfl⟩; apply this p hp
+    intro _ hp
+    obtain ⟨p, hp', rfl⟩ := Std.ExtTreeMap.exists_of_mem_toList_mapKey hp
+    apply this p hp'
   output := by
     have := h.output
-    simp only [Module.mapPorts2, Module.mapInputPorts, Module.mapOutputPorts, AssocList.toList_mapKey, List.mem_map]
-    rintro _ ⟨p, hp, rfl⟩; apply this p hp
+    intro _ hp
+    obtain ⟨p, hp', rfl⟩ := Std.ExtTreeMap.exists_of_mem_toList_mapKey hp
+    apply this p hp'
   internal := h.internal
 
 theorem Contract.product {m : Module String S} {m' : Module String S'} {inv inv'} (h : Contract m Q P inv)
@@ -121,13 +117,15 @@ theorem Contract.product {m : Module String S} {m' : Module String S'} {inv inv'
   init := fun s hs => ⟨h.init _ hs.1, h'.init _ hs.2⟩
   input := by
     intro p hp s v s' hs hq hr
-    simp only [Module.product, mem_append, AssocList.toList_mapVal, List.mem_map] at hp
+    replace hp := mem_toList_union hp
+    simp only [Std.ExtTreeMap.toList_map, List.mem_map] at hp
     rcases hp with ⟨p, hp, rfl⟩ | ⟨p, hp, rfl⟩
     · refine ⟨h.input p hp _ _ _ hs.1 hq hr.1, hr.2 ▸ hs.2⟩
     · refine ⟨hr.2 ▸ hs.1, h'.input p hp _ _ _ hs.2 hq hr.1⟩
   output := by
     intro p hp s v s' hs hr
-    simp only [Module.product, mem_append, AssocList.toList_mapVal, List.mem_map] at hp
+    replace hp := mem_toList_union hp
+    simp only [Std.ExtTreeMap.toList_map, List.mem_map] at hp
     rcases hp with ⟨p, hp, rfl⟩ | ⟨p, hp, rfl⟩
     · have := h.output p hp _ _ _ hs.1 hr.1
       refine ⟨this.1, this.2, hr.2 ▸ hs.2⟩
@@ -143,8 +141,8 @@ theorem Contract.product {m : Module String S} {m' : Module String S'} {inv inv'
 theorem Contract.connect {m : Module String S} {inv o i} (h : Contract m Q P inv) (hc : ∀ x, P o x → Q i x) :
     Contract (m.connect' o i) Q P inv where
   init := h.init
-  input := fun p hp => h.input p (AssocList.in_eraseAll_list' hp)
-  output := fun p hp => h.output p (AssocList.in_eraseAll_list' hp)
+  input := fun p hp => h.input p (Std.ExtTreeMap.mem_toList_erase.mp hp).2
+  output := fun p hp => h.output p (Std.ExtTreeMap.mem_toList_erase.mp hp).2
   internal := by
     intro r hr s s' hs hrs
     simp only [Module.connect', List.mem_cons] at hr

@@ -7,7 +7,7 @@ Authors: Yann Herklotz
 module
 
 public import Graphiti.Core.Simp
-public import Graphiti.Core.AssocList.Basic
+public import Graphiti.Core.TreeMap.Lemmas
 public import Graphiti.Core.Graph.Module
 public import Graphiti.Core.Graph.ExprHigh
 public import Graphiti.Core.Graph.Environment
@@ -16,24 +16,22 @@ public import Graphiti.Core.Dataflow.TypeExpr
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.NatModule
 
 @[drunfold, drcomponents] def io (T : Type) : NatModule (List T) :=
   {
-    inputs := [(0, ⟨ T, λ s tt s' => s' = s.concat tt ⟩)].toAssocList,
-    outputs := [(0, ⟨ T, λ s tt s' => s = tt :: s' ⟩)].toAssocList,
+    inputs := .ofList [(0, ⟨ T, λ s tt s' => s' = s.concat tt ⟩)],
+    outputs := .ofList [(0, ⟨ T, λ s tt s' => s = tt :: s' ⟩)],
     init_state := λ s => s = [],
   }
 
 @[drunfold, drcomponents]
 def merge_inputs {S} (mod : NatModule S) (in1 in2 : InternalPort Nat) : Option (NatModule S)  := do
-  let in1_t ← mod.inputs.find? in1
-  let in2_t ← mod.inputs.find? in2
+  let in1_t ← mod.inputs[in1]?
+  let in2_t ← mod.inputs[in2]?
   let rmin2 := mod.inputs.erase in2
   some {
-    inputs := rmin2.cons in2 ⟨ in1_t.1 × in2_t.1, λ s (v1,v2) s' =>
+    inputs := rmin2.insert in2 ⟨ in1_t.1 × in2_t.1, λ s (v1,v2) s' =>
       ∃ s_int, in1_t.2 s v1 s_int ∧ in2_t.2 s_int v2 s'⟩,
     outputs := mod.outputs,
     internals := mod.internals,
@@ -42,12 +40,12 @@ def merge_inputs {S} (mod : NatModule S) (in1 in2 : InternalPort Nat) : Option (
 
 @[drunfold, drcomponents]
 def merge_outputs {S} (mod : NatModule S) (out1 out2 : InternalPort Nat) : Option (NatModule S) := do
-  let out1_t ← mod.outputs.find? out1
-  let out2_t ← mod.outputs.find? out2
+  let out1_t ← mod.outputs[out1]?
+  let out2_t ← mod.outputs[out2]?
   let rmout2 := mod.outputs.erase out2
   some {
     inputs := mod.inputs
-    outputs := rmout2.cons out2 ⟨ out1_t.1 × out2_t.1, λ s (v1,v2) s' =>
+    outputs := rmout2.insert out2 ⟨ out1_t.1 × out2_t.1, λ s (v1,v2) s' =>
       ∃ s_int, out1_t.2 s v1 s_int ∧ out2_t.2 s_int v2 s' ⟩,
     internals := mod.internals,
     init_state := mod.init_state,
@@ -57,13 +55,13 @@ abbrev Named (s : String) (T : Type _) := T
 
 @[drunfold, drcomponents] def merge T (n : Nat) (name : String := "merge") : NatModule (Named name (List T)) :=
   {
-    inputs := List.range n |>.map (Prod.mk ↑·
+    inputs := .ofList <| List.range n |>.map (Prod.mk ↑·
       ⟨ T, λ oldList newElement newList => newList = newElement :: oldList ⟩
-    ) |>.toAssocList,
-    outputs := [
+    ),
+    outputs := .ofList [
       (0, ⟨ T, λ oldList oldElement newList =>
         ∃ i, newList = oldList.remove i ∧ oldElement = oldList.get i ⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = [],
   }
 
@@ -71,62 +69,62 @@ abbrev Named (s : String) (T : Type _) := T
 @[drunfold, drcomponents]
 def merge' T (n : Nat) (name : String := "merge'") : NatModule (Named name (List T)) :=
   {
-    inputs := List.range n |>.map (Prod.mk ↑·
+    inputs := .ofList <| List.range n |>.map (Prod.mk ↑·
       ⟨ T, λ oldList newElement newList => newList = oldList.concat newElement ⟩
-    ) |>.toAssocList,
-    outputs := [
+    ),
+    outputs := .ofList [
       (0, ⟨ T, λ oldList oldElement newList => oldList = oldElement :: newList⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = [],
   }
 
 @[drunfold, drcomponents]
 def cntrl_merge T (name : String := "cntrl_merge") : NatModule (Named name (List T × List Bool)) :=
   {
-    inputs := [ (0, ⟨ T, λ (oldListL, oldListR) newElement (newListL, newListR) =>
+    inputs := .ofList [ (0, ⟨ T, λ (oldListL, oldListR) newElement (newListL, newListR) =>
                     newListL = oldListL.concat newElement ∧ newListR = oldListR.concat true ⟩)
               , (1, ⟨ T, λ (oldListL, oldListR) newElement (newListL, newListR) =>
                     newListL = oldListL.concat newElement ∧ newListR = oldListR.concat false ⟩)
-              ].toAssocList,
-    outputs := [ (0, ⟨ T, λ (oldListL, oldListR) oldElement (newListL, newListR) =>
+              ],
+    outputs := .ofList [ (0, ⟨ T, λ (oldListL, oldListR) oldElement (newListL, newListR) =>
                     oldElement :: newListL = oldListL ∧ newListR = oldListR ⟩)
                , (1, ⟨ Bool, λ (oldListL, oldListR) oldElement (newListL, newListR) =>
                     oldElement :: newListR = oldListR ∧ newListL = oldListL ⟩)
-               ].toAssocList,
+               ],
     init_state := λ s => s = ⟨[], []⟩,
   }
 
 @[drunfold, drcomponents]
 def cntrl_merge_n T (n : Nat) (name : String := "cntrl_merge_n") : NatModule (Named name (List T × List Nat)) :=
   {
-    inputs := List.range n |>.map (Prod.mk ↑· (⟨ T, λ (oldListL, oldListR) newElement (newListL, newListR) =>
-                newListL = oldListL.concat newElement ∧ newListR = oldListR.concat n ⟩)) |>.toAssocList,
-    outputs := [ (0, ⟨ T, λ (oldListL, oldListR) oldElement (newListL, newListR) =>
+    inputs := .ofList <| List.range n |>.map (Prod.mk ↑· (⟨ T, λ (oldListL, oldListR) newElement (newListL, newListR) =>
+                newListL = oldListL.concat newElement ∧ newListR = oldListR.concat n ⟩)),
+    outputs := .ofList [ (0, ⟨ T, λ (oldListL, oldListR) oldElement (newListL, newListR) =>
                        oldElement :: newListL = oldListL ∧ newListR = oldListR ⟩)
                , (1, ⟨ Nat, λ (oldListL, oldListR) oldElement (newListL, newListR) =>
                        oldElement :: newListR = oldListR ∧ newListL = oldListL ⟩)
-               ].toAssocList,
+               ],
     init_state := λ s => s = ⟨[], []⟩,
   }
 
 -- @[drunfold] def fork T (n : Nat) : NatModule (Named name (List T)) :=
---   { inputs := [(0, ⟨ T, λ oldList newElement newList => newList = oldList.concat newElement ⟩)].toAssocList,
---     outputs := List.range n |>.map (Prod.mk ↑· ⟨ T, λ oldList oldElement newList => oldElement :: newList = oldList⟩) |>.toAssocList
+--   { inputs := .ofList [(0, ⟨ T, λ oldList newElement newList => newList = oldList.concat newElement ⟩)],
+--     outputs := .ofList <| List.range n |>.map (Prod.mk ↑· ⟨ T, λ oldList oldElement newList => oldElement :: newList = oldList⟩)
 --   }
 
 @[drunfold, drcomponents]
 def fork2 T (name := "fork2") : NatModule (Named name (List T × List T)) :=
   {
-    inputs := [
+    inputs := .ofList [
       (0, ⟨ T, λ (oldListL, oldListR) newElement (newListL, newListR) =>
         newListR = oldListR.concat newElement ∧ newListL = oldListL.concat newElement ⟩),
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       (0, ⟨ T, λ (oldListL, oldListR) oldElement (newListL, newListR) =>
         oldElement :: newListL = oldListL ∧ newListR = oldListR ⟩),
       (1, ⟨ T, λ (oldListL, oldListR) oldElement (newListL, newListR) =>
         oldElement :: newListR = oldListR ∧ newListL = oldListL ⟩),
-    ] |>.toAssocList
+    ]
     init_state := λ s => s = ⟨[], []⟩,
   }
 
@@ -138,67 +136,67 @@ def cons_n {T} (n : Nat) (l : List (List T)) (t : T) : Option (List (List T)) :=
 
 @[drunfold, drcomponents] def fork T (n : Nat) : NatModule (List (List T)) :=
   {
-    inputs := [(0, ⟨ T, λ ol el nl => .some nl = push_n n ol el ⟩)].toAssocList,
-    outputs := List.range n |>.map (
-        λ ind => (↑ind, ⟨ T, λ ol el nl =>
+    inputs := .ofList [(0, ⟨ T, λ ol el nl => .some nl = push_n n ol el ⟩)],
+    outputs := .ofList <| List.range n |>.map (
+        λ (ind : Nat) => ((ind : InternalPort Nat), ⟨ T, λ ol el nl =>
           .some ol = cons_n ind nl el
-      ⟩)) |>.toAssocList,
+      ⟩)),
     init_state := λ s => s = List.replicate n [],
   }
 
 @[drunfold, drcomponents] def queue T (name := "queue") : NatModule (Named name (List T)) :=
   {
-    inputs := [
+    inputs := .ofList [
       (0, ⟨ T, λ oldList newElement newList => newList = oldList.concat newElement ⟩)
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       (0, ⟨ T, λ oldList oldElement newList =>  oldElement :: newList = oldList ⟩)
-    ].toAssocList
+    ]
     init_state := λ s => s = [],
   }
 
 @[drunfold, drcomponents]
 def init T (default : T) (name := "init") : NatModule (Named name (List T × Bool)) :=
   {
-    inputs := [
+    inputs := .ofList [
       (0, ⟨ T, λ (oldList, oldState) newElement (newList, newState) =>
         newList = oldList.concat newElement ∧ oldState = newState ⟩)
-    ].toAssocList,
-    outputs := [(0, ⟨ T, λ (oldList, oldState) oldElement (newList, newState) =>
+    ],
+    outputs := .ofList [(0, ⟨ T, λ (oldList, oldState) oldElement (newList, newState) =>
       if oldState then
         oldElement :: newList = oldList ∧ oldState = newState
       else
         newList = oldList ∧ newState = true ∧ oldElement = default ⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = ⟨[], false⟩,
   }
 
 @[drunfold, drcomponents]
 def join T T' (name := "join") : NatModule (Named name (List T × List T')) :=
   {
-    inputs := [
+    inputs := .ofList [
       (0, ⟨ T, λ ol el nl => nl.1 = ol.1.concat el ∧ nl.2 = ol.2⟩),
       (1, ⟨ T', λ ol el nl => nl.2 = ol.2.concat el ∧ nl.1 = ol.1⟩),
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       (0, ⟨ T × T', λ ol el nl => ol.1 = el.1 :: nl.1 ∧ ol.2 = el.2 :: nl.2 ⟩),
-    ].toAssocList
+    ]
     init_state := λ s => s = ⟨[], []⟩,
   }
 
 @[drunfold, drcomponents]
 def split T T' (name := "split") : NatModule (Named name (List T × List T')) :=
   {
-    inputs := [
+    inputs := .ofList [
       (0, ⟨ T × T', λ (oldListL, oldListR) (newElementL, newElementR) (newListL, newListR) =>
         newListL = oldListL.concat newElementL ∧ newListR = oldListR.concat newElementR⟩)
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       (0, ⟨ T, λ (oldListL, oldListR) oldElementL (newListL, newListR) =>
         oldListL = oldElementL :: newListL ∧ oldListR = newListR ⟩),
       (1, ⟨ T', λ (oldListL, oldListR) oldElementR (newListL, newListR) =>
          oldListR = oldElementR :: newListR ∧ oldListL = newListL ⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = ⟨[], []⟩,
   }
 
@@ -233,7 +231,7 @@ theorem branchPop_perm (h : branchPop b vs cs = some (x, vs', cs')) :
     (vs.zip cs).Perm ((x, b) :: vs'.zip cs') := by
   fun_induction branchPop b vs cs generalizing vs' cs' <;> simp_all [Option.map_eq_some_iff]
   rename_i ih
-  obtain ⟨_, _, _, h, rfl, rfl, rfl⟩ := h
+  obtain ⟨_, _, h, rfl, rfl⟩ := h
   apply ((ih h).cons _).trans
   apply List.Perm.swap
 
@@ -242,7 +240,7 @@ theorem branchPop_filter_eq (h : branchPop b vs cs = some (x, vs', cs')) :
     (vs.zip cs).filter (·.2 == b) = (x, b) :: (vs'.zip cs').filter (·.2 == b) := by
   fun_induction branchPop b vs cs generalizing vs' cs' <;> simp_all [Option.map_eq_some_iff]
   rename_i ih
-  obtain ⟨_, _, _, h, rfl, rfl, rfl⟩ := h
+  obtain ⟨_, _, h, rfl, rfl⟩ := h
   simp_all [ih h]
 
 /-- The pairs with condition `!b` are unchanged. -/
@@ -250,7 +248,7 @@ theorem branchPop_filter_ne (h : branchPop b vs cs = some (x, vs', cs')) :
     (vs.zip cs).filter (·.2 == !b) = (vs'.zip cs').filter (·.2 == !b) := by
   fun_induction branchPop b vs cs generalizing vs' cs' <;> simp_all [Option.map_eq_some_iff]
   rename_i c _ _ ih
-  obtain ⟨_, _, _, h, rfl, rfl, rfl⟩ := h
+  obtain ⟨_, _, h, rfl, rfl⟩ := h
   have := ih h
   cases b <;> cases c <;> simp_all
 
@@ -288,198 +286,198 @@ values in order, but the two outputs do not wait for each other, as if each outp
 @[drunfold, drcomponents]
 def branch T (name := "branch") : NatModule (Named name (List T × List Bool)) :=
   {
-    inputs := [
+    inputs := .ofList [
       (0, ⟨ T, λ (oldValList, oldBoolList) val (newValList, newBoolList) =>
        newValList = oldValList.concat val ∧ newBoolList = oldBoolList ⟩),
       (1, ⟨ Bool, λ (oldValList, oldBoolList) b (newValList, newBoolList) =>
        newValList = oldValList ∧ newBoolList = oldBoolList.concat b ⟩)
-    ].toAssocList
-    outputs := [
+    ]
+    outputs := .ofList [
       (0, ⟨ T, λ (oldValList, oldBoolList) val (newValList, newBoolList) =>
         branchPop true oldValList oldBoolList = some (val, newValList, newBoolList) ⟩),
       (1, ⟨ T, λ (oldValList, oldBoolList) val (newValList, newBoolList) =>
         branchPop false oldValList oldBoolList = some (val, newValList, newBoolList) ⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = ⟨[], []⟩,
   }
 
 @[drunfold, drcomponents]
 def mux T (name := "mux") : NatModule (Named name (List T × List T × List Bool)) :=
   {
-    inputs := [
+    inputs := .ofList [
       (2, ⟨ T, λ (oldTrueList, oldFalseList, oldBoolList) val (newTrueList, newFalseList, newBoolList) =>
         newTrueList = oldTrueList.concat val ∧ newFalseList = oldFalseList ∧ newBoolList = oldBoolList ⟩),
       (1, ⟨ T, λ (oldTrueList, oldFalseList, oldBoolList) val (newTrueList, newFalseList, newBoolList) =>
        newTrueList = oldTrueList ∧ newFalseList = oldFalseList.concat val ∧ newBoolList = oldBoolList ⟩),
       (0, ⟨ Bool, λ (oldTrueList, oldFalseList, oldBoolList) b (newTrueList, newFalseList, newBoolList) =>
        newTrueList = oldTrueList ∧ newFalseList = oldFalseList ∧ newBoolList = oldBoolList.concat b ⟩)
-    ].toAssocList
-    outputs := [
+    ]
+    outputs := .ofList [
       (0, ⟨ T, λ (oldTrueList, oldFalseList, oldBoolList) val (newTrueList, newFalseList, newBoolList) =>
         ∃ b, b :: newBoolList = oldBoolList
         ∧ if b then val :: newTrueList = oldTrueList ∧ newFalseList = oldFalseList
          else newTrueList = oldTrueList ∧ val :: newFalseList = oldFalseList ⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = ⟨[], [], []⟩,
   }
 
 @[drunfold, drcomponents]
 def muxC T (name := "muxC") : NatModule (Named name (List T × List T × List Bool)) :=
   {
-    inputs := [
+    inputs := .ofList [
       (2, ⟨ T, λ (oldTrueList, oldFalseList, oldBoolList) val (newTrueList, newFalseList, newBoolList) =>
         newTrueList = oldTrueList.concat val ∧ newFalseList = oldFalseList ∧ newBoolList = oldBoolList ⟩),
       (1, ⟨ T, λ (oldTrueList, oldFalseList, oldBoolList) val (newTrueList, newFalseList, newBoolList) =>
          newTrueList = oldTrueList ∧ newFalseList = oldFalseList.concat val ∧ newBoolList = oldBoolList ⟩),
       (0, ⟨ Bool, λ (oldTrueList, oldFalseList, oldBoolList) b (newTrueList, newFalseList, newBoolList) =>
          newTrueList = oldTrueList ∧ newFalseList = oldFalseList ∧ newBoolList = oldBoolList.concat b ⟩)
-    ].toAssocList
-    outputs := [
+    ]
+    outputs := .ofList [
       (0, ⟨ T × Bool, λ (oldTrueList, oldFalseList, oldBoolList) (val, b) (newTrueList, newFalseList, newBoolList) =>
         b :: newBoolList = oldBoolList
         ∧ if b then val :: newTrueList = oldTrueList ∧ newFalseList = oldFalseList
         else newTrueList = oldTrueList ∧ val :: newFalseList = oldFalseList ⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = ⟨[], [], []⟩,
   }
 
 @[drunfold, drcomponents]
 def joinC T T' T'' (name := "joinC") : NatModule (Named name (List T × List (T'× T''))) :=
   {
-    inputs := [
+    inputs := .ofList [
       (0, ⟨ T, λ (oldListL, oldListR) newElement (newListL, newListR) =>
         newListL = oldListL.concat newElement ∧ newListR = oldListR⟩),
       (1, ⟨ T' × T'', λ (oldListL, oldListR) newElement (newListL, newListR) =>
        newListR = oldListR.concat newElement ∧ newListL = oldListL⟩),
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       (0, ⟨ T × T', λ (oldListL, oldListR) (oldElementL, oldElementR) (newListL, newListR) =>
          ∃ x, oldListL =  oldElementL :: newListL ∧ oldListR = (oldElementR, x) :: newListR ⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = ⟨[], []⟩,
   }
 
 @[drunfold, drcomponents] def empty (name := "empty") : NatModule (Named name Unit) :=
   {
-    inputs := AssocList.nil,
-    outputs := AssocList.nil,
+    inputs := ∅,
+    outputs := ∅,
     init_state := λ _ => True,
   }
 
 @[drunfold, drcomponents] def bag T (name := "bag") : NatModule (Named name (List T)) :=
   {
-    inputs := [
+    inputs := .ofList [
       (0, ⟨ T, λ oldList newElement newList => newList = oldList.concat newElement ⟩)
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       (0, ⟨ T, λ oldList oldElement newList => ∃ i, newList = oldList.remove i ∧ oldElement = oldList.get i ⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = [],
   }
 
 @[drunfold, drcomponents]
-def tagger_untagger (TagT : Type 0) [_i: DecidableEq TagT] (T : Type 0) (name := "tagger_untagger") : NatModule (Named name (List TagT × (AssocList TagT T))) :=
+def tagger_untagger (TagT : Type 0) [_i: Key TagT] (T : Type 0) (name := "tagger_untagger") : NatModule (Named name (List TagT × (Std.ExtTreeMap TagT T))) :=
   {
-    inputs := [
+    inputs := .ofList [
       -- Complete computation
       (0, ⟨ TagT × T, λ (oldOrder, oldMap) (tag,el) (newOrder, newMap) =>
         -- Tag must be used, but no value ready, otherwise block:
-        (tag ∈ oldOrder ∧ oldMap.find? tag = none) ∧
-        newMap = oldMap.cons tag el ∧ newOrder = oldOrder⟩)
-    ].toAssocList,
-    outputs := [
+        (tag ∈ oldOrder ∧ oldMap[tag]? = none) ∧
+        newMap = oldMap.insert tag el ∧ newOrder = oldOrder⟩)
+    ],
+    outputs := .ofList [
       -- Allocate fresh tag
       (0, ⟨ TagT, λ (oldOrder, oldMap) (tag) (newOrder, newMap) =>
         -- Tag must be unused otherwise block (alternatively we
         -- could an implication to say undefined behavior):
-        (tag ∉ oldOrder ∧ oldMap.find? tag = none) ∧
+        (tag ∉ oldOrder ∧ oldMap[tag]? = none) ∧
         newMap = oldMap ∧ newOrder = tag :: oldOrder⟩),
         -- Dequeue + free tag
       (1, ⟨ T, λ (oldorder, oldmap) el (neworder, newmap) =>
         -- tag must be used otherwise, but no value brought, undefined behavior:
-        ∃ l tag , oldorder = l.cons tag ∧ oldmap.find? tag = some el ∧
-        newmap = oldmap.eraseAll tag ∧ neworder = l ⟩),
-    ].toAssocList,
-    init_state := λ s => s = ⟨[], AssocList.nil⟩,
+        ∃ l tag , oldorder = l.cons tag ∧ oldmap[tag]? = some el ∧
+        newmap = oldmap.erase tag ∧ neworder = l ⟩),
+    ],
+    init_state := λ s => s = ⟨[], ∅⟩,
   }
 
 /--
 Essentially tagger + join without internal rule
 -/
 @[drunfold, drcomponents]
-def tagger_untagger_val (TagT : Type 0) [_i: DecidableEq TagT] (T T' : Type 0) (name := "tagger_untagger_val") : NatModule (Named name (List TagT × AssocList TagT T' × List T)) :=
+def tagger_untagger_val (TagT : Type 0) [_i: Key TagT] (T T' : Type 0) (name := "tagger_untagger_val") : NatModule (Named name (List TagT × Std.ExtTreeMap TagT T' × List T)) :=
   {
-    inputs := [
+    inputs := .ofList [
       -- Complete computation
       -- Models the input of the Cal + Untagger (coming from a previously tagged region)
       (0, ⟨ TagT × T', λ (oldOrder, oldMap, oldVal) (tag,el) (newOrder, newMap, newVal) =>
         -- Tag must be used, but no value ready, otherwise block:
-        (tag ∈ oldOrder ∧ oldMap.find? tag = none) ∧
-        newMap = oldMap.cons tag el ∧ newOrder = oldOrder ∧ newVal = oldVal ⟩),
+        (tag ∈ oldOrder ∧ oldMap[tag]? = none) ∧
+        newMap = oldMap.insert tag el ∧ newOrder = oldOrder ∧ newVal = oldVal ⟩),
       -- Enq a value to be tagged
       -- Models the input of the Tagger (coming from outside)
       (1, ⟨ T, λ (oldOrder, oldMap, oldVal) v (newOrder, newMap, newVal) =>
         newMap = oldMap ∧ newOrder = oldOrder ∧ newVal = oldVal.concat v ⟩)
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       -- Allocate fresh tag and output with value
       -- Models the output of the Tagger
       (0, ⟨ TagT × T, λ (oldOrder, oldMap, oldVal) (tag, v) (newOrder, newMap, newVal) =>
         -- Tag must be unused otherwise block (alternatively we
         -- could an implication to say undefined behavior):
-        (tag ∉ oldOrder ∧ oldMap.find? tag = none) ∧
+        (tag ∉ oldOrder ∧ oldMap[tag]? = none) ∧
         newMap = oldMap ∧ newOrder = oldOrder.concat tag ∧ v :: newVal = oldVal⟩),
         -- Dequeue + free tag
         -- Models the output of the Cal + Untagger
       (1, ⟨ T', λ (oldorder, oldmap, oldVal) el (neworder, newmap, newVal) =>
         -- tag must be used otherwise, but no value brought, undefined behavior:
-        ∃ tag , oldorder = tag :: neworder ∧ oldmap.find? tag = some el ∧
-        newmap = oldmap.eraseAll tag ∧ newVal = oldVal ⟩),
-    ].toAssocList,
-    init_state := λ s => s = ⟨[], AssocList.nil, []⟩,
+        ∃ tag , oldorder = tag :: neworder ∧ oldmap[tag]? = some el ∧
+        newmap = oldmap.erase tag ∧ newVal = oldVal ⟩),
+    ],
+    init_state := λ s => s = ⟨[], ∅, []⟩,
   }
 
 @[drunfold, drcomponents]
 def tagger (TagT : Type) [DecidableEq TagT] T (name := "tagger") : NatModule (Named name (List (TagT × T) × List TagT)) :=
   {
-    inputs := [
+    inputs := .ofList [
       -- Allocate tag
       (0, ⟨ T, λ (oldEl, oldOrder) el (newEl, newOrder) =>
         ∃ tag, tag ∉ oldOrder ∧ newEl = oldEl.concat (tag, el) ∧ newOrder = oldOrder.concat tag ⟩),
       -- Free tag
       (1, ⟨ TagT, λ (oldEl, oldOrder) t (newEl, newOrder) =>
         newOrder = oldOrder.erase t ∧ newEl = oldEl ⟩)
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       (0, ⟨ TagT × T, λ (oldEl, oldOrder) el (newEl, newOrder) =>
         el :: newEl = oldEl ∧ newOrder = oldOrder⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = ⟨[], []⟩,
   }
 
 @[drunfold, drcomponents]
 def aligner TagT [DecidableEq TagT] T (name := "aligner") : NatModule (Named name (List (TagT × T) × List (TagT × T))) :=
   {
-    inputs := [
+    inputs := .ofList [
       (0, ⟨ TagT × T, λ (oldListL, oldListR) newElement (newListL, newListR) =>
           newListL = oldListL.concat newElement ⟩),
       (1, ⟨ TagT × T, λ (oldListL, oldListR) newElement (newListL, newListR) =>
           newListR = oldListR.concat newElement ⟩)
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       (0, ⟨ (TagT × T) × (TagT × T), λ (oldListL, oldListR) oldElement (newListL, newListR) =>
          ∃ t v v', (t, v) ∈ oldListL ∧ (t, v') ∈ oldListR
            ∧ newListL = oldListL.eraseP (·.fst = t)
            ∧ newListR = oldListR.eraseP (·.fst = t)
            ∧ oldElement = ((t, v), (t, v')) ⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = ⟨[], []⟩,
   }
 
 @[drunfold, drcomponents]
 def sink (T : Type _) (sz : Nat) (name := "sink") : NatModule (Named name Unit) :=
   {
-    inputs := List.range sz |>.map (λ n => ⟨n, ⟨T, λ _ _ _ => True⟩⟩) |>.toAssocList,
+    inputs := .ofList <| List.range sz |>.map (λ n => ⟨n, ⟨T, λ _ _ _ => True⟩⟩),
     outputs := ∅,
     init_state := λ _ => True,
   }
@@ -487,92 +485,92 @@ def sink (T : Type _) (sz : Nat) (name := "sink") : NatModule (Named name Unit) 
 @[drunfold, drcomponents]
 def unary_op {α R} (f : α → R) (name := "unary_op"): NatModule (Named name (List α)) :=
   {
-    inputs := [
+    inputs := .ofList [
       (0, ⟨ α, λ oldList newElement newList => newList = oldList.concat newElement ⟩)
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       (0, ⟨ R, λ oldList oldElement newList => ∃ a, a :: newList = oldList ∧ oldElement = f a ⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = [],
   }
 
 @[drunfold, drcomponents]
 def binary_op {α β R} (f : α → β → R) (name := "binary_op"): NatModule (Named name (List α × List β)) :=
   {
-    inputs := [
+    inputs := .ofList [
         (0, ⟨ α, λ ol el nl => nl.1 = ol.1.concat el ∧ nl.2 = ol.2 ⟩),
         (1, ⟨ β, λ ol el nl => nl.2 = ol.2.concat el ∧ nl.1 = ol.1 ⟩),
-      ].toAssocList,
-    outputs := [
+      ],
+    outputs := .ofList [
       (0, ⟨ R, λ ol el nl =>
         ∃ a b, ol.1 = a :: nl.1 ∧ ol.2 = b :: nl.2 ∧ el = f a b ⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = ⟨[], []⟩,
   }
 
 @[drunfold, drcomponents]
 def ternary_op {α β γ R} (f : α → β → γ → R) (name := "ternary_op"): NatModule (Named name (List α × List β × List γ)) :=
   {
-    inputs := [
+    inputs := .ofList [
       (0, ⟨ α, λ ol el nl => nl.1 = ol.1.concat el ∧ nl.2 = ol.2 ⟩),
       (1, ⟨ β, λ ol el nl => nl.2.1 = ol.2.1.concat el ∧ nl.1 = ol.1 ∧ nl.2.2 = ol.2.2 ⟩),
       (2, ⟨ γ, λ ol el nl => nl.2.2 = ol.2.2.concat el ∧ nl.1 = ol.1 ∧ nl.2.1 = ol.2.1 ⟩),
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       (0, ⟨ R, λ ol el nl =>
         ∃ a b g, ol.1 = a :: nl.1 ∧ ol.2.1 = b :: nl.2.1 ∧ ol.2.2 = g :: nl.2.2 ∧ el = f a b g ⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = ⟨[], [], []⟩
   }
 
 @[drunfold, drcomponents]
 def constant {T} (t : T) (name := "constant") : NatModule (Named name (List Unit)) :=
   {
-    inputs := [
+    inputs := .ofList [
       (0, ⟨ Unit, λ oldList newElement newList => newList = oldList.concat newElement ⟩)
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       (0, ⟨ T, λ oldList oldElement newList => ∃ a, a :: newList = oldList ∧ oldElement = t ⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = [],
   }
 
 @[drunfold, drcomponents]
 def sync {T S} (name := "sync") : NatModule (Named name (List S × List T)) :=
   {
-    inputs := [
+    inputs := .ofList [
       (0, ⟨ S, λ (lo, ro) s (ln, rn) => lo.concat s = ln ∧ ro = rn ⟩),
       (1, ⟨ T, λ (lo, ro) t (ln, rn) => ro.concat t = rn ∧ lo = ln ⟩)
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       (0, ⟨ T, λ (lo, ro) t (ln, rn) => ∃ s, lo = s :: ln ∧ ro = t :: rn ⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = ⟨[], []⟩,
   }
 
 @[drunfold, drcomponents]
 def sync1 {T S} (name := "sync1") : NatModule (Named name (Option S × List T)) :=
   {
-    inputs := [
+    inputs := .ofList [
       (0, ⟨ S, λ (lo, ro) s (ln, rn) => lo = none ∧ ln = some s ∧ ro = rn ⟩),
       (1, ⟨ T, λ (lo, ro) t (ln, rn) => ro.concat t = rn ∧ lo = ln ⟩)
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       (0, ⟨ T, λ (lo, ro) t (ln, rn) => ∃ s, lo = some s ∧ ln = none ∧ ro = t :: rn ⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = ⟨none, []⟩,
   }
 
 @[drunfold, drcomponents]
 def dsync {T S} (f : T → S) (name := "dsync") : NatModule (Named name (List S × List T)) :=
   {
-    inputs := [
+    inputs := .ofList [
         (0, ⟨ T, λ (lo, ro) t (ln, rn) => lo.concat (f t) = ln ∧ ro.concat t = rn ⟩),
-      ].toAssocList,
-    outputs := [
+      ],
+    outputs := .ofList [
       (0, ⟨ S, λ (lo, ro) s (ln, rn) => lo = s :: ln ⟩),
       (1, ⟨ T, λ (lo, ro) t (ln, rn) => ro = t :: rn ⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = ⟨[], []⟩,
   }
 
@@ -583,13 +581,13 @@ def dsyncU {T} (name := "dsyncU") : NatModule (Named name (List Unit × List T))
 @[drunfold, drcomponents]
 def dsync1 {T S} (f : T → S) (name := "dsync1") : NatModule (Named name (Option S × List T)) :=
   {
-    inputs := [
+    inputs := .ofList [
       (0, ⟨ T, λ (lo, ro) t (ln, rn) => lo = none ∧ ln = some (f t) ∧ ro.concat t = rn ⟩),
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       (0, ⟨ S, λ (lo, ro) s (ln, rn) => lo = some s ∧ ln = none ⟩),
       (1, ⟨ T, λ (lo, ro) t (ln, rn) => ro = t :: rn ⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = ⟨none, []⟩,
   }
 
@@ -600,26 +598,26 @@ def dsync1U {T} (name := "dsync1U") : NatModule (Named name (Option Unit × List
 @[drunfold, drcomponents]
 def load S T (name := "load") : NatModule (Named name (List S × List T)) :=
   {
-    inputs := [
+    inputs := .ofList [
       (0, ⟨S, λ before el after => after.1 = before.1.concat el ∧ after.2 = before.2⟩),
       (1, ⟨T, λ before el after => after.2 = before.2.concat el ∧ after.1 = before.1⟩),
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       (0, ⟨S, λ before el after => el :: after.1 = before.1 ∧ after.2 = before.2⟩),
       (1, ⟨T, λ before el after => el :: after.2 = before.2 ∧ after.1 = before.1⟩),
-    ].toAssocList,
+    ],
     init_state := λ s => s = ⟨[], []⟩,
   }
 
 @[drunfold, drcomponents]
 def pure {S T} (f : S → T) (name := "pure") : NatModule (Named name (List T)) :=
   {
-    inputs := [
+    inputs := .ofList [
       (0, ⟨S, λ before el after => after = before.concat (f el)⟩)
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       (0, ⟨T, λ before el after => el :: after = before⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = [],
   }
 
@@ -663,36 +661,36 @@ def cast S T [Inhabited T] :=
 /--
 Essentially tagger + join without internal rule
 -/
-@[drunfold, drcomponents] def tagger_untagger_val_ghost (TagT : Type 0) [_i: DecidableEq TagT] (T : Type 0) (name := "tagger_untagger_val_ghost") : NatModule (NatModule.Named name (List (TagT × T) × Batteries.AssocList TagT (T × (Nat × T)) × List (T × (Nat × T)))) :=
+@[drunfold, drcomponents] def tagger_untagger_val_ghost (TagT : Type 0) [_i: Key TagT] (T : Type 0) (name := "tagger_untagger_val_ghost") : NatModule (NatModule.Named name (List (TagT × T) × Std.ExtTreeMap TagT (T × (Nat × T)) × List (T × (Nat × T)))) :=
   {
-    inputs := [
+    inputs := .ofList [
       -- Complete computation
       -- Models the input of the Cal + Untagger (coming from a previously tagged region)
       (0, ⟨ (TagT × T) × (Nat × T), λ (oldOrder, oldMap, oldVal) ((tag,el), r) (newOrder, newMap, newVal) =>
         -- Tag must be used, but no value ready, otherwise block:
-        (tag ∈ oldOrder.map Prod.fst ∧ oldMap.find? tag = none) ∧
-        newMap = oldMap.cons tag (el, r) ∧ newOrder = oldOrder ∧ newVal = oldVal ⟩),
+        (tag ∈ oldOrder.map Prod.fst ∧ oldMap[tag]? = none) ∧
+        newMap = oldMap.insert tag (el, r) ∧ newOrder = oldOrder ∧ newVal = oldVal ⟩),
       -- Enq a value to be tagged
       -- Models the input of the Tagger (coming from outside)
       (1, ⟨ T, λ (oldOrder, oldMap, oldVal) v (newOrder, newMap, newVal) =>
         newMap = oldMap ∧ newOrder = oldOrder ∧ newVal = oldVal.concat (v, 0, v) ⟩)
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       -- Allocate fresh tag and output with value
       -- Models the output of the Tagger
       (0, ⟨ (TagT × T) × (Nat × T), λ (oldOrder, oldMap, oldVal) ((tag, v), z) (newOrder, newMap, newVal) =>
         -- Tag must be unused otherwise block (alternatively we
         -- could an implication to say undefined behavior):
-        (tag ∉ oldOrder.map Prod.fst ∧ oldMap.find? tag = none) ∧
+        (tag ∉ oldOrder.map Prod.fst ∧ oldMap[tag]? = none) ∧
         newMap = oldMap ∧ newOrder = oldOrder.concat (tag, v) ∧ (v, z) :: newVal = oldVal⟩),
       -- Dequeue + free tag
       -- Models the output of the Cal + Untagger
       (1, ⟨ T, λ (oldorder, oldmap, oldVal) el (neworder, newmap, newVal) =>
         -- tag must be used otherwise, but no value brought, undefined behavior:
-        ∃ tag r, oldorder = tag :: neworder ∧ oldmap.find? tag.fst = some (el, r) ∧
-        newmap = oldmap.eraseAll tag.fst ∧ newVal = oldVal ⟩),
-    ].toAssocList,
-    init_state := λ s => s = ⟨[], Batteries.AssocList.nil, []⟩,
+        ∃ tag r, oldorder = tag :: neworder ∧ oldmap[tag.fst]? = some (el, r) ∧
+        newmap = oldmap.erase tag.fst ∧ newVal = oldVal ⟩),
+    ],
+    init_state := λ s => s = ⟨[], ∅, []⟩,
   }
 
 namespace FixedSize
@@ -704,34 +702,34 @@ def BoundedList.empty T n : BoundedList T n := ⟨[], by simpa⟩
 @[drunfold, drcomponents]
 def join T T' n : NatModule (BoundedList T n × BoundedList T' n) :=
   {
-    inputs := [
+    inputs := .ofList [
       (0, ⟨ T, λ (oldListL, oldListR) newElement (newListL, newListR) =>
         newListL.val = newElement :: oldListL.val ∧ newListR = oldListR ⟩),
       (1, ⟨ T', λ (oldListL, oldListR) newElement (newListL, newListR) =>
         newListR.val = newElement :: oldListR.val ∧ newListL = oldListL⟩),
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       (0, ⟨ T × T', λ (oldListL, oldListR) (oldElementL, oldElementR) (newListL, newListR) =>
         oldListL.val = newListL.val.concat oldElementL
         ∧ oldListR.val = newListR.val.concat oldElementR ⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = ⟨BoundedList.empty T n, BoundedList.empty T' n⟩,
   }
 
 @[drunfold, drcomponents]
 def joinL T T' T'' n : NatModule (BoundedList (T × T') n × BoundedList T'' n) :=
   {
-    inputs := [
+    inputs := .ofList [
       (0, ⟨ T × T', λ (oldListL, oldListR) newElement (newListL, newListR) =>
         newListL.val = newElement :: oldListL.val ∧ newListR = oldListR ⟩),
       (1, ⟨ T'', λ (oldListL, oldListR) newElement (newListL, newListR) =>
         newListR.val = newElement :: oldListR.val ∧ newListL = oldListL⟩)
-    ].toAssocList,
-    outputs := [
+    ],
+    outputs := .ofList [
       (0, ⟨ T × T' × T'', λ (oldListL, oldListR) (oldElementL₁, oldElementL₂, oldElementR) (newListL, newListR) =>
         oldListL.val = newListL.val.concat (oldElementL₁, oldElementL₂)
         ∧ oldListR.val = newListR.val.concat oldElementR⟩)
-    ].toAssocList,
+    ],
     init_state := λ s => s = ⟨
       BoundedList.empty (T × T') n,
       BoundedList.empty T'' n
@@ -765,6 +763,16 @@ namespace Graphiti.StringModule
 @[drunfold, drcomponents] def split T T' := NatModule.split T T' |>.stringify
 
 @[drunfold, drcomponents] def sink T n := NatModule.sink T n |>.stringify
+
+/-- A sink whose only port is `in1` has a single input. -/
+theorem sink_eq_one_of_keys {T n} (h : [⟨.top, "in1"⟩] = (sink T n).inputs.keys) : n = 1 := by
+  have hk (k : InternalPort String) : k = ⟨.top, "in1"⟩ ↔ ∃ i < n, ⟨.top, NatModule.stringify_input i⟩ = k := by
+    rw [← List.mem_singleton, h, Std.ExtTreeMap.mem_keys]
+    simp [sink, NatModule.sink, NatModule.stringify, Module.mapIdent, Std.ExtTreeMap.mem_mapKey, InternalPort.map]
+  obtain _ | _ | n := n
+  · simpa using hk ⟨.top, "in1"⟩
+  · rfl
+  · simpa [NatModule.stringify_input] using (hk ⟨.top, "in2"⟩).mpr ⟨1, by omega, rfl⟩
 
 @[drunfold, drcomponents] def branch T := NatModule.branch T |>.stringify
   -- |>.mapIdent (λ | 0 => "val" | _ => "cond") (λ | 0 => "true" | _ => "false")
@@ -812,16 +820,16 @@ namespace Graphiti.StringModule
 
 @[drunfold, drcomponents] def load S T := NatModule.load S T |>.stringify
 
-@[drunfold, drcomponents] def tagger_untagger_val TagT [DecidableEq TagT] T T' :=
+@[drunfold, drcomponents] def tagger_untagger_val TagT [Key TagT] T T' :=
   NatModule.tagger_untagger_val TagT T T' |>.stringify
 
-@[drunfold, drcomponents] def tagger_untagger_val_ghost TagT [DecidableEq TagT] T :=
+@[drunfold, drcomponents] def tagger_untagger_val_ghost TagT [Key TagT] T :=
   NatModule.tagger_untagger_val_ghost TagT T |>.stringify
 
 -- -- Associate the above modules with a String name to be used in the matcher of each rewrite
 -- -- Essentially, those constitute our primitives
 -- def ε (Tag : Type) [DecidableEq Tag] (T : Type) [Inhabited T] : Env :=
---   [ ("Join", ⟨_, StringModule.join T T⟩)
+--   .ofList [ ("Join", ⟨_, StringModule.join T T⟩)
 --   , ("TaggedJoin", ⟨_, StringModule.join Tag T⟩)
 
 --   , ("Split", ⟨_, StringModule.split T T⟩)
@@ -874,7 +882,7 @@ namespace Graphiti.StringModule
 --   -- , ("Div", ⟨_, StringModule.binary_op (@polymorphic_div T _)⟩)
 --   -- , ("Shl", ⟨_, StringModule.binary_op (@polymorphic_shift_left T _)⟩)
 --   -- , ("Sub", ⟨_, StringModule.binary_op (@polymorphic_sub T _)⟩)
---   ].toAssocList
+--   ]
 
 @[drunfold, drcomponents] def muxC T := NatModule.muxC T |>.stringify
 
@@ -947,9 +955,9 @@ def well_formed'' (s : String) (m : TModule1 String) : Prop :=
   | "queue" => ∃ T, m = ⟨_, StringModule.queue T⟩
   | "sink" => ∃ (T : Type _ × Nat), m = ⟨_, StringModule.sink T.1 T.2⟩
   | "split" => ∃ (T : Type _ × Type _), m = ⟨_, StringModule.split T.1 T.2⟩
-  | "tagger_untagger_val" => ∃ (T : Sigma (λ x => DecidableEq x) × Type _ × Type _), m = ⟨_, @StringModule.tagger_untagger_val T.1.1 T.1.2 T.2.1 T.2.2⟩
-  | "tag_untagger_val" => ∃ (T : Sigma (λ x => DecidableEq x) × Type _ × Type _), m = ⟨_, @StringModule.tagger_untagger_val T.1.1 T.1.2 T.2.1 T.2.2⟩
-  | "tagger_untagger_val_ghost" => ∃ (T : Sigma (λ x => DecidableEq x) × Type _), m = ⟨_, @StringModule.tagger_untagger_val_ghost T.1.1 T.1.2 T.2⟩
+  | "tagger_untagger_val" => ∃ (T : Sigma (λ x => Key x) × Type _ × Type _), m = ⟨_, @StringModule.tagger_untagger_val T.1.1 T.1.2 T.2.1 T.2.2⟩
+  | "tag_untagger_val" => ∃ (T : Sigma (λ x => Key x) × Type _ × Type _), m = ⟨_, @StringModule.tagger_untagger_val T.1.1 T.1.2 T.2.1 T.2.2⟩
+  | "tagger_untagger_val_ghost" => ∃ (T : Sigma (λ x => Key x) × Type _), m = ⟨_, @StringModule.tagger_untagger_val_ghost T.1.1 T.1.2 T.2⟩
   | _ => True
 
 def well_formed' {α} (ε : Env String (String × α)) (s : String × α) : Prop :=
@@ -985,9 +993,9 @@ def well_formed' {α} (ε : Env String (String × α)) (s : String × α) : Prop
   | "queue" => ∃ T, ε s = some ⟨_, StringModule.queue T⟩
   | "sink" => ∃ (T : Type _ × Nat), ε s = some ⟨_, StringModule.sink T.1 T.2⟩
   | "split" => ∃ (T : Type _ × Type _), ε s = some ⟨_, StringModule.split T.1 T.2⟩
-  | "tagger_untagger_val" => ∃ (T : Sigma (λ x => DecidableEq x) × Type _ × Type _), ε s = some ⟨_, @StringModule.tagger_untagger_val T.1.1 T.1.2 T.2.1 T.2.2⟩
-  | "tag_untagger_val" => ∃ (T : Sigma (λ x => DecidableEq x) × Type _ × Type _), ε s = some ⟨_, @StringModule.tagger_untagger_val T.1.1 T.1.2 T.2.1 T.2.2⟩
-  | "tagger_untagger_val_ghost" => ∃ (T : Sigma (λ x => DecidableEq x) × Type _), ε s = some ⟨_, @StringModule.tagger_untagger_val_ghost T.1.1 T.1.2 T.2⟩
+  | "tagger_untagger_val" => ∃ (T : Sigma (λ x => Key x) × Type _ × Type _), ε s = some ⟨_, @StringModule.tagger_untagger_val T.1.1 T.1.2 T.2.1 T.2.2⟩
+  | "tag_untagger_val" => ∃ (T : Sigma (λ x => Key x) × Type _ × Type _), ε s = some ⟨_, @StringModule.tagger_untagger_val T.1.1 T.1.2 T.2.1 T.2.2⟩
+  | "tagger_untagger_val_ghost" => ∃ (T : Sigma (λ x => Key x) × Type _), ε s = some ⟨_, @StringModule.tagger_untagger_val_ghost T.1.1 T.1.2 T.2⟩
   | _ => True
 
 def well_formed {α} (ε : Env String (String × α)) : Prop :=

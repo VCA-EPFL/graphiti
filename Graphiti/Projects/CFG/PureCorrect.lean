@@ -17,8 +17,6 @@ The rewrites that turn the operations of a region into a single pure node are so
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG
 
 variable {ge : Genv}
@@ -262,10 +260,10 @@ theorem forkJoin_sound : Sound ge DFGandCFG.ForkJoin.rewrite := by
 /-! ### Turning nodes into pure nodes -/
 
 /-- The number of inputs of the module for a node. -/
-def inputs (ge : Genv) (t : DFGandCFG) : Nat := (sem ge t).elim 0 fun m => m.2.inputs.keysList.length
+def inputs (ge : Genv) (t : DFGandCFG) : Nat := (sem ge t).elim 0 fun m => m.2.inputs.keys.length
 
 theorem inputs_of_well_formed {inst t} (h : (ExprLow.base inst t).well_formed (sem ge)) :
-    inputs ge t = inst.input.keysList.length := by
+    inputs ge t = inst.input.keys.length := by
   simp only [ExprLow.well_formed] at h
   cases h' : sem ge t <;> grind [inputs, List.Perm.length_eq]
 
@@ -299,36 +297,36 @@ theorem binaryToPure_sound {name node a b c f}
 theorem opToPure1_sound : Sound ge DFGandCFG.OpToPure1.rewrite :=
   unaryToPure_sound fun t ht => by
     simp only [inputs, sem, Component.sem] at ht ⊢
-    rcases h : (getOp t).arity with _ | _ | _ | _ <;> simp [h, drcomponents, AssocList.keysList] at ht
+    rcases h : (getOp t).arity with _ | _ | _ | _ <;> simp [h, reduceSize, drcomponents] at ht
     simp [denote_op1 h]
 
 theorem opToPure2_sound : Sound ge DFGandCFG.OpToPure2.rewrite :=
   binaryToPure_sound fun t ht => by
     simp only [inputs, sem, Component.sem] at ht ⊢
-    rcases h : (getOp t).arity with _ | _ | _ | _ <;> simp [h, drcomponents, AssocList.keysList] at ht
+    rcases h : (getOp t).arity with _ | _ | _ | _ <;> simp [h, reduceSize, drcomponents] at ht
     exact ⟨_, rfl, denote_op2 h⟩
 
 theorem condToPure1_sound : Sound ge DFGandCFG.CondToPure1.rewrite :=
   unaryToPure_sound fun t ht => by
     simp only [inputs, sem, Component.sem] at ht ⊢
-    rcases h : (getIcond t).arity with _ | _ | _ | _ <;> simp [h, drcomponents, AssocList.keysList] at ht
+    rcases h : (getIcond t).arity with _ | _ | _ | _ <;> simp [h, reduceSize, drcomponents] at ht
     simp [denote_cond1 h]
 
 theorem condToPure2_sound : Sound ge DFGandCFG.CondToPure2.rewrite :=
   binaryToPure_sound fun t ht => by
     simp only [inputs, sem, Component.sem] at ht ⊢
-    rcases h : (getIcond t).arity with _ | _ | _ | _ <;> simp [h, drcomponents, AssocList.keysList] at ht
+    rcases h : (getIcond t).arity with _ | _ | _ | _ <;> simp [h, reduceSize, drcomponents] at ht
     exact ⟨_, rfl, denote_cond2 h⟩
 
 theorem tupleToPure1_sound : Sound ge DFGandCFG.TupleToPure1.rewrite :=
   unaryToPure_sound fun t ht => by
     simp only [inputs, sem, Component.sem] at ht ⊢
-    cases h : getTuple t <;> simp [h, drcomponents, AssocList.keysList] at ht <;> exact ⟨_, rfl, Fn.on_self⟩
+    cases h : getTuple t <;> simp [h, reduceSize, drcomponents] at ht <;> exact ⟨_, rfl, Fn.on_self⟩
 
 theorem tupleToPure2_sound : Sound ge DFGandCFG.TupleToPure2.rewrite :=
   binaryToPure_sound fun t ht => by
     simp only [inputs, sem, Component.sem] at ht ⊢
-    cases h : getTuple t <;> simp [h, drcomponents, AssocList.keysList] at ht <;> exact ⟨_, rfl, Fn.on_self⟩
+    cases h : getTuple t <;> simp [h, reduceSize, drcomponents] at ht <;> exact ⟨_, rfl, Fn.on_self⟩
 
 /-! ### The passes -/
 

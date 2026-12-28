@@ -10,13 +10,11 @@ public import Lean
 public meta import Lean.Elab.Tactic.ElabTerm
 public import Qq
 public import Batteries.Tactic.SeqFocus
-public import Batteries.Data.AssocList
+public import Std.Data.ExtTreeMap
 
 @[expose] public section
 
 namespace Graphiti
-
-open Batteries (AssocList)
 
 open Lean Meta Elab Tactic
 
@@ -153,7 +151,7 @@ theorem ite_destruct {motive : Prop} (a : Bool) :
   motive := by cases a <;> solve_by_elim
 
 /--
-Given an (optional) hypothesis name `h`, an AssocList `ct`, an identifier which is used to index into the AssocList `i`
+Given an (optional) hypothesis name `h`, a map `ct`, a key `i`
 and a proof that if `i` is not contained in `ct` one has a contradiction, we can introduce the hypothesis that `i` is
 contained in `ct` into the context.
 
@@ -161,8 +159,8 @@ This is explicitly written in a verbose `elab` style to show this off, there is 
 implementation.  You could probably also implement this as a theorem itself.
 -/
 elab "case_transition " h:ident " : " ct:term ", " i:term ", " ht:term : tactic => Tactic.withMainContext do
-  let containsExpr ← elabTerm (← `(Batteries.AssocList.contains $i $ct)) (.some (.const ``Bool []))
-  let htExpr ← elabTerm ht (← elabTerm (← `(¬Batteries.AssocList.contains $i $ct → False)) .none)
+  let containsExpr ← elabTerm (← `(Std.ExtTreeMap.contains $ct $i)) (.some (.const ``Bool []))
+  let htExpr ← elabTerm ht (← elabTerm (← `(¬Std.ExtTreeMap.contains $ct $i → False)) .none)
   liftMetaTactic fun mvar => do
     let mvarType ← inferType (mkMVar mvar)
     let e ← mkAppOptM ``ite_destruct #[mvarType, containsExpr]
@@ -179,7 +177,7 @@ elab "case_transition " h:ident " : " ct:term ", " i:term ", " ht:term : tactic 
 macro "case_transition " ct:term ", " i:term ", " ht:term : tactic =>
   `(tactic| case_transition hcase_trans : $ct:term, $i:term, $ht:term)
 
--- example : ∀ (a : Batteries.AssocList Nat Nat) (n : Nat) (p : a.contains n = false → False), True := by
+-- example : ∀ (a : Std.ExtTreeMap Nat Nat) (n : Nat) (p : a.contains n = false → False), True := by
 --   intro a n p
 --   case_transition H : a, n, ‹_›
 --   simp at H

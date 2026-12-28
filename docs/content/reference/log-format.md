@@ -56,8 +56,8 @@ An abridged rewrite entry:
 {
   "type": "Graphiti.EntryType.rewrite",
   "name": "pure-seq-comp",
-  "input_graph": "{ modules := Batteries.AssocList.cons ... }",
-  "output_graph": "{ modules := Batteries.AssocList.cons ... }",
+  "input_graph": "{ modules := [ ... ], connections := [ ... ] }",
+  "output_graph": "{ modules := [ ... ], connections := [ ... ] }",
   "matched_subgraph": ["c1f02e4a5b7d9036", "8b1d77f0e24c6a19"],
   "matched_subgraph_types": [["pure", 12], ["pure", 15]],
   "renamed_input_nodes": {"c1f02e4a5b7d9036": null, "8b1d77f0e24c6a19": null},

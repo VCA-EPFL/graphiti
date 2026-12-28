@@ -14,8 +14,6 @@ public import Graphiti.Core.Dataflow.Component
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.Projects.Noc
 
   @[simp] abbrev typeOf {α} (_ : α) := α
@@ -105,14 +103,14 @@ namespace Graphiti.Projects.Noc
   section RelIO
 
     def RelIO.liftFinf {α : Type _} (n : Nat) (f : Fin n → α) : PortMap Nat α :=
-      fin_range n |>.map (λ i => ⟨↑i.toNat, f i⟩) |>.toAssocList
+      .ofList <| fin_range n |>.map (λ i => ⟨↑i.toNat, f i⟩)
 
     theorem RelIO.liftFinf_in {S} {ident : InternalPort Nat} {n : Nat} {f : Fin n → RelIO S}:
-      AssocList.contains ident (RelIO.liftFinf n f) = true
+      (RelIO.liftFinf n f).contains ident = true
       → ∃ i : Fin n, ident = i := by
           -- dsimp [liftFinf, fin_range]
           -- simp only [
-          --   AssocList.contains_eq, List.toList_toAssocList, List.any_map,
+          --   List.any_map,
           --   List.any_eq_true, List.mem_mapFinIdx, List.length_replicate,
           --   Function.comp_apply, beq_iff_eq, forall_exists_index, and_imp
           -- ]
@@ -124,10 +122,9 @@ namespace Graphiti.Projects.Noc
     theorem RelIO.liftFinf_get {S} {n : Nat} {i : Fin n} {f : Fin n → RelIO S}:
       (RelIO.liftFinf n f).getIO i = f i := by sorry
 
-    theorem RelIO.mapVal {α β} {n : Nat} {f : Fin n → α} {g : α → β} :
-      AssocList.mapVal (λ _ => g) (RelIO.liftFinf n f) = RelIO.liftFinf n (λ i => g (f i)) := by
+    theorem RelIO.map_liftFinf {α β} {n : Nat} {f : Fin n → α} {g : α → β} :
+      (RelIO.liftFinf n f).map (λ _ => g) = RelIO.liftFinf n (λ i => g (f i)) := by
         -- dsimp [RelIO.liftFinf, fin_range]
-        -- rw [AssocList.mapVal_map_toAssocList]
         sorry
 
   end RelIO

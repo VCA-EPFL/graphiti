@@ -18,8 +18,6 @@ it to two modules whose ports and rules are given explicitly.
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG
 
 open RewriteHigh'
@@ -63,7 +61,7 @@ theorem Sound.built {ge} {rw : RewriteHigh String DFGandCFG} (h : Sound ge rw) v
 
 /-- Evaluate the lowering of a literal graph. -/
 macro "cfg_lower" ds:(Lean.Parser.Tactic.location)? : tactic => `(tactic|
-  (dsimp -failIfUnchanged [lhsLow, rhsLow, drunfold_defs, toString, reduceAssocListfind?, reduceListPartition] $[$ds]?
+  (dsimp -failIfUnchanged [lhsLow, rhsLow, drunfold_defs, toString, reduceFind, reduceListPartition] $[$ds]?
    simp only [← ExprHigh.lower_TR_eq_lower, Vector.getElem_map] $[$ds]?
    dsimp -failIfUnchanged [reduceExprHighLower, reduceExprHighLowerProdTR, reduceExprHighLowerConnTR] $[$ds]?
    dsimp -failIfUnchanged [ExprHigh.uncurry] $[$ds]?))
@@ -76,11 +74,10 @@ macro "cfg_sem" "[" hs:Lean.Parser.Tactic.simpLemma,* "]" ds:(Lean.Parser.Tactic
 
 /-- Compute the ports of the renamed modules. -/
 macro "cfg_ports" : tactic => `(tactic|
-  (dsimp -failIfUnchanged [drcomponents]
-   dsimp -failIfUnchanged [Module.renamePorts, Module.mapPorts2, Module.mapOutputPorts, Module.mapInputPorts,
+  (dsimp -failIfUnchanged [Module.renamePorts, Module.mapPorts2, Module.mapOutputPorts, Module.mapInputPorts,
      Module.toModuleInterface]
-   simp -failIfUnchanged (disch := decide) only [AssocList.bijectivePortRenaming_invert]
-   dsimp -failIfUnchanged [reduceAssocListfind?, Ty.denote, toString]))
+   reduce_maps
+   dsimp -failIfUnchanged [drcomponents, Ty.denote, toString]))
 
 theorem build_connect {ε : Env String DFGandCFG} {e c S} {m m' : Module String S}
     (h : ExprLow.build_module' ε e = some ⟨S, m⟩) (h' : m.connect' c.output c.input = m') :
@@ -94,19 +91,14 @@ macro "cfg_build" "[" hs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic
      dsimp -failIfUnchanged [ExprLow.build_module', toString]
      cfg_sem [$hs,*]
      dsimp -failIfUnchanged
-     dsimp -failIfUnchanged [Module.renamePorts, Module.mapPorts2, Module.mapOutputPorts, Module.mapInputPorts, reduceAssocListfind?]
-     simp -failIfUnchanged (disch := decide) only [AssocList.bijectivePortRenaming_invert]
-     dsimp -failIfUnchanged [Module.product]
-     dsimp -failIfUnchanged
-     dsimp -failIfUnchanged [drcomponents]
-     dsimp -failIfUnchanged [PortMap.getIO, reduceAssocListfind?]
+     dsimp -failIfUnchanged [Module.renamePorts, Module.mapPorts2, Module.mapOutputPorts, Module.mapInputPorts, Module.product]
+     reduce_maps
      dsimp -failIfUnchanged [toString, drcomponents, Ty.denote, NatModule.Named]
      rfl
    all_goals
      try
-       dsimp only [Module.connect']
-       dsimp -failIfUnchanged only [reduceEraseAll, AssocList.append]
-       dsimp -failIfUnchanged [PortMap.getIO, reduceAssocListfind?]
+       dsimp only [Module.connect', reducePortMapgetIO]
+       reduce_maps
        try unfold Module.connect''
        dsimp -failIfUnchanged
        rfl))
@@ -114,8 +106,7 @@ macro "cfg_build" "[" hs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic
 macro "cfg_well_formed" "[" hs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic|
   (dsimp [ExprLow.well_formed]
    cfg_sem [$hs,*]
-   simp [drcomponents, AssocList.keysList]
-   try decide))
+   first | kernel_rfl | (simp [drcomponents]; try decide)))
 
 macro "cfg_well_typed" "[" hs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic|
   first
@@ -132,7 +123,8 @@ macro "cfg_well_typed" "[" hs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(t
        try rfl
      -- Each goal determines ports that occur in the next goals, so they are evaluated one after the other.
      all_goals
-       try dsimp only [reduceAssocListfind?, reduceEraseAll, AssocList.append]
+       try dsimp only [reduceFind]
+       try reduce_maps
        try rfl))
 
 set_option hygiene false in
@@ -161,33 +153,33 @@ variable {I S : Type} {imod : Module String I} {smod : Module String S}
 /-- A port of the implementation is simulated by the port of the specification with the same name. -/
 def SimulatesPort (ports : PortMap String (RelIO S)) (step : (S → S → Prop) → S → S → Prop) (φ : I → S → Prop)
     (p : InternalPort String × RelIO I) : Prop :=
-  ∃ r, ports.find? p.1 = some ⟨p.2.1, r⟩ ∧ ∀ s t v s', φ s t → p.2.2 s v s' → ∃ t', step (r · v ·) t t' ∧ φ s' t'
+  ∃ r, ports[p.1]? = some ⟨p.2.1, r⟩ ∧ ∀ s t v s', φ s t → p.2.2 s v s' → ∃ t', step (r · v ·) t t' ∧ φ s' t'
 
 theorem SimulatesPort.types {iports : PortMap String (RelIO I)} {sports : PortMap String (RelIO S)} {step φ}
-    (h : ∀ p ∈ iports.toList, SimulatesPort sports step φ p) (hk : sports.keysList ⊆ iports.keysList) (ident) :
-    (iports.mapVal fun _ => Sigma.fst).find? ident = (sports.mapVal fun _ => Sigma.fst).find? ident := by
-  rw [AssocList.find?_mapVal, AssocList.find?_mapVal]
-  cases hi : iports.find? ident with
+    (h : ∀ p ∈ iports.toList, SimulatesPort sports step φ p) (hk : sports.keys ⊆ iports.keys) :
+    (iports.map fun _ => Sigma.fst) = sports.map fun _ => Sigma.fst := by
+  refine Std.ExtTreeMap.ext_getElem? fun ident => ?_
+  rw [Std.ExtTreeMap.getElem?_map, Std.ExtTreeMap.getElem?_map]
+  cases hi : iports[ident]? with
   | some r =>
-    obtain ⟨r', h', -⟩ := h _ (AssocList.find?_in_toList hi)
+    obtain ⟨r', h', -⟩ := h _ (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mpr hi)
     rw [h']; rfl
   | none =>
-    cases hs : sports.find? ident with
-    | none => rfl
-    | some r => grind [AssocList.keysList_find?_isSome_iff]
+    have : ident ∉ sports := fun hs => by simpa [hi, Std.ExtTreeMap.mem_iff_isSome_getElem?] using hk (Std.ExtTreeMap.mem_keys.mpr hs)
+    rw [Std.ExtTreeMap.getElem?_eq_none this]; rfl
 
 /-- A step of the port of the implementation is simulated by the specification, up to the cast of the value. -/
 theorem SimulatesPort.getIO {iports : PortMap String (RelIO I)} {sports : PortMap String (RelIO S)} {step φ}
     (h : ∀ p ∈ iports.toList, SimulatesPort sports step φ p) {ident s t v s'}
     (e : (iports.getIO ident).1 = (sports.getIO ident).1) (hφ : φ s t) (hs : (iports.getIO ident).2 s v s') :
     ∃ t', step ((sports.getIO ident).2 · (e.mp v) ·) t t' ∧ φ s' t' := by
-  cases hi : iports.find? ident with
+  cases hi : iports[ident]? with
   | none =>
     have : iports.getIO ident = ⟨PUnit, fun _ _ _ => False⟩ := by unfold PortMap.getIO; rw [hi]; rfl
     generalize iports.getIO ident = R at *
     subst this; contradiction
   | some r =>
-    obtain ⟨r', h', h⟩ := h _ (AssocList.find?_in_toList hi)
+    obtain ⟨r', h', h⟩ := h _ (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mpr hi)
     have h₁ : iports.getIO ident = r := by unfold PortMap.getIO; rw [hi]; rfl
     have h₂ : sports.getIO ident = ⟨r.1, r'⟩ := by unfold PortMap.getIO; rw [h']; rfl
     generalize iports.getIO ident = R at *
@@ -235,7 +227,7 @@ theorem SimulatesPort.mono {ports : PortMap String (RelIO S)} {step step' : (S �
 
 /-- A forward simulation where the specification can take any number of steps after an input and before an output. -/
 theorem refines_of_existSR (φ : I → S → Prop) (hinit : ∀ s, imod.init_state s → ∃ t, smod.init_state t ∧ φ s t)
-    (hins : smod.inputs.keysList ⊆ imod.inputs.keysList) (houts : smod.outputs.keysList ⊆ imod.outputs.keysList)
+    (hins : smod.inputs.keys ⊆ imod.inputs.keys) (houts : smod.outputs.keys ⊆ imod.outputs.keys)
     (hin : ∀ p ∈ imod.inputs.toList,
       SimulatesPort smod.inputs (fun r t t' => ∃ m, r t m ∧ existSR smod.internals m t') φ p)
     (hout : ∀ p ∈ imod.outputs.toList,
@@ -243,7 +235,7 @@ theorem refines_of_existSR (φ : I → S → Prop) (hinit : ∀ s, imod.init_sta
     (hint : ∀ rule ∈ imod.internals, ∀ s t s', φ s t → rule s s' → ∃ t', existSR smod.internals t t' ∧ φ s' t') :
     imod ⊑ smod := by
   have : MatchInterface imod smod :=
-    MatchInterface_simpler_iff.mpr fun ident => ⟨SimulatesPort.types hin hins ident, SimulatesPort.types hout houts ident⟩
+    MatchInterface_iff.mpr ⟨SimulatesPort.types hin hins, SimulatesPort.types hout houts⟩
   refine ⟨this, φ, fun s t hφ => ⟨fun ident s' v h => ?_, fun ident s' v h => ?_,
     fun rule s' hr h => hint _ hr _ _ _ hφ h⟩, hinit⟩
   · obtain ⟨t', ⟨m, h₁, h₂⟩, h₃⟩ := SimulatesPort.getIO hin (this.input_types ident) hφ h
@@ -254,7 +246,7 @@ theorem refines_of_existSR (φ : I → S → Prop) (hinit : ∀ s, imod.init_sta
 /-- A simulation where the specification only runs its rules before an output.  `R` describes these runs. -/
 theorem refines_of_lazy (φ : I → S → Prop) (R : S → S → Prop) (hR : ∀ q q', R q q' → existSR smod.internals q q')
     (hinit : ∀ s, imod.init_state s → ∃ q, smod.init_state q ∧ φ s q)
-    (hins : smod.inputs.keysList ⊆ imod.inputs.keysList) (houts : smod.outputs.keysList ⊆ imod.outputs.keysList)
+    (hins : smod.inputs.keys ⊆ imod.inputs.keys) (houts : smod.outputs.keys ⊆ imod.outputs.keys)
     (hin : ∀ p ∈ imod.inputs.toList, SimulatesPort smod.inputs (fun r => r) φ p)
     (hout : ∀ p ∈ imod.outputs.toList, SimulatesPort smod.outputs (fun r q q' => ∃ m, R q m ∧ r m q') φ p)
     (hint : ∀ rule ∈ imod.internals, ∀ s q s', φ s q → rule s s' → φ s' q) : imod ⊑ smod :=
@@ -268,7 +260,7 @@ A forward simulation.  The specification runs the rules `after m` after each inp
 -/
 theorem refines_of_simulation (φ : I → S → Prop) (after before : S → List Nat) (inner : List (List Nat))
     (hinit : ∀ s, imod.init_state s → ∃ t, smod.init_state t ∧ φ s t)
-    (hins : smod.inputs.keysList ⊆ imod.inputs.keysList) (houts : smod.outputs.keysList ⊆ imod.outputs.keysList)
+    (hins : smod.inputs.keys ⊆ imod.inputs.keys) (houts : smod.outputs.keys ⊆ imod.outputs.keys)
     (hin : ∀ p ∈ imod.inputs.toList,
       SimulatesPort smod.inputs (fun r t t' => ∃ m, r t m ∧ Runs smod.internals (after m) m t') φ p)
     (hout : ∀ p ∈ imod.outputs.toList,
@@ -309,7 +301,7 @@ end Simulation
 theorem forall_lt_succ {n : Nat} {p : Nat → Prop} : (∀ k < n + 1, p k) ↔ p n ∧ ∀ k < n, p k := by grind
 
 /-- The two sides have the same ports. -/
-macro "simulation_ports" : tactic => `(tactic| first | (simp [AssocList.keysList]; done) | exact fun _ h => h)
+macro "simulation_ports" : tactic => `(tactic| first | (simp ; done) | exact fun _ h => h)
 
 /-!
 The specification runs one rule at a time.  The rest of the run is hidden in the predicate `Q` while `simp` computes the
@@ -402,11 +394,11 @@ macro_rules
       (refine refines_of_simulation $φ $a $b $c ?init (by simulation_ports) (by simulation_ports) ?hin ?hout ?hint
        case' init => try simp
        case' hin =>
-         dsimp only [AssocList.toList]
+         dsimp only [reduceToList]
          repeat' first | exact List.forall_mem_nil _ | refine List.forall_mem_cons.mpr ⟨⟨_, rfl, ?_⟩, ?_⟩
          all_goals simulation_step (s t v s')
        case' hout =>
-         dsimp only [AssocList.toList]
+         dsimp only [reduceToList]
          repeat' first | exact List.forall_mem_nil _ | refine List.forall_mem_cons.mpr ⟨⟨_, rfl, ?_⟩, ?_⟩
          all_goals simulation_step (s t v s')
        case' hint =>

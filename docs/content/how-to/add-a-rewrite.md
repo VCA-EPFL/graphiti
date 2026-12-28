@@ -29,7 +29,7 @@ namespace Graphiti.QueueSink
 open StringModule
 
 def matcher : Pattern String (String × Nat) 2 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s inst (_pmap, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (inst, _pmap, typ) => do
        if s.isSome then return s
        unless "queue" == typ.1 do return none
 
@@ -72,7 +72,7 @@ def rhs_extract := (rhs max_type).extract ["sink"] |>.get rfl
 
 def rhsLower := (rhs_extract max_type).fst.lower.get rfl
 
-def findRhs mod := (rhs_extract 0).1.modules.find? mod |>.map Prod.fst
+def findRhs mod := (rhs_extract 0).1.modules.lookup mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) :=
   { params := 2
@@ -162,7 +162,7 @@ def buffered : ExprHigh String (String × Nat) := [graph|
 #guard_msgs in
 #eval match (rewrite.run buffered).run
     { (default : RewriteState String (String × Nat)) with fresh_type := ("", 2) } with
-  | .ok g _ => g.modules.valsList.map (·.2) == [("sink", 3)]
+  | .ok g _ => g.modules.map (·.2.2) == [("sink", 3)]
   | .error _ _ => false
 
 end Graphiti.QueueSink.Test

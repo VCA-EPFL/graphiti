@@ -15,8 +15,6 @@ public import Graphiti.Projects.CFG.Semantics.Refinement
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG.MoveRW
 
 variable {ge : Genv}

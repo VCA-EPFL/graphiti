@@ -18,8 +18,6 @@ instruction.
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG.TranslateNode
 
 variable {ge : Genv}

@@ -13,8 +13,6 @@ public import Graphiti.Projects.Noc.Utils
 set_option autoImplicit false
 set_option linter.all false
 
-open Batteries (AssocList)
-
 namespace Graphiti.Projects.Noc
 
   section Topology

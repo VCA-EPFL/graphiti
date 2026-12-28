@@ -13,8 +13,6 @@ public import Graphiti.Core.Dataflow.Rewrites.PureSink
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.PureSink
 
 open StringModule
@@ -25,8 +23,6 @@ theorem lhsLower_locally_wf {types} : (lhsLower types).locally_wf := rfl
 
 variable [e : Environment Env.well_formed lhsLower]
 
-local instance : BEq (String × Nat) := instBEqOfDecidableEq
-
 /-! ### Left-hand side -/
 
 /--
@@ -35,27 +31,26 @@ the lhs forces the sink to have a single input, and its well-typedness forces th
 `pure`.  The lhs is therefore determined by the function `f : S → T` of the `pure`.
 -/
 theorem env_types : ∃ (S T : Type) (f : S → T),
-    e.ε.find? ("pure", e.types[0]) = some ⟨_, pure f⟩
-    ∧ e.ε.find? ("sink", e.types[1]) = some ⟨_, sink T 1⟩ := by
+    e.ε[("pure", e.types[0])]? = some ⟨_, pure f⟩
+    ∧ e.ε[("sink", e.types[1])]? = some ⟨_, sink T 1⟩ := by
   with_reducible have hwf := ExprLow.well_formed_wrt_from_well_typed e.h_lhs_wf e.h_wf.h_wf
-  dsimp [drunfold_defs, reduceAssocListfind?, reduceExprHighLower, reduceExprHighLowerProdTR,
+  dsimp [drunfold_defs, reduceFind, reduceExprHighLower, reduceExprHighLowerProdTR,
     reduceExprHighLowerConnTR, ExprHigh.uncurry, ExprLow.well_formed_wrt, Env.well_formed'] at hwf
   simp only at hwf
   obtain ⟨⟨⟨A, B, f⟩, h0⟩, ⟨⟨C, n⟩, h1⟩⟩ := hwf
   -- The lhs only connects `in1` of the sink, so its well-formedness forces the sink to have a single input.
   with_reducible have hwf := e.h_lhs_wf
-  dsimp [drunfold_defs, reduceAssocListfind?, reduceExprHighLower, reduceExprHighLowerProdTR,
+  dsimp [drunfold_defs, reduceFind, reduceExprHighLower, reduceExprHighLowerProdTR,
     reduceExprHighLowerConnTR, ExprHigh.uncurry, ExprLow.well_formed] at hwf
   simp only [h0, h1] at hwf
-  simp [drcomponents, AssocList.keysList] at hwf
-  have hn := congrArg List.length hwf.2.1
-  simp at hn; subst n
+  simp only [Bool.decide_and, Bool.and_eq_true, decide_eq_true_eq] at hwf
+  obtain rfl := sink_eq_one_of_keys hwf.2.1
   with_reducible have hwt := e.h_lhs_wt
-  dsimp [drunfold_defs, reduceAssocListfind?, reduceExprHighLower, reduceExprHighLowerProdTR,
+  dsimp [drunfold_defs, reduceFind, reduceExprHighLower, reduceExprHighLowerProdTR,
     reduceExprHighLowerConnTR, ExprHigh.uncurry, ExprLow.well_typed, ExprLow.build_module_interface] at hwt
   simp (disch := decide) only [h0, h1, Option.map_some, Option.bind_some,
     Option.some.injEq, exists_and_left, exists_eq_left'] at hwt
-  simp only [reduceAssocListfind?, Option.some.injEq, exists_eq_left', true_and] at hwt
+  simp only [reduceFind, Option.some.injEq, exists_eq_left', true_and] at hwt
   subst_vars
   exists _, _, f
 
@@ -64,17 +59,17 @@ def T := env_types.choose_spec.choose
 noncomputable def f : S → T := env_types.choose_spec.choose_spec.choose
 
 @[drenv] theorem lhs_ε_find :
-    e.ε.find? ("pure", e.types[0]) = some ⟨_, pure f⟩
-    ∧ e.ε.find? ("sink", e.types[1]) = some ⟨_, sink T 1⟩ :=
+    e.ε[("pure", e.types[0])]? = some ⟨_, pure f⟩
+    ∧ e.ε[("sink", e.types[1])]? = some ⟨_, sink T 1⟩ :=
   env_types.choose_spec.choose_spec.choose_spec
 
 seal S T f in
 @[reducible] def_module lhsType : Type :=
-  [T| (lhsLower e.types), e.ε.find? ]
+  [T| (lhsLower e.types), e.ε.toEnv ]
 
 seal S T f in
 noncomputable def_module lhsEvaled : StringModule lhsType :=
-  [e| (lhsLower e.types), e.ε.find? ]
+  [e| (lhsLower e.types), e.ε.toEnv ]
 
 seal S T f in
 theorem lhs_evaled_eq :
@@ -88,9 +83,9 @@ directly consumes the inputs of the `pure`.
 -/
 
 noncomputable def ε_rhs : FinEnv String (String × Nat) :=
-  ([ (("sink", e.max_type+1), ⟨_, sink S 1⟩) ].toAssocList)
+  .ofList [ (("sink", e.max_type+1), ⟨_, sink S 1⟩) ]
 
-@[drenv] theorem ε_rhs_find : ε_rhs.find? ("sink", e.max_type+1) = some ⟨_, sink S 1⟩ := by
+@[drenv] theorem ε_rhs_find : ε_rhs[("sink", e.max_type+1)]? = some ⟨_, sink S 1⟩ := by
   simp [ε_rhs]
 
 theorem ε_rhs_wf : ε_rhs.toEnv.well_formed := by
@@ -105,15 +100,14 @@ theorem ε_rhs_independent : e.ε.toEnv.independent ε_rhs.toEnv := by
 
 seal S T f ε_rhs in
 theorem rhs_wf : (rhsLower e.max_type).well_formed ε_rhs.toEnv := by
-  dsimp [drunfold_defs, reduceAssocListfind?, reduceExprHighLower, reduceExprHighLowerProdTR,
+  dsimp [drunfold_defs, reduceFind, reduceExprHighLower, reduceExprHighLowerProdTR,
     reduceExprHighLowerConnTR, ExprHigh.uncurry, ExprLow.well_formed]
   simp only [drenv]
-  simp [drcomponents, AssocList.keysList]
-  decide
+  kernel_rfl
 
 seal S T f ε_rhs in
 theorem rhs_wt : (rhsLower e.max_type).well_typed ε_rhs.toEnv := by
-  dsimp [drunfold_defs, reduceAssocListfind?, reduceExprHighLower, reduceExprHighLowerProdTR,
+  dsimp [drunfold_defs, reduceFind, reduceExprHighLower, reduceExprHighLowerProdTR,
     reduceExprHighLowerConnTR, ExprHigh.uncurry, ExprLow.well_typed, ExprLow.build_module_interface]
 
 seal S T f ε_rhs in
@@ -123,16 +117,10 @@ seal S T f ε_rhs in
 seal S T f ε_rhs in
 noncomputable def_module rhsEvaled : StringModule rhsType :=
   [e| (rhsLower e.max_type), ε_rhs.toEnv ]
-reduction_by
-  -- The rhs is a single node without connections, so the port renaming of the sink is not computed by
-  -- `dr_reduce_module` and is reduced here.
-  dr_reduce_module
-  simp only [List.map, List.toAssocList, AssocList.mapKey, InternalPort.map, reduceStringifyInput,
-    beq_self_eq_true, Option.getD_some]
 
 seal S T f ε_rhs in
 theorem rhs_evaled_eq :
-    (⟨_, rhsEvaled⟩ : TModule1 String) = ⟨_, [e| (rhsLower e.max_type), (e.ε ++ ε_rhs).toEnv ]⟩ := by
+    (⟨_, rhsEvaled⟩ : TModule1 String) = ⟨_, [e| (rhsLower e.max_type), (ε_rhs ∪ e.ε).toEnv ]⟩ := by
   rw [← ExprLow.build_module'_build_module_eq <| ExprLow.subset_build_module_isSome
     (FinEnv.independent_subset_of_union ε_rhs_independent) (ExprLow.well_formed_builds_module rhs_wf)]
   dr_reduce_module; rfl
@@ -156,7 +144,7 @@ theorem refine : rhsEvaled ⊑_{φ} lhsEvaled := by
   · intro ident i' v h
     obtain rfl : ⟨.top, "i"⟩ = ident := by
       simpa [rhsEvaled] using PortMap.rule_contains h
-    dsimp [rhsEvaled, lhsEvaled, PortMap.getIO, reduceAssocListfind?, Module.liftL, Module.liftR] at v h ⊢
+    dsimp [rhsEvaled, lhsEvaled, PortMap.getIO, reduceFind, Module.liftL, Module.liftR] at v h ⊢
     refine ⟨([f v], u), ([], u), ?_, existSR_single_step' _ _ _ ?_, rfl⟩
     · and_intros <;> rfl
     · simp

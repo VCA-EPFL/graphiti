@@ -6,6 +6,7 @@ Authors: Yann Herklotz
 
 module
 
+public import Mathlib.SetTheory.Cardinal.Order
 public import Graphiti.Projects.CFG.Semantics.Token
 public import Graphiti.Core.Graph.ModuleReduction
 public import Graphiti.Core.RewriterLemmas
@@ -21,17 +22,24 @@ The type of a node determines its meaning, so there is a single environment `sem
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG
 
 variable {ge : Genv}
 
 /-! ### Finite parts of the semantics -/
 
+/--
+The keys of an environment have to be ordered.  It is not relevant how the node types are ordered, because the semantics is
+never evaluated, so we can choose any order.
+-/
+noncomputable instance : Key DFGandCFG :=
+  letI := Classical.decRel (WellOrderingRel (α := DFGandCFG))
+  letI := linearOrderOfSTO (WellOrderingRel (α := DFGandCFG))
+  { lawful := ⟨compare_eq_iff_eq.mp⟩ }
+
 /-- The part of the semantics that gives a meaning to the node types `l`. -/
-def semOn (ge : Genv) (l : List DFGandCFG) : FinEnv String DFGandCFG :=
-  (l.filterMap fun t => (sem ge t).map (t, ·)).toAssocList
+noncomputable def semOn (ge : Genv) (l : List DFGandCFG) : FinEnv String DFGandCFG :=
+  .ofList (l.filterMap fun t => (sem ge t).map (t, ·))
 
 theorem semOn_find (l : List DFGandCFG) (t : DFGandCFG) :
     (semOn ge l).toEnv t = if t ∈ l then sem ge t else none := by
@@ -65,7 +73,7 @@ theorem isSome_of_well_formed {ε : Env String DFGandCFG} {e : ExprLow String DF
 
 /-- Two parts of the semantics agree with each other. -/
 theorem subset_union_of_subset_sem {ε₁ ε₂ : FinEnv String DFGandCFG} (h₁ : ε₁.toEnv.subsetOf (sem ge))
-    (h₂ : ε₂.toEnv.subsetOf (sem ge)) : ε₂.toEnv.subsetOf (ε₁ ++ ε₂).toEnv := by
+    (h₂ : ε₂.toEnv.subsetOf (sem ge)) : ε₂.toEnv.subsetOf (ε₂ ∪ ε₁).toEnv := by
   intro t m h
   have := h₁ t
   have := h₂ t
@@ -74,7 +82,7 @@ theorem subset_union_of_subset_sem {ε₁ ε₂ : FinEnv String DFGandCFG} (h₁
   cases h' : ε₁.toEnv t <;> grind
 
 theorem union_subset_sem {ε₁ ε₂ : FinEnv String DFGandCFG} (h₁ : ε₁.toEnv.subsetOf (sem ge))
-    (h₂ : ε₂.toEnv.subsetOf (sem ge)) : (ε₁ ++ ε₂).toEnv.subsetOf (sem ge) := by
+    (h₂ : ε₂.toEnv.subsetOf (sem ge)) : (ε₂ ∪ ε₁).toEnv.subsetOf (sem ge) := by
   intro t m h
   have := h₁ t
   have := h₂ t
@@ -170,7 +178,7 @@ theorem SoundLow.of_pattern {rw : Rewrite String DFGandCFG} (hs : SoundLow ge rw
   apply hs g' sub types n hp'
 
 /-- A sound rewrite is a `VerifiedRewrite` for every environment that is part of the semantics. -/
-def SoundLow.verified {rw : Rewrite String DFGandCFG} (hs : SoundLow ge rw) {ε : FinEnv String DFGandCFG}
+noncomputable def SoundLow.verified {rw : Rewrite String DFGandCFG} (hs : SoundLow ge rw) {ε : FinEnv String DFGandCFG}
     (hε : ε.toEnv.subsetOf (sem ge)) {g sub types n} (hp : rw.pattern g = .ok (sub, types))
     (hwf : (rw.rewrite types n).input_expr.well_formed ε.toEnv) :
     VerifiedRewrite (Env.subsetOf · (sem ge)) rw.pattern (rw.rewrite types n) ε :=
@@ -269,8 +277,8 @@ structure Typed (ε : Env String DFGandCFG) (e : ExprLow String DFGandCFG) (ins 
   interface : e.build_module_interface ε = some ⟨ins, outs⟩
 
 /-- A connection only needs the types of its two ports, so the interface is computed once for the whole graph. -/
-theorem Typed.connect {ε e ins outs ins' outs' c T} (h : Typed ε e ins outs) (hi : ins.find? c.input = some T)
-    (ho : outs.find? c.output = some T) (hi' : ins.eraseAll c.input = ins') (ho' : outs.eraseAll c.output = outs') :
+theorem Typed.connect {ε e ins outs ins' outs' c T} (h : Typed ε e ins outs) (hi : ins[c.input]? = some T)
+    (ho : outs[c.output]? = some T) (hi' : ins.erase c.input = ins') (ho' : outs.erase c.output = outs') :
     Typed ε (.connect c e) ins' outs' where
   well_typed := ⟨h.well_typed, _, T, h.interface, hi, ho⟩
   interface := by simp [ExprLow.build_module_interface, h.interface, hi', ho']
@@ -279,7 +287,7 @@ theorem bind_ok {ε σ α β} {x : EStateM ε σ α} {f : α → EStateM ε σ �
     (x >>= f) s = .ok b s' ↔ ∃ a s₁, x s = .ok a s₁ ∧ f a s₁ = .ok b s' := by
   simp only [bind, EStateM.bind]; grind
 
-theorem ofMatch_ok {β γ δ msg} {x : δ ⊕ δ} {s : RewriteState β γ} {a s'} (h : ofMatch msg x s = .ok a s') : getVal x = a := by
+theorem ofMatch_ok {β γ δ msg} [Key β] {x : δ ⊕ δ} {s : RewriteState β γ} {a s'} (h : ofMatch msg x s = .ok a s') : getVal x = a := by
   cases x <;> cases h; rfl
 
 theorem foldlM_implements {α} {g g' : IndexedGraph DFGandCFG}

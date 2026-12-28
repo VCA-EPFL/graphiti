@@ -14,8 +14,6 @@ public import Graphiti.Core.Graph.Index
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti
 
 /-! # Replacing a subgraph without reordering the rest of the graph -/
@@ -43,25 +41,25 @@ end SmallSet
 
 namespace ExprHigh
 
-variable {Ident Typ : Type _}
+variable {Ident Typ : Type _} [Key Ident]
 
 /-- The product of the nodes of a graph, which does not exist if there are none. -/
 def nodes (l : List (Entry Ident Typ)) : Option (ExprLow Ident Typ) := l.foldr generate_product none
 
 /-- The input ports of the nodes. -/
-def inputs (l : List (Entry Ident Typ)) : List (InternalPort Ident) := l.flatMap (·.2.1.input.valsList)
+def inputs (l : List (Entry Ident Typ)) : List (InternalPort Ident) := l.flatMap (·.2.1.input.values)
 
 /-- The output ports of the nodes. -/
-def outputs (l : List (Entry Ident Typ)) : List (InternalPort Ident) := l.flatMap (·.2.1.output.valsList)
+def outputs (l : List (Entry Ident Typ)) : List (InternalPort Ident) := l.flatMap (·.2.1.output.values)
 
 /-- The graph without the nodes and connections of `old`. -/
 def without (g old : ExprHigh String Typ) : ExprHigh String Typ where
-  modules := (g.modules.toList.filter fun x => !(old.modules.toList.map (·.1)).contains x.1).toAssocList
+  modules := g.modules.filter fun x => !(old.modules.map (·.1)).contains x.1
   connections := g.connections.filter fun c => !(old.connections.map (·.output)).contains c.output
 
 /-- Add the nodes and connections of `new` to a graph and reverse the list of nodes. -/
 def splice (rest new : ExprHigh String Typ) : ExprHigh String Typ where
-  modules := (rest.modules.toList ++ new.modules.toList).reverse.toAssocList
+  modules := (rest.modules ++ new.modules).reverse
   connections := rest.connections ++ new.connections
 
 end ExprHigh
@@ -76,7 +74,7 @@ def GraphLookup.extract (l : GraphLookup String Typ) (sub : List String) : Optio
   let old ← sub.mapM l.node
   let inputs := SmallSet.of (ExprHigh.inputs old)
   let connections := (ExprHigh.outputs old).filterMap fun p => (l.fromOutput p).filter (inputs.contains ·.input)
-  return ⟨old.toAssocList, connections⟩
+  return ⟨old, connections⟩
 
 namespace GraphLookup
 
@@ -97,10 +95,10 @@ def fresh (l : GraphLookup String Typ) (sub : List String) (old new : ExprHigh S
     | some c => old.connections.contains c
     | none => true
   let distinct (owners : List (PortOwner String)) := (owners.indexBy (·.1)).size == owners.length
-  let inputs := portOwners (·.input) new.modules.toList
-  let outputs := portOwners (·.output) new.modules.toList
-  sub.Nodup && new.modules.toList.all (fun x => sub.contains x.1 || (l.node x.1).isNone)
-    && (new.modules.toList.map (·.1)).Nodup
+  let inputs := portOwners (·.input) new.modules
+  let outputs := portOwners (·.output) new.modules
+  sub.Nodup && new.modules.all (fun x => sub.contains x.1 || (l.node x.1).isNone)
+    && (new.modules.map (·.1)).Nodup
     && distinct inputs && distinct outputs
     && inputs.all (freeIn l.inputOwner sub ·.1) && outputs.all (freeIn l.outputOwner sub ·.1)
     && new.connections.all (fun c => unused l.fromOutput c.output && unused l.fromInput c.input && l.freeConnection sub c)
@@ -117,8 +115,8 @@ theorem portOwners_append {ports} {l l' : List (ExprHigh.Entry String Typ)} :
     portOwners ports (l ++ l') = portOwners ports l ++ portOwners ports l' := List.flatMap_append
 
 theorem map_portOwners {ports} {l : List (ExprHigh.Entry String Typ)} :
-    (portOwners ports l).map (·.1) = l.flatMap fun x => (ports x.2.1).valsList := by
-  simp [portOwners, List.map_flatMap, AssocList.valsList, Function.comp_def]
+    (portOwners ports l).map (·.1) = l.flatMap fun x => (ports x.2.1).values := by
+  simp [portOwners, List.map_flatMap, ← Std.ExtTreeMap.map_snd_toList_eq_values, Function.comp_def]
 
 theorem mapM_find_spec {α κ} [BEq κ] [LawfulBEq κ] {key : α → κ} {l old : List α} {sub : List κ} {find : κ → Option α}
     (hf : ∀ k x, find k = some x → x ∈ l ∧ key x = k) (h : sub.mapM find = some old) :
@@ -137,10 +135,10 @@ theorem _root_.List.perm_append_filter_key {α κ} [BEq κ] [LawfulBEq κ] {key 
 
 /-- `old` consists of the nodes `sub` of `g` and of the connections between them. -/
 structure ExprHigh.Extracted (g : ExprHigh String Typ) (sub : List String) (old : ExprHigh String Typ) : Prop where
-  names : old.modules.toList.map (·.1) = sub
-  modules : ∀ x ∈ old.modules.toList, x ∈ g.modules.toList
-  connections c : c ∈ old.connections ↔ c ∈ g.connections ∧ c.output ∈ outputs old.modules.toList ∧ c.input ∈ inputs old.modules.toList
-  nodup : (outputs old.modules.toList).Nodup → (old.connections.map (·.output)).Nodup
+  names : old.modules.map (·.1) = sub
+  modules : ∀ x ∈ old.modules, x ∈ g.modules
+  connections c : c ∈ old.connections ↔ c ∈ g.connections ∧ c.output ∈ outputs old.modules ∧ c.input ∈ inputs old.modules
+  nodup : (outputs old.modules).Nodup → (old.connections.map (·.output)).Nodup
 
 theorem GraphLookup.For.extracted {l : GraphLookup String Typ} {g sub old} (h : l.For g) (hx : l.extract sub = some old) :
     g.Extracted sub old := by
@@ -149,10 +147,9 @@ theorem GraphLookup.For.extracted {l : GraphLookup String Typ} {g sub old} (h : 
   obtain ⟨hk, hm⟩ := mapM_find_spec (fun k x => (h.node k x).mp) hn
   refine ⟨by simpa using hk, by simpa using hm, fun c => ?_, fun ho => ?_⟩
   · simp only [List.mem_filterMap, Option.filter_eq_some_iff, h.fromOutput, SmallSet.contains_of,
-      List.contains_iff_mem, List.toList_toAssocList]
+      List.contains_iff_mem]
     grind
   · refine ho.sublist ?_
-    simp only [List.toList_toAssocList]
     generalize ExprHigh.inputs nodes = inputs
     induction ExprHigh.outputs nodes with
     | nil => simp
@@ -165,7 +162,7 @@ namespace ExprHigh.Extracted
 variable {g old : ExprHigh String Typ} {sub}
 
 theorem perm_modules (h : g.Extracted sub old) (hg : g.Unique) (hs : sub.Nodup) :
-    g.modules.toList.Perm (old.modules.toList ++ (g.without old).modules.toList) := by
+    g.modules.Perm (old.modules ++ (g.without old).modules) := by
   simpa [without] using List.perm_append_filter_key hg.nodes (h.names ▸ hs) h.modules
 
 theorem nodup_connections (h : g.Extracted sub old) (hg : g.Unique) (hs : sub.Nodup) :
@@ -179,7 +176,7 @@ theorem perm_connections (h : g.Extracted sub old) (hg : g.Unique) (hs : sub.Nod
   List.perm_append_filter_key hg.outputs (h.nodup_connections hg hs) fun c hc => ((h.connections c).mp hc).1
 
 /-- The nodes of the graph with the names `sub` are those of `old`. -/
-theorem mem_modules (h : g.Extracted sub old) (hg : g.Unique) : ∀ x ∈ g.modules.toList, x.1 ∈ sub → x ∈ old.modules.toList := by
+theorem mem_modules (h : g.Extracted sub old) (hg : g.Unique) : ∀ x ∈ g.modules, x.1 ∈ sub → x ∈ old.modules := by
   intro x hx hs
   obtain ⟨y, hy, hy'⟩ := List.mem_map.mp (h.names ▸ hs)
   have := hg.nodes
@@ -199,12 +196,12 @@ theorem GraphLookup.freeIn_spec {ports} {owner : InternalPort String → Option 
 /-- What `GraphLookup.fresh` checks. -/
 structure GraphLookup.Fresh (l : GraphLookup String Typ) (sub : List String) (old new : ExprHigh String Typ) : Prop where
   sub_nodup : sub.Nodup
-  nodes : ∀ x ∈ new.modules.toList, x.1 ∈ sub ∨ l.node x.1 = none
-  nodup : (new.modules.toList.map (·.1)).Nodup
-  inputs_nodup : ((portOwners (·.input) new.modules.toList).map (·.1)).Nodup
-  outputs_nodup : ((portOwners (·.output) new.modules.toList).map (·.1)).Nodup
-  inputs : ∀ x ∈ portOwners (·.input) new.modules.toList, freeIn l.inputOwner sub x.1
-  outputs : ∀ x ∈ portOwners (·.output) new.modules.toList, freeIn l.outputOwner sub x.1
+  nodes : ∀ x ∈ new.modules, x.1 ∈ sub ∨ l.node x.1 = none
+  nodup : (new.modules.map (·.1)).Nodup
+  inputs_nodup : ((portOwners (·.input) new.modules).map (·.1)).Nodup
+  outputs_nodup : ((portOwners (·.output) new.modules).map (·.1)).Nodup
+  inputs : ∀ x ∈ portOwners (·.input) new.modules, freeIn l.inputOwner sub x.1
+  outputs : ∀ x ∈ portOwners (·.output) new.modules, freeIn l.outputOwner sub x.1
   fromOutput : ∀ c ∈ new.connections, ∀ c', l.fromOutput c.output = some c' → c' ∈ old.connections
   fromInput : ∀ c ∈ new.connections, ∀ c', l.fromInput c.input = some c' → c' ∈ old.connections
   connections : ∀ c ∈ new.connections, l.freeConnection sub c
@@ -219,12 +216,12 @@ theorem GraphLookup.fresh_spec {l : GraphLookup String Typ} {sub old new} (h : l
 /-- Replace the nodes and connections `old` by `new`. -/
 def GraphIndex.splice (i : GraphIndex Typ) (old new : ExprHigh String Typ) : GraphIndex Typ :=
   let ⟨nodes, connections, fromInput, inputOwners, outputOwners⟩ := i
-  { nodes := nodes.reverse.replace old.modules.toList new.modules.toList
+  { nodes := nodes.reverse.replace old.modules new.modules
     connections := (connections.reverse.replace old.connections new.connections).reverse
     fromInput := replaceBy (·.input) fromInput old.connections new.connections
-    inputOwners := replaceBy (·.1) inputOwners (portOwners (·.input) old.modules.toList) (portOwners (·.input) new.modules.toList)
+    inputOwners := replaceBy (·.1) inputOwners (portOwners (·.input) old.modules) (portOwners (·.input) new.modules)
     outputOwners :=
-      replaceBy (·.1) outputOwners (portOwners (·.output) old.modules.toList) (portOwners (·.output) new.modules.toList) }
+      replaceBy (·.1) outputOwners (portOwners (·.output) old.modules) (portOwners (·.output) new.modules) }
 
 theorem GraphIndex.Valid.splice {i : GraphIndex Typ} {sub old new} (h : i.Valid) (hx : i.lookup.extract sub = some old)
     (hf : i.lookup.Fresh sub old new) :
@@ -233,22 +230,22 @@ theorem GraphIndex.Valid.splice {i : GraphIndex Typ} {sub old new} (h : i.Valid)
   have hp := hx.perm_modules h.unique hf.sub_nodup
   have hc := hx.perm_connections h.unique hf.sub_nodup
   have hs := hx.mem_modules h.unique
-  have hn : Represents (·.1) i.lookup.node i.graph.modules.toList := by simpa using! h.nodes.represents
-  have hn : ∀ y ∈ new.modules.toList, y.1 ∉ (i.graph.without old).modules.toList.map (·.1) := fun y hy =>
+  have hn : Represents (·.1) i.lookup.node i.graph.modules := by simpa using! h.nodes.represents
+  have hn : ∀ y ∈ new.modules, y.1 ∉ (i.graph.without old).modules.map (·.1) := fun y hy =>
     (hn.perm hp).not_mem_rest fun z hz => by grind [hf.nodes y hy, hn.2 y.1 z]
   have ho : ∀ c ∈ new.connections, c.output ∉ (i.graph.without old).connections.map (·.output) := fun c hc' =>
     (h.connections.represents.perm hc).not_mem_rest (hf.fromOutput c hc')
-  have hn := h.nodes.reverse.replace (old := old.modules.toList) hf.nodup (by simpa [ExprHigh.without] using hn)
+  have hn := h.nodes.reverse.replace (old := old.modules) hf.nodup (by simpa [ExprHigh.without] using hn)
   have ho := h.connections.reverse.replace (old := old.connections) hf.connections_nodup.1 (by simpa [ExprHigh.without] using ho)
   have hg : (i.splice old new).graph = (i.graph.without old).splice new := by
     simp [graph, GraphIndex.splice, hn.2, ho.2, ExprHigh.splice, ExprHigh.without]
-  have hpo {ports} : (portOwners ports i.graph.modules.toList).Perm
-      (portOwners ports old.modules.toList ++ portOwners ports (i.graph.without old).modules.toList) := by
+  have hpo {ports} : (portOwners ports i.graph.modules).Perm
+      (portOwners ports old.modules ++ portOwners ports (i.graph.without old).modules) := by
     simpa [portOwners_append] using hp.portOwners
-  have hpn {ports} : ((portOwners ports new.modules.toList).reverse ++
-      portOwners ports (i.graph.without old).modules.toList).Perm
-      (portOwners ports ((i.graph.without old).splice new).modules.toList) := by
-    simp only [ExprHigh.splice, List.toList_toAssocList]
+  have hpn {ports} : ((portOwners ports new.modules).reverse ++
+      portOwners ports (i.graph.without old).modules).Perm
+      (portOwners ports ((i.graph.without old).splice new).modules) := by
+    simp only [ExprHigh.splice]
     refine ((List.reverse_perm _).append_right _).trans ?_
     rw [← portOwners_append]
     exact (List.perm_append_comm.trans (List.reverse_perm _).symm).portOwners
@@ -311,7 +308,7 @@ end IndexedGraph
 /-- The pattern is the subgraph `old`, up to the order of its connections. -/
 def ExprHigh.isPattern [DecidableEq Typ] (old pat : ExprHigh String Typ) : Bool :=
   pat.connections.isPerm old.connections &&
-    match nodes old.modules.toList, nodes pat.modules.toList with
+    match nodes old.modules, nodes pat.modules with
     | some e, some e' => e.check_eq e'
     | _, _ => false
 

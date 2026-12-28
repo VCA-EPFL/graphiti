@@ -10,19 +10,17 @@ public import Graphiti.Core.Dataflow.InferTypes
 
 public section
 
-open Batteries (AssocList)
-
 namespace Graphiti
 
 def escapeQuotes (s : String) : String := s.replace "\"" "\\\"" |>.replace "\n" ""
 
-def ExprHigh.toBlueSpec (a : ExprHigh String (String × Nat)) (t : TypeUF) (m : AssocList String (AssocList String String)): String :=
+def ExprHigh.toBlueSpec (a : ExprHigh String (String × Nat)) (t : TypeUF) (m : Std.HashMap String (List (String × String))): String :=
   -- let instances :=
   --   a.modules.foldl (λ s inst mod => s ++ s!"\n {inst} [mod = \"{mod}\"];") ""
   match a.normaliseNames with
   | some a =>
-    let (io_decl, io_conn) := a.modules.foldl (λ (sdecl, sio) inst (pmap, typ) =>
-      let sdecl := (pmap.input ++ pmap.output).foldl (λ sdecl k v =>
+    let (io_decl, io_conn) := a.modules.foldl (λ (sdecl, sio) (inst, pmap, typ) =>
+      let sdecl := (pmap.input.values ++ pmap.output.values).foldl (λ sdecl v =>
         if a.portIsIO v
         then sdecl ++ s!"\n  \"{v.asDot}\" [type = \"io\", label = \"{v.asDot}: io\"];"
         else sdecl) sdecl
@@ -38,17 +36,18 @@ def ExprHigh.toBlueSpec (a : ExprHigh String (String × Nat)) (t : TypeUF) (m : 
     ) ("", "")
     let modules :=
       a.modules.foldl
-        (λ s k v =>
+        (λ s (k, v) =>
           /- let (typ, args) := TypeExpr.Parser.parseNode (toString v.snd) |>.getD ("unknown", [])
            - let args' := (List.range args.length).zip args |>.map (λ (n, arg) => arg.toBlueSpec n)
            - s ++ s!"  \"{k}\" [type = \"{typ}\", {", ".intercalate args'}, label = \"{k}: {v.snd}\"];\n"
             -/
-          let typs := t.inferTypeInPortMapping v.1.canonPortMapping v.2 |>.toOption |>.getD (∅, ∅)
+          let typs := t.inferTypeInPortMapping v.1 v.2 |>.toOption |>.getD (∅, ∅)
 
-          let object := Lean.Json.mkObj [("inputs", Lean.toJson ((typs.1.mapVal (λ _ x => x.toBlueSpec)).mapKey (λ k => k.name))), ("outputs", Lean.toJson ((typs.2.mapVal (λ _ x => x.toBlueSpec)).mapKey (λ k => k.name)))]
-          let m := (m.find? k).getD ∅
-          let op := if "op" ∈ m.keysList then s!", op = \"{m.find? "op" |>.get!}\"" else ""
-          let val := if "value" ∈ m.keysList then s!", value = \"{m.find? "value" |>.get!}\"" else ""
+          let ports (m : PortMap String TypeExpr) := Lean.Json.mkObj <| m.toList.map fun (k, x) => (k.name, Lean.toJson x.toBlueSpec)
+          let object := Lean.Json.mkObj [("inputs", ports typs.1), ("outputs", ports typs.2)]
+          let m := m.getD k []
+          let op := if let some op := m.lookup "op" then s!", op = \"{op}\"" else ""
+          let val := if let some val := m.lookup "value" then s!", value = \"{val}\"" else ""
           s ++ s!"  \"{k}\" [type = \"{v.2.1}\", extra = \"{escapeQuotes (toString (Lean.toJson object))}\"{op}{val}]\n"
           ) ""
     let connections :=

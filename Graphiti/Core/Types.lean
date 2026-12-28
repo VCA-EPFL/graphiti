@@ -5,11 +5,9 @@ SPDX-License-Identifier: Apache-2.0
 
 module
 
-public import Graphiti.Core.AssocList.Basic
+public import Graphiti.Core.TreeMap.Lemmas
 
 @[expose] public section
-
-open Batteries (AssocList)
 
 namespace Graphiti
 
@@ -62,6 +60,30 @@ attribute [drcompute] InternalPort.mk.injEq
 
 @[inline] instance {Ident} [DecidableEq Ident] : DecidableEq (InternalPort Ident) := InternalPort.decEq
 
+instance {Ident} [Key Ident] : Key (InstIdent Ident) where
+  trans := {
+    eq_swap {a b} := by
+      cases a <;> cases b <;> simp [compare, instOrdInstIdent.ord]
+      exact Std.OrientedCmp.eq_swap
+    isLE_trans {a b c} := by
+      cases a <;> cases b <;> cases c <;> simp [compare, instOrdInstIdent.ord]
+      exact Std.TransCmp.isLE_trans }
+  lawful := {
+    compare_self {a} := by cases a <;> simp [compare, instOrdInstIdent.ord]
+    eq_of_compare {a b} := by cases a <;> cases b <;> simp [compare, instOrdInstIdent.ord] }
+
+theorem InternalPort.compare_eq {Ident} [Ord Ident] :
+    (compare : InternalPort Ident → InternalPort Ident → Ordering) = compareLex (compareOn (·.inst)) (compareOn (·.name)) := by
+  funext a b; simp [compare, instOrdInternalPort.ord, compareLex, compareOn]
+
+instance {Ident} [Key Ident] : Key (InternalPort Ident) where
+  trans := by unfold Std.TransOrd; rw [InternalPort.compare_eq]; infer_instance
+  lawful := {
+    compare_self {a} := by rw [InternalPort.compare_eq]; exact Std.ReflCmp.compare_self
+    eq_of_compare {a b} h := by
+      cases a; cases b
+      simpa [InternalPort.compare_eq, compareLex, compareOn, Ordering.then_eq_eq] using h }
+
 @[drcomponents]
 def InternalPort.map {α β} (f : α → β) : InternalPort α → InternalPort β
 | ⟨ .top, a ⟩ => ⟨ .top, f a ⟩
@@ -103,151 +125,91 @@ top-level module.
 instance {Ident} [Inhabited Ident] : Coe Ident (InternalPort Ident) where
   coe a := ⟨InstIdent.top, a⟩
 
-abbrev IdentMap Ident α := AssocList Ident α
-
-namespace IdentMap
-
-def replace_env {Ident α} [BEq Ident] (ε : IdentMap Ident α) {ident mod}
-  (h : ε.mem ident mod) mod' :=
-  (ε.replace ident mod')
-
-notation:25 "{" ε " | " h " := " mod' "}" => replace_env ε h mod'
-
-end IdentMap
-
 /--
-Mapping from `Ident` to any type `α`.  This was chosen to be an AssocList
-because it seems like it is the simplest data-structure for performing
-reduction.  `RBMap` currently does not work for `whnf` reduction due to
-exponential reduction behaviour in `Meta.whnf`.
+Mapping from the ports of a node or of a module to any type `α`.  The order of ports is not relevant, so two maps with the
+same ports are equal.  The proofs evaluate concrete maps with the kernel, see `Graphiti.Core.TreeMap.Reduce`, because
+`Meta.whnf` is exponential in the number of nested operations.
 -/
-abbrev PortMap Ident α := AssocList (InternalPort Ident) α
+abbrev PortMap Ident [Key Ident] α := Std.ExtTreeMap (InternalPort Ident) α compare
 
 namespace PortMap
 
-variable {Ident}
+variable {Ident} [Key Ident]
+
+/-- The map with these entries.  If a port occurs more than once, then the last entry is used. -/
+abbrev ofList {α} (l : List (InternalPort Ident × α)) : PortMap Ident α := Std.ExtTreeMap.ofList l compare
 
 /--
 Get an IO port using external IO ports, i.e. `InternalPort Ident` with the
 instance set to `top`.
 -/
 @[drunfold] def getIO.{u₁, u₂} {S : Type u₁}
-    [BEq (InternalPort Ident)]
     (l : PortMap Ident (Σ T : Type u₂, (S → T → S → Prop)))
     (n : InternalPort Ident)
     : Σ T : Type u₂, (S → T → S → Prop) :=
-  l.find? n |>.getD (⟨ PUnit, λ _ _ _ => False ⟩)
+  l[n]?.getD (⟨ PUnit, λ _ _ _ => False ⟩)
 
 end PortMap
 
-deriving instance Hashable for AssocList
-
-structure PortMapping (Ident) where
+structure PortMapping (Ident) [Key Ident] where
   input : PortMap Ident (InternalPort Ident)
   output : PortMap Ident (InternalPort Ident)
 deriving Repr, Inhabited, DecidableEq, Hashable
 
-instance {Ident} [ToString Ident] [Lean.ToJson Ident] : Lean.ToJson (PortMapping Ident) where
+instance {Ident} [Key Ident] [ToString Ident] : Lean.ToJson (PortMapping Ident) where
   toJson a :=
     Lean.Json.mkObj [("input", Lean.toJson a.input), ("output", Lean.toJson a.output)]
 
-instance {Ident} [FromString Ident] [Lean.FromJson Ident] : Lean.FromJson (PortMapping Ident) where
+instance {Ident} [Key Ident] [FromString Ident] : Lean.FromJson (PortMapping Ident) where
   fromJson? a := do
     let i ← a.getObjVal? "input" >>= Lean.fromJson?
     let o ← a.getObjVal? "output" >>= Lean.fromJson?
     return PortMapping.mk i o
 
-instance (Ident) [Repr Ident] : ToString (PortMapping Ident) where
+instance (Ident) [Key Ident] [Repr Ident] : ToString (PortMapping Ident) where
   toString i := repr i |>.pretty
 
 namespace PortMapping
 
-variable {Ident}
+variable {Ident} [Key Ident]
 
 instance : EmptyCollection (PortMapping Ident) := ⟨⟨∅, ∅⟩⟩
 
+/-- Combine two mappings.  The ports of `a` have precedence over those of `b`. -/
 def append (a b : PortMapping Ident) :=
-  PortMapping.mk (a.input ++ b.input) (a.output ++ b.output)
+  PortMapping.mk (b.input ∪ a.input) (b.output ∪ a.output)
 
 instance : Append (PortMapping Ident) := ⟨append⟩
 
-@[simp, drcompute] theorem empty_append {α} (as : PortMapping α) : ∅ ++ as = as := rfl
-@[simp, drcompute] theorem append_elements {α} (a b c d : PortMap α (InternalPort α))
-        : PortMapping.mk a b ++ ⟨c, d⟩ = ⟨a ++ c, b ++ d⟩ := rfl
-@[simp, drcompute] theorem lift_append {α} (as bs : PortMapping α) : as.append bs = as ++ bs := rfl
-
--- TODO: Why do we have to canonicalise? When are the port names actually being reordered?
-def canonPortMapping [LE Ident] [DecidableLE Ident] (i : PortMapping Ident) : PortMapping Ident :=
-  ⟨ (List.mergeSort (le := fun a b => a.1.2 ≤ b.1.2) i.input.toList).toAssocList
-  , (List.mergeSort (le := fun a b => a.1.2 ≤ b.1.2) i.output.toList).toAssocList
-  ⟩
+@[simp, drcompute] theorem append_elements (a b c d : PortMap Ident (InternalPort Ident))
+        : PortMapping.mk a b ++ ⟨c, d⟩ = ⟨c ∪ a, d ∪ b⟩ := rfl
+@[simp, drcompute] theorem lift_append (as bs : PortMapping Ident) : as.append bs = as ++ bs := rfl
 
 /-- The name of a node with these ports.  It contains the whole hash, because two nodes must not get the same name. -/
-def hashPortMapping [Hashable Ident] [LE Ident] [DecidableLE Ident] (i : PortMapping Ident) : String :=
-  hash (canonPortMapping i) |>.toBitVec |>.toHex
+def hashPortMapping [Hashable Ident] (i : PortMapping Ident) : String :=
+  hash i |>.toBitVec |>.toHex
 
-def generateRenamingPortMap [DecidableEq Ident] (p1 p2 : PortMap Ident (InternalPort Ident))
-    : Option (PortMap Ident (InternalPort Ident)) :=
-  p1.foldlM (λ pm k v => do
-    let v' ← p2.find? k
-    pm.cons v v'
-  ) ∅
+/-- Rename the ports in `p1` to the ports with the same name in `p2`. -/
+def generateRenamingPortMap (p1 p2 : PortMap Ident (InternalPort Ident)) : Option (PortMap Ident (InternalPort Ident)) :=
+  p1.foldlM (λ pm k v => return pm.insert v (← p2[k]?)) ∅
 
-def generateRenamingPortMapping [DecidableEq Ident] (p1 p2 : PortMapping Ident) : Option (PortMapping Ident) := do
+def generateRenamingPortMapping (p1 p2 : PortMapping Ident) : Option (PortMapping Ident) := do
   let inp ← generateRenamingPortMap p1.input p2.input
   let out ← generateRenamingPortMap p1.output p2.output
   .some ⟨inp, out⟩
 
-def combinePortMapping [Append Ident] (p : List (PortMapping Ident)) : PortMapping Ident := p.foldl (· ++ ·) ∅
+def combinePortMapping (p : List (PortMapping Ident)) : PortMapping Ident := p.foldl (· ++ ·) ∅
 
 def filter (f : InternalPort Ident → InternalPort Ident → Bool) (a : PortMapping Ident) :=
   PortMapping.mk (a.input.filter f) (a.output.filter f)
 
-def ofPortMapping [DecidableEq Ident] (p : PortMapping Ident) : Option Ident :=
-  match p.input with
-  | .cons ⟨.top, _⟩ ⟨.internal i, _⟩ _ =>
-    if p.input.all (λ | ⟨.top, a⟩, ⟨.internal i', b⟩ => a = b && i = i'
-                      | _, _ => false)
-       && p.output.all (λ | ⟨.top, a⟩, ⟨.internal i', b⟩ => a = b && i = i'
-                          | _, _ => false)
-    then some i
-    else none
-  | _ => none
-
-def map {α β} (f : α → β) : PortMapping α → PortMapping β
-| ⟨ a, b ⟩ => ⟨a.mapKey (λ k => k.map f) |>.mapVal (λ _ v => v.map f)
-              , b.mapKey (λ k => k.map f ) |>.mapVal (λ _ v => v.map f)⟩
-
-def mapPM {α β} (fI fO : PortMap α (InternalPort α) → PortMap β (InternalPort β)) : PortMapping α → PortMapping β
-| ⟨ a, b ⟩ => ⟨fI a, fO b⟩
-
-def mapPM1 {α β} (f : PortMap α (InternalPort α) → PortMap β (InternalPort β)) : PortMapping α → PortMapping β
-| ⟨ a, b ⟩ => ⟨f a, f b⟩
-
 def mapPairs (f : InternalPort Ident → InternalPort Ident → InternalPort Ident) : PortMapping Ident → PortMapping Ident
-| ⟨ a, b ⟩ => ⟨a.mapVal f, b.mapVal f⟩
+| ⟨ a, b ⟩ => ⟨a.map f, b.map f⟩
 
-def mapKeys (f : InternalPort Ident → InternalPort Ident → InternalPort Ident) : PortMapping Ident → PortMapping Ident
-| ⟨ a, b ⟩ => ⟨a.mapKey' f, b.mapKey' f⟩
+def inverse (p : PortMapping Ident) : PortMapping Ident := ⟨p.input.inverse, p.output.inverse⟩
 
-def inverse (p : PortMapping Ident) :=
-  {p with input := p.input.inverse, output := p.output.inverse}
-
-def replace [DecidableEq Ident] (p : PortMapping Ident) (a b : InternalPort Ident) : PortMapping Ident :=
-  ⟨p.input.replace a b, p.output.replace a b⟩
-
-variable [DecidableEq Ident]
-
-def squash (a b : PortMapping Ident) :=
-  PortMapping.mk (a.input.squash b.input) (a.output.squash b.output)
-
-def filterId (p : PortMapping Ident) : PortMapping Ident :=
+def filterId [DecidableEq Ident] (p : PortMapping Ident) : PortMapping Ident :=
   ⟨p.input.filterId, p.output.filterId⟩
-
-def EqExt (a b : PortMapping Ident) : Prop :=
-  a.input.EqExt b.input ∧ a.output.EqExt b.output
-
-def wf (a : PortMapping Ident) : Prop := a.input.wf ∧ a.output.wf
 
 end PortMapping
 
@@ -258,7 +220,7 @@ deriving Repr
 
 namespace Interface
 
-variable {Ident}
+variable {Ident} [Key Ident]
 
 def allInst (f : InstIdent Ident → Bool) (i : Interface Ident) : Bool :=
   i.input.all (·.inst |> f) && i.output.all (·.inst |> f)
@@ -266,33 +228,33 @@ def allInst (f : InstIdent Ident → Bool) (i : Interface Ident) : Bool :=
 def isBaseModule (i : Interface Ident) : Bool := i.allInst (·.isTop)
 
 def toIdentityPortMapping (i : Interface Ident) : PortMapping Ident :=
-  ⟨(i.input.map (λ a => (a, a))).toAssocList,
-   (i.output.map (λ a => (a, a))).toAssocList⟩
+  ⟨.ofList (i.input.map (λ a => (a, a))),
+   .ofList (i.output.map (λ a => (a, a)))⟩
 
 /--
 Need to be careful with the renaming now.
 -/
 def toIdentityPortMapping' (i : Interface String) : PortMapping String :=
-  ⟨(i.input.map (λ a => (⟨.top, s!"{a.name}"⟩, a))).toAssocList,
-   (i.output.map (λ a => (⟨.top, s!"{a.name}"⟩, a))).toAssocList⟩
+  ⟨.ofList (i.input.map (λ a => (⟨.top, s!"{a.name}"⟩, a))),
+   .ofList (i.output.map (λ a => (⟨.top, s!"{a.name}"⟩, a)))⟩
 
 def toIdentityPortMapping'' (ident : Ident) (i : Interface Ident) : PortMapping Ident :=
-  ⟨(i.input.map (λ a => (⟨.internal ident, a.name⟩, a))).toAssocList,
-   (i.output.map (λ a => (⟨.internal ident, a.name⟩, a))).toAssocList⟩
+  ⟨.ofList (i.input.map (λ a => (⟨.internal ident, a.name⟩, a))),
+   .ofList (i.output.map (λ a => (⟨.internal ident, a.name⟩, a)))⟩
 
 def toPortMapping (i : Interface Ident) (ident : Ident) : PortMapping Ident :=
   if i.isBaseModule
-  then ⟨(i.input.map (λ a => (a, InternalPort.mk (.internal ident) a.name))).toAssocList,
-        (i.output.map (λ a => (a, InternalPort.mk (.internal ident) a.name))).toAssocList⟩
+  then ⟨.ofList (i.input.map (λ a => (a, InternalPort.mk (.internal ident) a.name))),
+        .ofList (i.output.map (λ a => (a, InternalPort.mk (.internal ident) a.name)))⟩
   else i.toIdentityPortMapping
 
 end Interface
 
-def PortMapping.toInterface {Ident} (p : PortMapping Ident) : Interface Ident :=
-  ⟨p.input.keysList, p.output.keysList⟩
+def PortMapping.toInterface {Ident} [Key Ident] (p : PortMapping Ident) : Interface Ident :=
+  ⟨p.input.keys, p.output.keys⟩
 
-def PortMapping.toInterface' {Ident} (p : PortMapping Ident) : Interface Ident :=
-  ⟨p.input.toList.map Prod.snd, p.output.toList.map Prod.snd⟩
+def PortMapping.toInterface' {Ident} [Key Ident] (p : PortMapping Ident) : Interface Ident :=
+  ⟨p.input.values, p.output.values⟩
 
 theorem reverse_cases {α} l : l = [] ∨ ∃ (l' : List α) (a : α), l = l'.concat a := by
   induction l

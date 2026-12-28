@@ -19,7 +19,7 @@ namespace Graphiti.FusionParallelTagger
 Matcher used for abstraction of the top module.
 -/
 def matchModL : Pattern String String 0 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s inst (pmap, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (inst, pmap, typ) => do
       if s.isSome then return s
       unless typ = "Join" do return none
       let (.some tagger_l) := followInput g inst "in1" | return none
@@ -38,7 +38,7 @@ def matchModL : Pattern String String 0 := fun g => do
 Matcher used for abstraction of the right module
 -/
 def matchModR : Pattern String String 0 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s inst (pmap, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (inst, pmap, typ) => do
       if s.isSome then return s
       unless typ = "Join" do return none
       let (.some tagger_l) := followInput g inst "in1" | return none
@@ -54,7 +54,7 @@ def matchModR : Pattern String String 0 := fun g => do
 
 
 def matcher : Pattern String String 0 := fun g => do
-  let (.some list) ← g.modules.foldlM (λ s inst (pmap, typ) => do
+  let (.some list) ← g.modules.foldlM (λ s (inst, pmap, typ) => do
       if s.isSome then return s
       unless typ = "Join" do return none
       let (.some tagger_l) := followInput g inst "in1" | return none

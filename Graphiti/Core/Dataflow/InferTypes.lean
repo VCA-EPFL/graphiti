@@ -247,7 +247,7 @@ def TypeUF.inferTypeInPortMap (t : TypeUF) (p : PortMap String (InternalPort Str
       let tc ← toTypeConstraint sn k.name
       let concr ← ofOption' s!"could not find type of {sn}/{k.name}" <| t.findConcr tc -- |>.getD (.var 1000) -- TODO: better handling of not finding a concretization
       if concr.containsVar? then throw s!"var in type {sn}/{k.name}: {concr}"
-      return st.concat k concr
+      return st.insert k concr
     ) ∅
 
 def TypeUF.inferTypeInPortMapping (t : TypeUF) (p : PortMapping String) (sn : String × Nat) : Except String (PortMap String TypeExpr × PortMap String TypeExpr) := do
@@ -296,8 +296,8 @@ def infer_equalities (e : ExprLow String (String × Nat)) (t : TypeUF) : Except 
   | .connect c e =>
     match findInputInst c.input e, findOutputInst c.output e with
     | some inp, some out =>
-      match inp.1.input.inverse.find? c.input, out.1.output.inverse.find? c.output with
-      | some ⟨_, inpV⟩, some ⟨_, outV⟩ => do
+      match inp.1.input.toList.find? (·.2 == c.input), out.1.output.toList.find? (·.2 == c.output) with
+      | some (⟨_, inpV⟩, _), some (⟨_, outV⟩, _) => do
         let tinp ← toTypeConstraint inp.2 inpV
         let tout ← toTypeConstraint out.2 outV
         let eq := additionalConstraints inp.2 t
@@ -339,12 +339,11 @@ def infer_equalities (e : ExprHigh String (String × Nat)) (t : TypeUF) : Except
 
 def infer_types' (e : ExprHigh String (String × Nat)) : Except String (ExprHigh String (String × TypeExpr) × TypeUF) := do
   let eqs ← e.infer_equalities ⟨∅, Batteries.UnionFind.mkEmpty 100⟩
-  let res ← e.modules.foldlM (λ s k typ =>
+  let res ← e.modules.mapM (λ (k, typ) =>
       match eqs.findConcr (.var typ.2.2) with
-      | some concr => .ok (s.cons k (typ.1, (typ.2.1, concr)))
-      | none => .error s!"could not find concrete type for {typ}"
-    ) ∅
-  return ({e with modules := res}, eqs)
+      | some concr => .ok (k, typ.1, typ.2.1, concr)
+      | none => .error s!"could not find concrete type for {typ}")
+  return ({e with modules := res.reverse}, eqs)
 
 def infer_types e := Prod.fst <$> infer_types' e
 

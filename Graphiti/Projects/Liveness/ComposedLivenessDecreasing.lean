@@ -332,7 +332,7 @@ theorem gcompf_weight_of_s1_imp_weight_of_s2 {T}
     have iH_ := @iH n (@gcompfHistWeight T f g s4) s5_n; clear iH; simp at iH_
     have iH := iH_ m_trans ; clear iH
     subst m_trans
-    have s4mod := @step_preserve_mod ℕ _ _ _  s3 t1 s4 s3_steps_s4
+    have s4mod := step_preserve_mod _ s3_steps_s4
     have lemm := @lemma_step T f g (gcompfHistWeight f g s4) z t1 s3 s4 s3_steps_s4 s3_z; simp at lemm
     rcases s3 with ⟨ s3s, mod3 ⟩; rcases s4 with ⟨ s4s, mod4 ⟩
     simp at mod4 mod; subst_vars; simp at *
@@ -531,7 +531,7 @@ theorem gcompf_wellness_implies_liveness_simp {T} (f g: T → T) (t : Trace ℕ)
   have iH := @gcompf_ind_wf T f g; simp [gcompf_wf_P] at iH
   simp [behaviour] at h_steps
   rcases h_steps with ⟨s1, s1_inits , s2, s1_stars_s2⟩
-  have iH_ := iH (@gcompfHistWeight T f g s2) s2; simp [reachable] at iH_;
+  have iH_ := iH s2; simp [reachable] at iH_;
   clear iH
   have iH := iH_ t s1 s1_inits s1_stars_s2
   rcases iH with ⟨ s3, s3_weights_zero, t0, s2_stars_s3, input_notin_t0⟩
@@ -657,7 +657,7 @@ theorem gcompf_wellness_implies_liveness {T} (f g: T → T) (t : Trace ℕ) {s_i
   have iH := @gcompf_ind_wf T f g; simp [gcompf_wf_P] at iH
   simp [behaviour] at h_steps
   rcases h_steps with ⟨s1, s1_inits , s1_stars_s2⟩
-  have iH_ := iH (@gcompfHistWeight T f g s_intermediate) s_intermediate; simp [reachable] at iH_;
+  have iH_ := iH s_intermediate; simp [reachable] at iH_;
   clear iH
   have iH := iH_ t s1 s1_inits s1_stars_s2
   rcases iH with ⟨ s3, s3_weights_zero, t0, s2_stars_s3, input_notin_t0⟩

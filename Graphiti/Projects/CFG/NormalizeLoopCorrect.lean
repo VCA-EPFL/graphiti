@@ -18,8 +18,6 @@ the simulation has many rules, and therefore takes the longest to check.
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG.MoveRW
 
 variable {ge : Genv}

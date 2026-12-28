@@ -95,7 +95,7 @@ def orFail {α} : Except String α → IO α
 
 /-- The instructions that are left in a graph, except for returns, which the lowering keeps. -/
 def untranslated (g : ExprHigh String DFGandCFG) : List Instruction :=
-  g.modules.toList.filterMap fun
+  g.modules.filterMap fun
     | (_, _, .cfg (.Ireturn _)) => none
     | (_, _, .cfg i) => some i
     | _ => none
@@ -124,7 +124,7 @@ def eggOracle (oraclePath : String) : Oracle := fun js =>
 def lower (args : CmdArgs) (g : ExprHigh String DFGandCFG) : IO (ExprHigh String DFGandCFG) := do
   let oracle := args.oracle.getD s!"{(← IO.getEnv "GRAPHITI_REPO").getD "."}/bin/graphiti_oracle"
   let (g, trace) ← translate args (lowerToDFG (eggOracle oracle) g)
-  let branches := g.modules.toList.countP fun (_, _, t) => t matches .dfg (.branch _)
+  let branches := g.modules.countP fun (_, _, t) => t matches .dfg (.branch _)
   let normalised := trace.countP (·.name == some MoveRW.normalize_loop_rw.name)
   if normalised < branches then IO.eprintln s!"note: {branches - normalised} of {branches} branches are not in normal form"
   for i in untranslated g do IO.eprintln s!"warning: not translated: {i}"
@@ -132,7 +132,7 @@ def lower (args : CmdArgs) (g : ExprHigh String DFGandCFG) : IO (ExprHigh String
 
 /-- Print a graph.  The label of a pure node is its whole function, unless `short` is set. -/
 def printDot (short : Bool) (g : ExprHigh String DFGandCFG) : Option String :=
-  { g with modules := g.modules.mapVal fun _ (ports, t) => (ports, label t) : ExprHigh String String }.asDot
+  { g with modules := g.modules.map fun (n, ports, t) => (n, ports, label t) : ExprHigh String String }.asDot
 where
   label : DFGandCFG → String
     | t@(.dfg (.pure ..)) => if short then "pure" else toString t

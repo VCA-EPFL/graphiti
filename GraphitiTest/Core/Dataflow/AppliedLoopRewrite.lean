@@ -11,8 +11,6 @@ public import Graphiti.Core.Dataflow.Rewrites.LoopImplementationProof
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti
 
 set_option maxHeartbeats 0

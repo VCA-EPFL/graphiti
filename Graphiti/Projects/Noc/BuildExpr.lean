@@ -11,8 +11,6 @@ public import Graphiti.Projects.Noc.Lang
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.Projects.Noc
 
   variable {Data : Type} [ToString Data] [BEq Data] [LawfulBEq Data] {netsz : Netsz}
@@ -41,27 +39,25 @@ namespace Graphiti.Projects.Noc
     let mkrouter (rid : n.RouterID) : PortMapping String × String :=
       ({
         input :=
-          .cons (NatModule.stringify_input 0) (router_inp n rid 0)
+          .ofList <| (NatModule.stringify_input 0, router_inp n rid 0) ::
           (List.mapFinIdx
             (n.topology.neigh_inp rid)
             (λ dir _ hdir => ⟨
               NatModule.stringify_input (dir + 1),
               router_inp n rid (n.topology.mkDir_inp rid dir hdir)
-            ⟩)
-          |>.toAssocList),
+            ⟩)),
         output :=
-          .cons (NatModule.stringify_output 0) (router_out n rid 0)
+          .ofList <| (NatModule.stringify_output 0, router_out n rid 0) ::
           (List.mapFinIdx
             (n.topology.neigh_out rid)
             (λ dir _ hdir => ⟨
               NatModule.stringify_output (dir + 1),
               router_out n rid (n.topology.mkDir_out rid dir hdir)
-            ⟩)
-          |>.toAssocList),
+            ⟩)),
       }, (router_type_name n rid))
 
-    let modules : IdentMap String (PortMapping String × String) :=
-      List.foldr (λ i acc => .cons (router_name n i) (mkrouter i) acc) .nil (fin_range netsz)
+    let modules : List (String × PortMapping String × String) :=
+      (fin_range netsz).map (λ i => (router_name n i, mkrouter i))
 
     let connections : List (Connection String) :=
       List.foldr

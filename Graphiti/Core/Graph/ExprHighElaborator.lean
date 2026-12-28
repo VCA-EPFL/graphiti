@@ -11,7 +11,8 @@ public import Qq
 
 public meta import Graphiti.Core.Graph.ExprHigh
 public meta import Graphiti.Core.Graph.Module
-public meta import Batteries.Data.AssocList
+public meta import Graphiti.Core.TreeMap.Basic
+public meta import Graphiti.Core.Graph.Environment
 
 @[expose] public meta section
 
@@ -184,33 +185,19 @@ def reifyInternalPort : InternalPort String → Q(InternalPort String)
   q(InternalPort.mk (.internal $a') $b')
 
 open Lean Qq in
-def reifyInternalPort' {u : Level} {α : Q(Type $u)} : InternalPort Q($α) → Q(InternalPort $α)
-| ⟨ .top, s ⟩ => q(InternalPort.mk .top $s)
-| ⟨ .internal a, b ⟩ => q(InternalPort.mk (.internal $a) $b)
-
--- open Lean Qq in
--- def reifyPortMapping (p : PortMapping String) : Q(PortMapping String) :=
---   q(@PortMapping.mk String )
-
-open Lean Qq in
-def mkAssocListExpr {u : Level} {α β : Q(Type $u)}
-  : Batteries.AssocList Q($α) Q($β) → Q(Batteries.AssocList $α $β)
-| .cons a b r => let r' := mkAssocListExpr r; q(.cons $a $b $r')
-| .nil => q(.nil)
+/-- A literal map, in the form that `Graphiti.Core.TreeMap.Reduce` reduces maps to. -/
+def reifyPortMap (m : PortMap String (InternalPort String)) : Q(PortMap String (InternalPort String)) :=
+  let entries : Q(List (InternalPort String × InternalPort String)) := m.toList.foldr (init := q([])) fun (a, b) l =>
+    let a' := reifyInternalPort a
+    let b' := reifyInternalPort b
+    q(($a', $b') :: $l)
+  q(PortMap.ofList $entries)
 
 open Lean Qq in
-def mkPortMapping {u : Level} {α : Q(Type $u)} : PortMapping Q($α) → Q(PortMapping $α)
-| ⟨ a, b ⟩ =>
-  let a' := a.mapKey reifyInternalPort' |>.mapVal (λ _ => reifyInternalPort') |> mkAssocListExpr
-  let b' := b.mapKey reifyInternalPort' |>.mapVal (λ _ => reifyInternalPort') |> mkAssocListExpr
-  q(@PortMapping.mk $α $a' $b')
-
-open Lean Qq in
-def mkPortMapping' : PortMapping Q(String) → Q(PortMapping String)
-| ⟨ a, b ⟩ =>
-  let a' := a.mapKey reifyInternalPort' |>.mapVal (λ _ => reifyInternalPort') |> mkAssocListExpr
-  let b' := b.mapKey reifyInternalPort' |>.mapVal (λ _ => reifyInternalPort') |> mkAssocListExpr
-  q(@PortMapping.mk String $a' $b')
+def reifyPortMapping (p : PortMapping String) : Q(PortMapping String) :=
+  let a := reifyPortMap p.input
+  let b := reifyPortMap p.output
+  q(PortMapping.mk $a $b)
 
 open Lean in
 def isIO (i : Expr) : Bool := i == .lit (.strVal "io")
@@ -267,10 +254,9 @@ def dotGraphElab : TermElab := λ stx typ? =>
           (instTypeMap.toList.map (fun (a, (p, b)) =>
             let a' : Q(String) := .lit (.strVal a)
             let b' : Q(String) := b
-            let p' : Q(PortMapping String) := mkPortMapping <| p.map (.strVal · |> .lit)
+            let p' : Q(PortMapping String) := reifyPortMapping p
             q(($a', ($p', $b')))))
-      let modListMap : Q(IdentMap String (PortMapping String × String)) := q(List.toAssocList $modList)
-      return q(ExprHigh.mk $modListMap $connExpr)
+      return q(ExprHigh.mk $modList $connExpr)
 
     go' (stx : Syntax) : TermElabM Expr := do
       let mut instMap : Std.HashMap String (InstIdent String × Bool) := ∅
@@ -325,10 +311,9 @@ def dotGraphElab : TermElab := λ stx typ? =>
             let a' : Q(String) := .lit (.strVal a)
             let b' : Q(String) := b.1
             let b'' : Q(String) := b.2
-            let p' : Q(PortMapping String) := mkPortMapping <| p.map (.strVal · |> .lit)
+            let p' : Q(PortMapping String) := reifyPortMapping p
             q(($a', ($p', ($b', $b''))))))
-      let modListMap : Q(IdentMap String (PortMapping String × (String × String))) := q(List.toAssocList $modList)
-      return q(ExprHigh.mk $modListMap $connExpr)
+      return q(ExprHigh.mk $modList $connExpr)
 
     go'' (stx : Syntax) : TermElabM Expr := do
       let mut instMap : Std.HashMap String (InstIdent String × Bool) := ∅
@@ -383,18 +368,17 @@ def dotGraphElab : TermElab := λ stx typ? =>
             let a' : Q(String) := .lit (.strVal a)
             let b' : Q(String) := b.1
             let b'' : Q(Nat) := b.2
-            let p' : Q(PortMapping String) := mkPortMapping <| p.map (.strVal · |> .lit)
+            let p' : Q(PortMapping String) := reifyPortMapping p
             q(($a', ($p', ($b', $b''))))))
-      let modListMap : Q(IdentMap String (PortMapping String × (String × Nat))) := q(List.toAssocList $modList)
-      return q(ExprHigh.mk $modListMap $connExpr)
+      return q(ExprHigh.mk $modList $connExpr)
 
-open Lean in
+open Lean Qq in
 @[term_elab dot_graphv2]
 def dotGraphv2Elab : TermElab := λ stx typ? =>
   match typ? with
   | .some typ =>
     match typ with
-    | .app (.app (.const ``Graphiti.ExprHigh _) e1) t =>
+    | .app (.app (.app (.const ``Graphiti.ExprHigh _) _) _) t =>
       go' stx t
     | _ => throwErrorAt stx "No type found"
   | .none => throwErrorAt stx "No type found"
@@ -462,13 +446,12 @@ def dotGraphv2Elab : TermElab := λ stx typ? =>
         mkListLit (← mkAppM ``Connection #[.const ``String []]) (← conns.mapM (λ ⟨ a, b ⟩ => do
           mkAppM ``Connection.mk #[reifyInternalPort a, reifyInternalPort b]))
       let modList : Expr ←
-        mkListLit (← mkAppM ``Prod #[.const ``String [], ← mkAppM ``Prod #[← mkAppM ``PortMapping #[.const ``String []], t]])
+        mkListLit (← mkAppM ``Prod #[.const ``String [], ← mkAppM ``Prod #[q(PortMapping String), t]])
           (← instOrder.map (λ x => (x, instTypeMap[x]!)) |>.mapM (fun (a, (p, b)) => do
             let a' := .lit (.strVal a)
-            let p' : Expr := mkPortMapping' <| p.map (.strVal · |> .lit)
+            let p' : Expr := reifyPortMapping p
             mkAppM ``Prod.mk #[a', ← mkAppM ``Prod.mk #[p', b]]))
-      let modListMap ← mkAppM `List.toAssocList #[modList]
-      mkAppM ``Graphiti.ExprHigh.mk #[modListMap, connExpr]
+      mkAppM ``Graphiti.ExprHigh.mk #[modList, connExpr]
 
 -- open Qq in
 -- instance {α : Q(Type)} : Lean.ToExpr Q($α) where
@@ -533,6 +516,15 @@ def updateConnMaps' (maps : InstMaps') (conns : List (Connection String))
     instTypeMap := updatePortMappingInput instTypeMap aInst.snd outPort' bInst.snd inPort'
   return (⟨maps.instMap, instTypeMap⟩, conns)
 
+open Lean in
+/-- `Meta.isDefEq` is too slow to evaluate maps, so this uses the kernel, which does not support metavariables. -/
+def kernelIsDefEq (a b : Expr) : TermElabM Bool := do
+  synthesizeSyntheticMVarsNoPostponing
+  let a ← instantiateMVars a
+  let b ← instantiateMVars b
+  if a.hasExprMVar || b.hasExprMVar then isDefEq a b
+  else ofExceptKernelException (Kernel.isDefEq (← getEnv) (← getLCtx) a b)
+
 open Lean Qq in
 def checkInputPresent (inInst : Q(TModule1 String)) (inP : Option String)
     : TermElabM Unit := do
@@ -540,8 +532,8 @@ def checkInputPresent (inInst : Q(TModule1 String)) (inP : Option String)
   | .some inP =>
     let inputS : Q(Type) := q(($inInst).fst)
     let inputMap : Q(PortMap String (Σ T : Type, ($inputS → T → $inputS → Prop))) := q(($inInst).snd.inputs)
-    let expr : Q(Bool) := q(Batteries.AssocList.contains (InternalPort.mk .top $inP) $inputMap)
-    unless ← isDefEq expr q(true) do
+    let expr : Q(Bool) := q(($inputMap).contains (InternalPort.mk .top $inP))
+    unless ← kernelIsDefEq expr q(true) do
       throwError "Input not present in Module"
   | .none => return ()
 
@@ -552,8 +544,8 @@ def checkOutputPresent (outInst : Q(TModule1 String)) (outP : Option String)
   | .some outP =>
     let outputS : Q(Type) := q(($outInst).fst)
     let outputMap : Q(PortMap String (Σ T : Type, ($outputS → T → $outputS → Prop))) := q(($outInst).snd.outputs)
-    let expr : Q(Bool) := q(Batteries.AssocList.contains (InternalPort.mk .top $outP) $outputMap)
-    unless ← isDefEq expr q(true) do
+    let expr : Q(Bool) := q(($outputMap).contains (InternalPort.mk .top $outP))
+    unless ← kernelIsDefEq expr q(true) do
       throwError "Output not present in Module"
   | .none => return ()
 
@@ -593,7 +585,7 @@ def checkTypeErrors (envMap : Std.HashMap Q(String) Expr) (maps : InstMaps') (co
   let inputType : Q(Type) := q(($inputMap).getIO (InternalPort.mk .top $inP) |>.fst)
   let outputType : Q(Type) := q(($outputMap).getIO (InternalPort.mk .top $outP) |>.fst)
 
-  unless ← isDefEq inputType outputType do
+  unless ← kernelIsDefEq inputType outputType do
     throwError "Types of input and output port do not match (output ≠ input):\n  {← whnf outputType} ≠ {← whnf inputType}"
   return ()
 
@@ -654,7 +646,7 @@ def dotGraphElab' : TermElab := λ stx _typ? => do
       (instTypeMap.toList.map (fun (a, (p, b)) =>
         let a' : Q(String) := .lit (.strVal a)
         let b' : Q(String) := b
-        let p' : Q(PortMapping String) := mkPortMapping <| p.map (.strVal · |> .lit)
+        let p' : Q(PortMapping String) := reifyPortMapping p
         q(($a', ($p', $b')))))
   let envList : Q(List (String × TModule1 String)) ←
     mkListLit q(String × TModule1 String)
@@ -663,15 +655,14 @@ def dotGraphElab' : TermElab := λ stx _typ? => do
         let a' : Q(String) := a
         q(($a', $m'))
       ))
-  let modListMap : Q(IdentMap String (PortMapping String × String)) := q(List.toAssocList $modList)
-  return q(Prod.mk (ExprHigh.mk $modListMap $connExpr) (List.toAssocList $envList))
+  return q(Prod.mk (ExprHigh.mk $modList $connExpr) (FinEnv.ofList $envList))
 
 -- open Lean.PrettyPrinter Delaborator SubExpr
 
 namespace mergemod
 
 -- open StringModule in
--- def mergeHigh (T : Type _) : ExprHigh String × (IdentMap String (TModule1 String)) :=
+-- def mergeHigh (T : Type _) : ExprHigh String × FinEnv String String :=
 --   ([graph|
 --     src0 [type="io"];
 --     snk0 [type="io"];
@@ -679,10 +670,10 @@ namespace mergemod
 --     fork1 [type="sten"];
 
 --     fork1 -> snk0 [from=""];
---   ], [("⟨_, fork T 2⟩", ⟨List T, fork T 2⟩)].toAssocList)
+--   ], [("⟨_, fork T 2⟩", ⟨List T, fork T 2⟩)])
 
 -- open StringModule in
--- def mergeHigh2 (T : Type _) : ExprHigh String × (IdentMap String (TModule1 String)) :=
+-- def mergeHigh2 (T : Type _) : ExprHigh String × FinEnv String String :=
 --   [graphEnv|
 --     src0 [type="io"];
 --     snk0 [type="io"];

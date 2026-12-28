@@ -8,29 +8,23 @@ public import Graphiti.Core.Trace
 namespace Graphiti.History
 
 variable {Ident : Type _}
-variable [DecidableEq Ident]
+variable [Key Ident] [DecidableEq Ident]
 variable {S : Type _}
 
 def generate_history (m : Module Ident S) : Module Ident (Trace Ident × S) :=
   { init_state s := m.init_state s.2 ∧ s.1 = .nil
-    inputs := m.inputs.mapVal (λ k input_rule => ⟨_, λ s i s' =>
+    inputs := m.inputs.map (λ k input_rule => ⟨_, λ s i s' =>
           input_rule.snd s.2 i s'.2 ∧ s'.1 = s.1.concat (IOEvent.input k ⟨_, i⟩)
         ⟩)
     outputs :=
-      m.outputs.mapVal (λ k output_rule => ⟨_, λ s o s' =>
+      m.outputs.map (λ k output_rule => ⟨_, λ s o s' =>
           output_rule.snd s.2 o s'.2 ∧ s'.1 = s.1.concat (IOEvent.output k ⟨_, o⟩)
         ⟩)
     internals := m.internals.map (λ rule => λ s s' => rule s.2 s'.2 ∧ s.1 = s'.1)
   }
 
 def match_interface (m : Module Ident S) : MatchInterface m (generate_history m) := by
-  rw [MatchInterface_simpler_iff]; intro ident; and_intros
-  · dsimp [generate_history]
-    rw [Batteries.AssocList.find?_mapVal, Batteries.AssocList.find?_mapVal,Batteries.AssocList.find?_mapVal]
-    cases hin : Batteries.AssocList.find? ident m.inputs <;> rfl
-  · dsimp [generate_history]
-    rw [Batteries.AssocList.find?_mapVal, Batteries.AssocList.find?_mapVal,Batteries.AssocList.find?_mapVal]
-    cases hin : Batteries.AssocList.find? ident m.outputs <;> rfl
+  simp [MatchInterface_iff, generate_history]
 
 theorem generate_history_correct1_base {m : Module Ident S} {t : Trace Ident} :
 ∀ s1 s2, @star _ _ (Module.state_transition (generate_history m)) s1 t s2 → s1.module = (generate_history m) → s2.state.1 = s1.state.1 ++ t := by
@@ -46,14 +40,14 @@ theorem generate_history_correct1_base {m : Module Ident S} {t : Trace Ident} :
       rw [← List.append_assoc]
       generalize hg : (generate_history m).inputs.getIO ip = g at a c d
       subst c
-      cases h : m.inputs.find? ip <;> simp [generate_history, PortMap.getIO, Batteries.AssocList.find?_mapVal, h, -Batteries.AssocList.find?_eq] at hg <;> subst hg <;> simp at d
+      cases h : m.inputs[ip]? <;> simp [generate_history, PortMap.getIO, Std.ExtTreeMap.getElem?_map, h] at hg <;> subst hg <;> simp at d
       grind
 
     case output _ ip a b c d =>
       rw [← List.append_assoc]
       generalize hg : (generate_history m).outputs.getIO ip = g at a c d
       subst c
-      cases h : m.outputs.find? ip <;> simp [generate_history, PortMap.getIO, Batteries.AssocList.find?_mapVal, h, -Batteries.AssocList.find?_eq] at hg <;> subst hg <;> simp at d
+      cases h : m.outputs[ip]? <;> simp [generate_history, PortMap.getIO, Std.ExtTreeMap.getElem?_map, h] at hg <;> subst hg <;> simp at d
       grind
     case internal _ r relInt h_step =>
       simp at ih
@@ -96,7 +90,7 @@ theorem generate_history_correct2_star {m : Module Ident S} {s2} {t : Trace Iden
       intros h_mod1 hist1 s1' h
       rcases h with ⟨ h_s1, h_mod1' ⟩
       have h_mod2 : s_2.module = m := by
-        have temp := (@Module.step_preserve_mod _ _ _ m s_1 t1 s_2 h_step)
+        have temp := (Module.step_preserve_mod _ h_step)
         rw [h_mod1] at temp
         exact temp
       simp [h_mod2] at ih
@@ -114,8 +108,8 @@ theorem generate_history_correct2_star {m : Module Ident S} {s2} {t : Trace Iden
           subst_vars
           have hg : (generate_history s_1_m).inputs.getIO ip =
               ⟨_, fun s i s' => (s_1_m.inputs.getIO ip).snd s.2 i s'.2 ∧ s'.1 = s.1.concat (IOEvent.input ip ⟨_, i⟩)⟩ := by
-            simp only [generate_history, PortMap.getIO, Batteries.AssocList.find?_mapVal]
-            cases s_1_m.inputs.find? ip <;> simp
+            simp only [generate_history, PortMap.getIO, Std.ExtTreeMap.getElem?_map]
+            cases s_1_m.inputs[ip]? <;> simp
           apply Module.step.input (v := ((match_interface s_1_m).input_types ip).mp type_i)
           · rw [PortMap.rw_rule_execution hg]; simpa
           · simp; apply (match_interface s_1_m).input_types ip
@@ -127,8 +121,8 @@ theorem generate_history_correct2_star {m : Module Ident S} {s2} {t : Trace Iden
           subst_vars
           have hg : (generate_history s_1_m).outputs.getIO ip =
               ⟨_, fun s i s' => (s_1_m.outputs.getIO ip).snd s.2 i s'.2 ∧ s'.1 = s.1.concat (IOEvent.output ip ⟨_, i⟩)⟩ := by
-            simp only [generate_history, PortMap.getIO, Batteries.AssocList.find?_mapVal]
-            cases s_1_m.outputs.find? ip <;> simp
+            simp only [generate_history, PortMap.getIO, Std.ExtTreeMap.getElem?_map]
+            cases s_1_m.outputs[ip]? <;> simp
           apply Module.step.output (v := ((match_interface s_1_m).output_types ip).mp type_i)
           · rw [PortMap.rw_rule_execution hg]; simpa
           · simp; apply (match_interface s_1_m).output_types ip
@@ -189,7 +183,7 @@ theorem generate_history_correct2 {m : Module Ident S} {s} {t : Trace Ident} :
       simp [s'_state, st_init'] at *
       have hh: ∃(s2': Module.State Ident (Trace Ident × S)), @star _ _ (Module.state_transition (generate_history m)) s_init'_full t s2' ∧ s2'.state.2 = s.state := by
         have a : s_init'_full.state.snd = s_init_full.state := by simp [← h2, st_init', ← h1]
-        have b := @generate_history_correct2_star _ _ _ m s t s_init_full h_star h_mod -- s_init'_full h_star a h_mod (by simp [← h2, s'_mod])
+        have b := @generate_history_correct2_star _ _ _ _ m s t s_init_full h_star h_mod -- s_init'_full h_star a h_mod (by simp [← h2, s'_mod])
 
         specialize b [] s_init'_full
         simp [← h2, ← h1, s'_mod] at b
@@ -209,8 +203,8 @@ theorem generate_history_correct2 {m : Module Ident S} {s} {t : Trace Ident} :
       obtain ⟨s_witness, h_path, h_state_match⟩ := hh
       have h_eq : s_witness = s'_full := by -- { state := (t, s.state), module := s'_mod } = s_witness
 
-        have h_wit_mod := @Module.steps_preserve_mod _ _ _ s'_mod s_init'_full t s_witness h_path
-        have h_wit_hist := @generate_history_correct1_base _ _ _ m t s_init'_full s_witness h_path (by simp [← h2, s'_mod])
+        have h_wit_mod := Module.steps_preserve_mod _ h_path
+        have h_wit_hist := generate_history_correct1_base (m := m) s_init'_full s_witness h_path (by simp [← h2, s'_mod])
         simp [← h2] at h_wit_hist
         simp [← h3]
         cases s_witness

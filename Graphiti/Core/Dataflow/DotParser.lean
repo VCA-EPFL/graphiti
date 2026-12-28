@@ -14,8 +14,6 @@ public section
 
 open Std.Internal (Parsec)
 open Std.Internal.Parsec String
-open Batteries (AssocList)
-
 namespace Graphiti
 namespace Parser
 
@@ -227,14 +225,14 @@ def keyArgNumbers (l : List Parser.DotAttr) key :=
 def parseIOSizes (l : List Parser.DotAttr) (key : String) : List String :=
   keyArg l key |>.splitOn |>.flatMap (λ x => x.splitOn ":" |>.drop 1)
 
-def addArgs (s : String) (l : List Parser.DotAttr) (current_extra_args : AssocList String String) (k : String) : Except String (AssocList String String) := do
+def addArgs (s : String) (l : List Parser.DotAttr) (current_extra_args : List (String × String)) (k : String) : Except String (List (String × String)) := do
   let some el := l.find? (·.key = k)
     | throw s!"{s}: could not find \"{k}\" field in Operation"
-  return current_extra_args.cons el.key el.value.trimAscii.copy
+  return (el.key, el.value.trimAscii.copy) :: current_extra_args
 
-def addOptArgs (s : String) (l : List Parser.DotAttr) (current_extra_args : AssocList String String) (k : String) : Except String (AssocList String String) := do
+def addOptArgs (s : String) (l : List Parser.DotAttr) (current_extra_args : List (String × String)) (k : String) : Except String (List (String × String)) := do
   match l.find? (·.key = k) with
-  | some el => return current_extra_args.cons el.key el.value.trimAscii.copy
+  | some el => return (el.key, el.value.trimAscii.copy) :: current_extra_args
   | _ => return current_extra_args
 
 def translateSize' : String → Except String String
@@ -251,15 +249,15 @@ def toSizeInfo (l : List Parser.DotAttr) (k : String) :=
 
 /--
 Parse a dot expression that comes from Dynamatic.  It returns the graph
-expression, as well as a list of additional attributes that should be bypassed
-to the dynamatic printer.
+expression, as well as the additional attributes of the nodes that should be bypassed
+to the dynamatic printer, in the order in which they are printed.
 -/
-def dotToExprHigh (d : Parser.DotGraph) : Except String (ExprHigh String String × AssocList String (AssocList String String)) := do
+def dotToExprHigh (d : Parser.DotGraph) : Except String (ExprHigh String String × Std.HashMap String (List (String × String))) := do
   let (maps, assoc) ← d.nodes.foldlM (λ (a, assoc) (s, l) => do
       let add := addArgs s l
       let addOpt := addOptArgs s l
 
-      let mut current_extra_args : AssocList String String := ∅
+      let mut current_extra_args : List (String × String) := []
 
       current_extra_args ← addOpt current_extra_args "bbID"
       current_extra_args ← addOpt current_extra_args "graphiti_metadata"
@@ -310,7 +308,7 @@ def dotToExprHigh (d : Parser.DotGraph) : Except String (ExprHigh String String 
       let .ok clusterB := Parser.parseBool.run cluster.value.trimAscii.copy
         | throw s!"{s}: cluster could not be parsed"
       let upd ← updateNodeMaps a s typVal clusterB
-      return (upd, assoc.cons s current_extra_args)
+      return (upd, assoc.insert s current_extra_args)
     ) (InstMaps.mk ∅ ∅, ∅)
 
   let (maps', conns) ← d.edges.foldlM (λ a (s1, s2, l) => do
@@ -321,10 +319,10 @@ def dotToExprHigh (d : Parser.DotGraph) : Except String (ExprHigh String String 
       | .error s => throw s.toString
     ) (maps, [])
 
-  return (⟨ maps'.instTypeMap.toList.toAssocList, conns ⟩, assoc)
+  return (⟨ maps'.instTypeMap.toList, conns ⟩, assoc)
 
 open Graphiti in
-def _root_.String.toExprHigh (s : String) : Except String (ExprHigh String String × AssocList String (AssocList String String) × AssocList String String) := do
+def _root_.String.toExprHigh (s : String) : Except String (ExprHigh String String × Std.HashMap String (List (String × String)) × Std.HashMap String String) := do
   let l ← Parser.dotGraph.run s
   let (e, attr) ← dotToExprHigh l
   let (hashed_names_e, name_mapping) := e.hash_portmappings

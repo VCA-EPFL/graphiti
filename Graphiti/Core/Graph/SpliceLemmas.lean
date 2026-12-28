@@ -11,15 +11,13 @@ public import Graphiti.Core.Graph.ExprHighLemmas
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti
 
 /-! # Replacing a subgraph implements the original graph -/
 
 namespace ExprLow
 
-variable {Ident Typ : Type _} [DecidableEq Ident] {ε : Env Ident Typ}
+variable {Ident Typ : Type _} [Key Ident] [DecidableEq Ident] {ε : Env Ident Typ}
 
 /-- `e'` implements `e`, and it is well-formed and well-typed if `e` is. -/
 def Implements (ε : Env Ident Typ) (e' e : ExprLow Ident Typ) : Prop :=
@@ -59,7 +57,7 @@ theorem well_typed_connect_connect {e : ExprLow Ident Typ} {c c'} (h : (ExprLow.
   obtain ⟨-, mi, T, hb, hi, ho⟩ := h
   simp only [build_module_interface, Option.bind_eq_bind, Option.bind_eq_some_iff] at hb
   obtain ⟨mi', -, ⟨⟩⟩ := hb
-  constructor <;> intro h <;> grind [AssocList.find?_eraseAll_eq]
+  constructor <;> intro h <;> grind [Std.ExtTreeMap.getElem?_erase_self]
 
 theorem Implements.swap {e : ExprLow Ident Typ} {c c'} :
     Implements ε (.connect c' (.connect c e)) (.connect c (.connect c' e)) := by
@@ -96,13 +94,11 @@ theorem connects_append {e : ExprLow Ident Typ} {cs cs'} : connects (cs ++ cs') 
 
 /-- Neither endpoint of the connection is a port of the node. -/
 def Avoids (c : Connection Ident) (p : PortMapping Ident) : Prop :=
-  c.output ∉ p.output.valsList ∧ c.input ∉ p.input.valsList
+  c.output ∉ p.output.values ∧ c.input ∉ p.input.values
 
 theorem avoids_find {c : Connection Ident} {p} {t : Typ} (h : Avoids c p) :
     findInput c.input (.base p t) = false ∧ findOutput c.output (.base p t) = false := by
-  simp only [Avoids, AssocList.valsList] at h
-  simp [findInput, findOutput]
-  grind
+  simpa [Avoids, findInput, findOutput, and_comm] using h
 
 theorem Implements.hoist {e : ExprLow Ident Typ} {c p t} (h : Avoids c p) :
     Implements ε (.connect c (.product (.base p t) e)) (.product (.base p t) (.connect c e)) := by
@@ -125,7 +121,7 @@ namespace ExprHigh
 
 open ExprLow
 
-variable {Ident Typ : Type _} [DecidableEq Ident] {ε : Env Ident Typ}
+variable {Ident Typ : Type _} [Key Ident] [DecidableEq Ident] {ε : Env Ident Typ}
 
 omit [DecidableEq Ident] in
 @[simp] theorem nodes_nil : nodes ([] : List (Entry Ident Typ)) = none := rfl
@@ -135,9 +131,9 @@ omit [DecidableEq Ident] in
   cases l <;> simp [nodes, generate_product]; split <;> simp
 
 omit [DecidableEq Ident] in
-theorem lower_eq (g : ExprHigh Ident Typ) : g.lower = (nodes g.modules.toList).map (connects g.connections) := by
+theorem lower_eq (g : ExprHigh Ident Typ) : g.lower = (nodes g.modules).map (connects g.connections) := by
   unfold lower lower' nodes connects
-  rcases g.modules.toList with _ | ⟨x, l⟩ <;> simp
+  rcases g.modules with _ | ⟨x, l⟩ <;> simp
   split <;> simp_all [generate_product, uncurry]
 
 /-- The product of the nodes `l` and the expression `e`. -/
@@ -200,39 +196,6 @@ theorem nodes_perm [DecidableEq Typ] {l l' : List (Entry Ident Typ)} (h : l'.Per
 
 section Extract
 
-variable [Hashable Ident]
-
-omit [Hashable Ident] in
-theorem foldlM_extract {m : AssocList Ident (PortMapping Ident × Typ)} {sub : List Ident} {acc} :
-    sub.foldlM (fun a b => do let l ← m.find? b; return a.cons b l) acc =
-      (sub.mapM fun k => m.toList.find? (·.1 == k)).map fun old => (old.reverse ++ acc.toList).toAssocList := by
-  induction sub generalizing acc with
-  | nil => simp
-  | cons b sub ih =>
-    rw [List.foldlM_cons, List.mapM_cons]
-    cases h : m.toList.find? (·.1 == b) with
-    | none => simp [h]
-    | some x =>
-      obtain ⟨k, v⟩ := x
-      obtain rfl : k = b := by simpa using List.find?_some h
-      have h' : m.find? k = some v := by simp [h]
-      simp only [h', Option.bind_eq_bind, Option.bind_some, Option.pure_def] at ih ⊢
-      rw [ih]
-      cases sub.mapM fun k => m.toList.find? (·.1 == k) <;> simp
-
-omit [DecidableEq Ident] [Hashable Ident] in
-theorem foldl_ports {l : List (Entry Ident Typ)} {acc : PortMapping Ident} :
-    (l.foldl (fun m x => m.append x.2.1) acc).output.valsList =
-      acc.output.valsList ++ l.flatMap (·.2.1.output.valsList) ∧
-    (l.foldl (fun m x => m.append x.2.1) acc).input.valsList =
-      acc.input.valsList ++ l.flatMap (·.2.1.input.valsList) := by
-  induction l generalizing acc <;> simp_all [PortMapping.append, AssocList.valsList, AssocList.append_eq]
-
-omit [Hashable Ident] in
-theorem findEntryP?_isSome {m : PortMap Ident (InternalPort Ident)} {p} :
-    (m.findEntryP? (fun _ k => k = p)).isSome = decide (p ∈ m.valsList) := by
-  rw [Bool.eq_iff_iff]; simp [AssocList.valsList]; grind
-
 theorem mapM_find {α κ} [BEq κ] [LawfulBEq κ] {key : α → κ} {l old : List α} (hl : (l.map key).Nodup) (h : ∀ x ∈ old, x ∈ l) :
     ((old.map key).mapM fun k => l.find? (key · == k)) = some old := by
   have : ∀ x ∈ l, l.find? (key · == key x) = some x := by
@@ -242,16 +205,10 @@ theorem mapM_find {α κ} [BEq κ] [LawfulBEq κ] {key : α → κ} {l old : Lis
 /-- `extract` finds the same subgraph, up to the order of its connections. -/
 theorem Extracted.extract {Typ} {g old : ExprHigh String Typ} {sub} (h : g.Extracted sub old) (hg : g.Unique) (hs : sub.Nodup) :
     ∃ g₁ g₂, g.extract sub = some (g₁, g₂) ∧ g₁.modules = old.modules ∧ g₁.connections.Perm old.connections := by
-  have hr {p : InternalPort String} {f : Entry String Typ → List (InternalPort String)} :
-      p ∈ (∅ : PortMap String (InternalPort String)).valsList ++ (old.modules.toList.reverse ++ []).toAssocList.toList.flatMap f ↔
-        p ∈ old.modules.toList.flatMap f := by simp [EmptyCollection.emptyCollection, AssocList.valsList]
-  have hi : (∅ : PortMapping String).input = ∅ ∧ (∅ : PortMapping String).output = ∅ := ⟨rfl, rfl⟩
-  have he : (∅ : AssocList String (PortMapping String × Typ)).toList = [] := rfl
   unfold ExprHigh.extract
-  rw [foldlM_extract, ← h.names, mapM_find hg.nodes h.modules]
-  simp only [Option.map_some, Option.bind_eq_bind, Option.bind_some, findEntryP?_isSome, foldl_ports, hi, he, hr,
-    Option.pure_def, List.partition_eq_filter_filter]
-  refine ⟨_, _, rfl, by simp, ?_⟩
+  rw [← h.names, mapM_find hg.nodes h.modules]
+  simp only [Option.bind_eq_bind, Option.bind_some, Option.pure_def, List.partition_eq_filter_filter]
+  refine ⟨_, _, rfl, rfl, ?_⟩
   rw [List.perm_ext_iff_of_nodup (hg.outputs.of_map.filter _) (h.nodup_connections hg hs).of_map]
   simp [h.connections, inputs, outputs]
 
@@ -259,7 +216,7 @@ end Extract
 
 /-- The rest of the graph around the expression `e`. -/
 def around (rest : ExprHigh Ident Typ) (e : ExprLow Ident Typ) : ExprLow Ident Typ :=
-  connects rest.connections (surround rest.modules.toList e)
+  connects rest.connections (surround rest.modules e)
 
 omit [DecidableEq Ident] in
 theorem nodes_isSome {l : List (Entry Ident Typ)} (h : l ≠ []) : ∃ e, nodes l = some e :=
@@ -270,17 +227,17 @@ def Distinct (l : List (Entry Ident Typ)) : Prop :=
   l.Pairwise fun x y => inst_disjoint x.2.1 y.2.1 ∧ inst_disjoint y.2.1 x.2.1
 
 theorem splice_perm {Typ} {rest new : ExprHigh String Typ} :
-    (rest.splice new).modules.toList.Perm (rest.modules.toList ++ new.modules.toList) := by
-  simp only [splice, List.toList_toAssocList]; exact List.reverse_perm _
+    (rest.splice new).modules.Perm (rest.modules ++ new.modules) := by
+  exact List.reverse_perm _
 
 /-- The result of `splice` implements the new nodes, surrounded by the rest of the graph. -/
 theorem splice_around {Typ} [DecidableEq Typ] {rest new : ExprHigh String Typ} {e} (he : new.lower = some e)
-    (hd : Distinct (rest.modules.toList ++ new.modules.toList))
-    (ha : ∀ x ∈ rest.modules.toList, ∀ c ∈ new.connections, Avoids c x.2.1) :
+    (hd : Distinct (rest.modules ++ new.modules))
+    (ha : ∀ x ∈ rest.modules, ∀ c ∈ new.connections, Avoids c x.2.1) :
     ∃ e', (rest.splice new).lower = some e' ∧ ∀ {ε}, Implements ε e' (rest.around e) := by
   rw [lower_eq, Option.map_eq_some_iff] at he
   obtain ⟨n, hn, rfl⟩ := he
-  obtain ⟨n', hn'⟩ : ∃ n', nodes (rest.splice new).modules.toList = some n' := by
+  obtain ⟨n', hn'⟩ : ∃ n', nodes (rest.splice new).modules = some n' := by
     apply nodes_isSome; intro h; simp_all [splice]
   refine ⟨connects (rest.splice new).connections n', by simp [lower_eq, hn'], fun {ε} => ?_⟩
   have h₁ := (nodes_perm splice_perm hd _ _ (nodes_append hn) hn').connects (ε := ε) (rest.splice new).connections
@@ -291,7 +248,7 @@ theorem splice_around {Typ} [DecidableEq Typ] {rest new : ExprHigh String Typ} {
 /-- The pattern implements the subgraph, and it is well-formed and well-typed. -/
 theorem pattern_implements [DecidableEq Typ] {old pat : ExprHigh Ident Typ} {e e' n n'}
     (he : old.lower = some e) (he' : pat.lower = some e') (hc : pat.connections.Perm old.connections)
-    (hn : nodes old.modules.toList = some n) (hn' : nodes pat.modules.toList = some n') (h : n.check_eq n') :
+    (hn : nodes old.modules = some n) (hn' : nodes pat.modules = some n') (h : n.check_eq n') :
     Implements ε e' e := by
   simp only [lower_eq, hn, hn', Option.map_some, Option.some.injEq] at he he'
   subst he he'
@@ -302,17 +259,17 @@ theorem around_wf {rest : ExprHigh Ident Typ} {e : ExprLow Ident Typ} :
     ((rest.around e).well_formed ε → e.well_formed ε) ∧ ((rest.around e).well_typed ε → e.well_typed ε) := by
   unfold around connects surround
   induction rest.connections with
-  | nil => induction rest.modules.toList <;> simp_all [well_formed_product, ExprLow.well_typed]
+  | nil => induction rest.modules <;> simp_all [well_formed_product, ExprLow.well_typed]
   | cons => simp_all [well_formed_connect, ExprLow.well_typed]
 
-theorem Unique.distinct {Typ} {g : ExprHigh String Typ} (h : g.Unique) {l} (hp : g.modules.toList.Perm l) : Distinct l := by
+theorem Unique.distinct {Typ} {g : ExprHigh String Typ} (h : g.Unique) {l} (hp : g.modules.Perm l) : Distinct l := by
   have hi := (hp.portOwners.map _).nodup_iff.mp h.inputOwners
   have ho := (hp.portOwners.map _).nodup_iff.mp h.outputOwners
   simp only [map_portOwners, List.nodup_flatMap] at hi ho
   refine (hi.2.and ho.2).imp fun ⟨h₁, h₂⟩ => ?_
   simp only [Function.onFun, List.Disjoint] at h₁ h₂
-  simp only [inst_disjoint, AssocList.disjoint_vals, List.inter, Bool.decide_and, Bool.and_eq_true,
-    decide_eq_true_eq, List.filter_eq_nil_iff, List.elem_eq_mem]
+  simp only [inst_disjoint, Std.ExtTreeMap.disjointValues, Bool.decide_and, Bool.decide_eq_true, Bool.and_eq_true,
+    List.all_eq_true, decide_eq_true_eq]
   grind
 
 namespace Extracted
@@ -321,7 +278,7 @@ variable {Typ : Type _} {g old new : ExprHigh String Typ} {sub}
 
 /-- The connections of the subgraph do not have an endpoint in the rest of the graph. -/
 theorem avoids_old (h : g.Extracted sub old) (hg : g.Unique) (hs : sub.Nodup) :
-    ∀ y ∈ (g.without old).modules.toList, ∀ c ∈ old.connections, Avoids c y.2.1 := by
+    ∀ y ∈ (g.without old).modules, ∀ c ∈ old.connections, Avoids c y.2.1 := by
   have hp := h.perm_modules hg hs
   have hi := (hp.portOwners.map _).nodup_iff.mp hg.inputOwners
   have ho := (hp.portOwners.map _).nodup_iff.mp hg.outputOwners
@@ -331,7 +288,7 @@ theorem avoids_old (h : g.Extracted sub old) (hg : g.Unique) (hs : sub.Nodup) :
   grind [Avoids, inputs, outputs]
 
 theorem avoids_new {l : GraphLookup String Typ} (h : g.Extracted sub old) (hg : g.Unique) (hl : l.For g) (hf : l.Fresh sub old new) :
-    ∀ y ∈ (g.without old).modules.toList, ∀ c ∈ new.connections, Avoids c y.2.1 := by
+    ∀ y ∈ (g.without old).modules, ∀ c ∈ new.connections, Avoids c y.2.1 := by
   have hp := h.perm_modules hg hf.sub_nodup
   have hs := h.mem_modules hg
   intro y hy c hc
@@ -351,7 +308,7 @@ theorem around_old [DecidableEq Typ] {ε : Env String Typ} (h : g.Extracted sub 
   have hp := (h.perm_modules hg hs).trans List.perm_append_comm
   have hc := (h.perm_connections hg hs).trans List.perm_append_comm
   have h₁ := (hoist (ε := ε) (e := n₁) (h.avoids_old hg hs)).2.connects (g.without old).connections
-  have h₂ := Implements.connects_perm (ε := ε) (e := surround (g.without old).modules.toList n₁) hc.symm
+  have h₂ := Implements.connects_perm (ε := ε) (e := surround (g.without old).modules n₁) hc.symm
   have h₃ := (nodes_perm hp.symm (hg.distinct (.refl _)) _ _ hn (nodes_append hn₁)).connects (ε := ε) g.connections
   rw [connects_append] at h₂
   grind [Implements.trans, around]
@@ -380,12 +337,12 @@ theorem splice_correct [DecidableEq Typ] {sub} {old pat new : ExprHigh String Ty
   cases hx.symm.trans hx'
   have hx := g.lookup_for.extracted hx
   obtain ⟨n, n', hc, hn₁, hn₂, hq⟩ : ∃ n n', pat.connections.Perm old.connections ∧
-      nodes old.modules.toList = some n ∧ nodes pat.modules.toList = some n' ∧ n.check_eq n' := by
+      nodes old.modules = some n ∧ nodes pat.modules = some n' ∧ n.check_eq n' := by
     simp only [isPattern, Bool.and_eq_true, List.isPerm_iff] at hq
     grind
   have hr {ε} : Implements ε ((g.graph.without old).around e_old) e := hx.around_old g.unique hf.sub_nodup he ho
   have hi {ε} : Implements ε e_pat e_old := pattern_implements ho hp hc hn₁ hn₂ hq
-  have hd : Distinct ((g.graph.without old).modules.toList ++ new.modules.toList) :=
+  have hd : Distinct ((g.graph.without old).modules ++ new.modules) :=
     g'.unique.distinct (hg ▸ splice_perm)
   obtain ⟨e', hl', hi'⟩ := splice_around hn hd (hx.avoids_new g.unique g.lookup_for hf)
   refine ⟨fun hf ht => ?_, e', hg ▸ hl', fun h => hi'.trans (.trans (((h.trans hi).surround _).connects _) hr)⟩

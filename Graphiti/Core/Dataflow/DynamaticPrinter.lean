@@ -13,8 +13,6 @@ public import Graphiti.Core.Dataflow.InferTypes
 
 public section
 
-open Batteries (AssocList)
-
 namespace Graphiti
 
 /--
@@ -35,7 +33,7 @@ def extra_manual :=
   ,("Source", (some "Source", "", "out1:0", [("bbID", "1"), ("tagged", "false"), ("taggers_num", "0"), ("tagger_id", "-1")]))
   ,("init Bool false", (some "init Bool false", "in1:32", "out1:32", [("delay", "0.366"), ("bbID", "-1"), ("tagged", "false"), ("taggers_num", "0"), ("tagger_id", "-1")]))
   ,("fork Bool 2", (some "fork Bool 2", "in1:32", "out1:32 out2:32", [("bbID", "-1"), ("tagged", "false"), ("taggers_num", "0"), ("tagger_id", "-1")]))
-  ].toAssocList
+  ]
 
 def translateTypes  (key : String) : Option String × String × String × List (String × String) :=
    match TypeExpr.Parser.parseNode key with
@@ -100,10 +98,10 @@ def translateTypes  (key : String) : Option String × String × String × List (
 
      | _ =>
       -- Parsed correctly like queue T
-      extra_manual.find? key |>.getD (some key, "", "", [("unsupported", s!"true #{key}")])
+      extra_manual.lookup key |>.getD (some key, "", "", [("unsupported", s!"true #{key}")])
    | _ =>
       -- Weird extra stuff in the constant map above
-      extra_manual.find? key |>.getD (some key, "", "", [("unsupported", s!"true #{key}")])
+      extra_manual.lookup key |>.getD (some key, "", "", [("unsupported", s!"true #{key}")])
 
 
 def removeLetter (ch : Char) (s : String) : String :=
@@ -127,24 +125,24 @@ def toPortList (typs : PortMap String TypeExpr) : String :=
 --fmt.1: Type
 --fmt.2.1 and fmt.2.2.1: Input and output attributes
 --fmt.2.2.2: Additional options.
-def dynamaticString (a: ExprHigh String (String × Nat)) (t : TypeUF) (m : AssocList String (AssocList String String)): Except String String := do
+def dynamaticString (a: ExprHigh String (String × Nat)) (t : TypeUF) (m : Std.HashMap String (List (String × String))): Except String String := do
   let a ← ofOption' "could not normalise names" a.normaliseNames
   let modules ←
     a.modules.foldlM
-      (λ s k v => do
+      (λ s (k, v) => do
         -- search for the type of the passed node in interfaceTypes
         let typeName := graphitiToDynamatic v.2.1 |>.1
-        match m.find? k with
+        match m[k]? with
         | some input_fmt =>
           let shouldNotInfer := (v.2.1 == "mc" || graphitiPrefix.isPrefixOf v.2.1)
-          let typs ← if shouldNotInfer then pure (∅, ∅) else t.inferTypeInPortMapping v.1.canonPortMapping v.2
+          let typs ← if shouldNotInfer then pure (∅, ∅) else t.inferTypeInPortMapping v.1 v.2
           -- If the node is found to be coming from the input,
           -- retrieve its attributes from what we saved and bypass it
           -- without looking for it in interfaceTypes
           let formatInOut := if shouldNotInfer then "" else s!", in = \"{toPortList typs.1}\", out = \"{toPortList typs.2}\""
-          return s ++ s!"\"{k}\" [type = \"{typeName}\"{formatOptions shouldNotInfer input_fmt.toList}{formatInOut}];\n"
+          return s ++ s!"\"{k}\" [type = \"{typeName}\"{formatOptions shouldNotInfer input_fmt}{formatInOut}];\n"
         | none =>
-          let typs ← t.inferTypeInPortMapping v.1.canonPortMapping v.2
+          let typs ← t.inferTypeInPortMapping v.1 v.2
           -- If this is a new node, then we sue `fmt` to correctly add the right
           -- arguments from what is given in interfaceTypes.  We should never be generating constructs like MC, so
           -- this shouldn't be a problem.

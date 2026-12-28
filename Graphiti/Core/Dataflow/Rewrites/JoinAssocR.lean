@@ -12,8 +12,6 @@ public import Graphiti.Core.Dataflow.Component
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.JoinAssocR
 
 open StringModule
@@ -22,7 +20,7 @@ variable (T : Vector Nat 2)
 variable (M : Nat)
 
 def identMatcher (join2 : String) : Pattern String (String × Nat) 2 := fun g => do
-  let join2_typ ← ofOption' (.error s!"{decl_name%}: could not find '{join2}'") <| g.modules.find? join2
+  let join2_typ ← ofOption' (.error s!"{decl_name%}: could not find '{join2}'") <| g.modules.lookup join2
   unless "join" == join2_typ.2.1 do throw (.error s!"{decl_name%}: type of '{join2}' is '{join2_typ.2}' instead of 'join'")
   let join1 ← ofOption' (.error s!"{decl_name%}: could not find next node") <| followInput g join2 "in1"
   unless "join" == join1.typ.1 do throw (.error s!"{decl_name%}: type of '{join1.inst}' is '{join1.typ}' instead of 'join' 2")
@@ -32,9 +30,9 @@ def identMatcher (join2 : String) : Pattern String (String × Nat) 2 := fun g =>
 def matcher : Pattern String (String × Nat) 2 := fun g => do
   throw (.error s!"{decl_name%}: matcher not implemented")
 
-def identRenaming (s : String) (g : ExprHigh String String) : RewriteResultSL (AssocList String (Option String)) := do
+def identRenaming (s : String) (g : ExprHigh String String) : RewriteResultSL (List (String × Option String)) := do
   let next ← ofOption' (.error s!"{decl_name%}: could not find next node") <| followInput g s "in1"
-  return [(next.inst, (.some "join1")), (s, (.some "join2"))].toAssocList
+  return [(next.inst, (.some "join1")), (s, (.some "join2"))]
 
 @[drunfold_defs]
 def lhs : ExprHigh String (String × Nat) := [graph|
@@ -86,7 +84,7 @@ def rhs : ExprHigh String (String × Nat) := [graph|
 def rhs_extract := (rhs M).extract ["join1", "join2", "pure"] |>.get rfl
 @[drunfold_defs]
 def rhsLower := (rhs_extract M).fst.lower_TR.get rfl
-def findRhs mod := (rhs_extract 0).fst.modules.find? mod |>.map Prod.fst
+def findRhs mod := (rhs_extract 0).fst.modules.lookup mod |>.map Prod.fst
 
 def rewrite : Rewrite String (String × Nat) :=
   { abstractions := [],

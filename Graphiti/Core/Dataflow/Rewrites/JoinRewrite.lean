@@ -19,7 +19,7 @@ open StringModule
 def matcher (g : ExprHigh String String) : RewriteResult String String (List String × List String) := sorry
 
 @[drunfold_defs]
-def lhs (T₁ T₂ T₃ : Type) (S₁ S₂ S₃ : String) : ExprHigh String String × IdentMap String (TModule1 String) := [graphEnv|
+def lhs (T₁ T₂ T₃ : Type) (S₁ S₂ S₃ : String) : ExprHigh String String × FinEnv String String := [graphEnv|
     i_0 [type = "io"];
     i_1 [type = "io"];
     i_2 [type = "io"];
@@ -46,7 +46,7 @@ theorem double_check_empty_snd S₁ S₂ S₃ : (lhs_extract S₁ S₂ S₃).snd
 def lhsLower S₁ S₂ S₃ := (lhs_extract S₁ S₂ S₃).fst.lower_TR.get rfl
 
 @[drunfold_defs]
-def rhs (T₁ T₂ T₃ : Type) (S₁ S₂ S₃ : String) : ExprHigh String String × IdentMap String (TModule1 String) := [graphEnv|
+def rhs (T₁ T₂ T₃ : Type) (S₁ S₂ S₃ : String) : ExprHigh String String × FinEnv String String := [graphEnv|
     i_0 [type = "io"];
     i_1 [type = "io"];
     i_2 [type = "io"];

@@ -23,8 +23,6 @@ updates some registers of a state.  The components of the dataflow graph have th
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG
 
 /-! ### Nodes of the control-flow graph -/
@@ -33,18 +31,18 @@ namespace Token
 
 /-- The ports `k, …, k + n - 1`. -/
 @[drcomponents] def ports {S : Type} (f : Nat → RelIO S) : Nat → Nat → PortMap Nat (RelIO S)
-  | _, 0 => .nil
-  | k, n + 1 => .cons ↑k (f k) (ports f (k + 1) n)
+  | _, 0 => ∅
+  | k, n + 1 => (ports f (k + 1) n).insert ↑k (f k)
 
 /-- A node with a single output: a token `a` becomes some token `b` with `R a b`. -/
 @[drunfold, drcomponents] def node {α β : Type} (R : α → β → Prop) : NatModule (List β) :=
-  { inputs := [(0, ⟨α, fun q a q' => ∃ b, R a b ∧ q' = q ++ [b]⟩)].toAssocList
-    outputs := [(0, ⟨β, fun q b q' => q = b :: q'⟩)].toAssocList
+  { inputs := .ofList [(0, ⟨α, fun q a q' => ∃ b, R a b ∧ q' = q ++ [b]⟩)]
+    outputs := .ofList [(0, ⟨β, fun q b q' => q = b :: q'⟩)]
     init_state := fun q => q = [] }
 
 /-- A node with `n` outputs: a token `a` leaves as `b` on output `k` for some `R a k b`. -/
 @[drunfold, drcomponents] def switch {α β : Type} (n : Nat) (R : α → Nat → β → Prop) : NatModule (Nat → List β) :=
-  { inputs := [(0, ⟨α, fun q a q' => ∃ k b, k < n ∧ R a k b ∧ q' = Function.update q k (q k ++ [b])⟩)].toAssocList
+  { inputs := .ofList [(0, ⟨α, fun q a q' => ∃ k b, k < n ∧ R a k b ∧ q' = Function.update q k (q k ++ [b])⟩)]
     outputs := ports (fun k => ⟨β, fun q b q' => ∃ bs, q k = b :: bs ∧ q' = Function.update q k bs⟩) 0 n
     init_state := fun q => q = fun _ => [] }
 
@@ -52,7 +50,7 @@ namespace Token
 
 /-- Output `k` carries the values of the `k`-th register.  The outputs do not wait for each other. -/
 @[drunfold, drcomponents] def reads (l : List Reg) : NatModule (Nat → List Val) :=
-  { inputs := [(0, ⟨State, fun q s q' => q' = fun k => q k ++ (l[k]?.map s.regs).toList⟩)].toAssocList
+  { inputs := .ofList [(0, ⟨State, fun q s q' => q' = fun k => q k ++ (l[k]?.map s.regs).toList⟩)]
     outputs := ports (fun k => ⟨Val, fun q v q' => ∃ vs, q k = v :: vs ∧ q' = Function.update q k vs⟩) 0 l.length
     init_state := fun q => q = fun _ => [] }
 
@@ -61,11 +59,11 @@ The first input carries states, and input `k + 1` the values for the `k`-th regi
 once, then the last value wins.
 -/
 @[drunfold, drcomponents] def writes (l : List Reg) : NatModule (List State × (Nat → List Val)) :=
-  { inputs := .cons 0 ⟨State, fun q s q' => q' = (q.1 ++ [s], q.2)⟩ <|
-      ports (fun k => ⟨Val, fun q v q' => q' = (q.1, Function.update q.2 (k - 1) (q.2 (k - 1) ++ [v]))⟩) 1 l.length
-    outputs := [(0, ⟨State, fun q t q' => ∃ s vs, q.1 = s :: q'.1 ∧ vs.length = l.length ∧
+  { inputs := ports (fun k => ⟨Val, fun q v q' => q' = (q.1, Function.update q.2 (k - 1) (q.2 (k - 1) ++ [v]))⟩) 1 l.length
+      |>.insert 0 ⟨State, fun q s q' => q' = (q.1 ++ [s], q.2)⟩
+    outputs := .ofList [(0, ⟨State, fun q t q' => ∃ s vs, q.1 = s :: q'.1 ∧ vs.length = l.length ∧
       (∀ k < l.length, (q.2 k).head? = vs[k]?) ∧
-      q'.2 = (fun k => if k < l.length then (q.2 k).tail else q.2 k) ∧ t = s.sets l vs⟩)].toAssocList
+      q'.2 = (fun k => if k < l.length then (q.2 k).tail else q.2 k) ∧ t = s.sets l vs⟩)]
     init_state := fun q => q = ([], fun _ => []) }
 
 end Token

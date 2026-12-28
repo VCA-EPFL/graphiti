@@ -18,8 +18,6 @@ executable driver).
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG
 
 /-- An untrusted oracle that suggests join/split rewrites to simplify a `JSLang` term. -/
@@ -36,8 +34,8 @@ def regionToJSLang {Typ} [Inhabited Typ] [JSType Typ] (l : GraphLookup String Ty
 /-- The regions that the pure nodes of a rewrite stand for, if it matches at `inst` and all of its regions are closed. -/
 def pureRegions (rw : RewriteHigh String DFGandCFG) (node inst : String) (l : GraphLookup String DFGandCFG) : Option (List GraphSlice) := do
   let regions ← findNodesFromPures FuzzyCompare.cmp JSType.isPure (getStructure rw.lhs) node inst l |>.toOption
-  guard (regions.valsList.all fun r => (regionToNodes l r).isSome)
-  return regions.valsList
+  guard (regions.all fun (_, r) => (regionToNodes l r).isSome)
+  return regions.map (·.2)
 
 /--
 Generate the pure nodes of a rewrite, and then apply it.  This is done for all nodes `insts` of the graph that match the

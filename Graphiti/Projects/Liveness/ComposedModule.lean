@@ -7,7 +7,7 @@ Authors: Maï-Linh Cordonnier
 module
 
 public import Graphiti.Core.Graph.Module
-public import Graphiti.Core.AssocList.Basic
+public import Graphiti.Core.TreeMap.Lemmas
 
 @[expose] public section
 
@@ -16,9 +16,9 @@ namespace Graphiti.NatModule
 -- g ∘ f. state = (f(in), g(f(in)))
 @[drunfold, drcomponents] def gcompf (T : Type)(f g : T -> T) : NatModule ((List T) × (List T)) :=
   {
-    inputs := [(0, ⟨ T, λ s tt s' => s' = (s.fst.concat (f tt), s.snd) ⟩)].toAssocList,
+    inputs := .ofList [(0, ⟨ T, λ s tt s' => s' = (s.fst.concat (f tt), s.snd) ⟩)],
     internals := [λ s s' => s' = (∅, s.snd ++ s.fst.map g)],
-    outputs := [(0, ⟨ T, λ s tt s' => s = (s'.fst, tt :: s'.snd) ⟩)].toAssocList,
+    outputs := .ofList [(0, ⟨ T, λ s tt s' => s = (s'.fst, tt :: s'.snd) ⟩)],
     init_state := λ s => s = ([], []),
   }
 

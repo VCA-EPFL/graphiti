@@ -15,7 +15,7 @@ register_simp_attr drunfold
 register_simp_attr drdecide
 register_simp_attr drnat
 
--- General reduction of datastructures such as AssocLists.
+-- General reduction of data structures such as maps.
 register_simp_attr drcompute
 
 -- Reduction of top-level rewrite definitions.

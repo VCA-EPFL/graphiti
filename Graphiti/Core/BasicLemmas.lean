@@ -8,7 +8,7 @@ module
 
 public import Lean
 
-public import Graphiti.Core.AssocList
+public import Graphiti.Core.TreeMap.Lemmas
 public import Graphiti.Core.Simp
 public import Graphiti.Core.Types
 
@@ -18,10 +18,7 @@ namespace Graphiti
 
 namespace PortMap
 
-variable {Ident}
-variable [DecidableEq Ident]
-
-open Batteries (AssocList)
+variable {Ident} [Key Ident]
 
 theorem cast_first {β : Type _ → Type _} {a b : (Σ α, β α)} (h : a = b) : a.fst = b.fst := by
   subst_vars; rfl
@@ -30,111 +27,40 @@ theorem rw_rule_execution {S : Type _} {a b : Σ (T : Type _), S → T → S →
 {s s'} {v : a.fst} (h : a = b := by simp [drunfold]; rfl) :
   a.snd s v s' ↔ b.snd s ((cast_first h).mp v) s' := by subst_vars; rfl
 
-theorem rule_contains {S} {a : PortMap Ident (Σ T, S → T → S → Prop)} {ident init_i v new_i}:
-  (a.getIO ident).2 init_i v new_i →
-  a.contains ident := by
-  intro H
-  cases h : AssocList.find? ident a
-  · have : a.getIO ident = ⟨PUnit, fun _ _ _ => False⟩ := by simp only [PortMap.getIO, h, Option.getD_none]
-    rw [rw_rule_execution this] at H; simp at H
-  · grind [AssocList.contains_some3]
+section GetIO
 
-theorem getIO_none {S} (m : PortMap Ident ((T : Type _) × (S → T → S → Prop)))
-        (ident : InternalPort Ident) :
-  m.find? ident = none ->
-  m.getIO ident = ⟨ PUnit, λ _ _ _ => False ⟩ := by
-  intros H; simp only [PortMap.getIO, H]; simp
+variable {S : Type _} {m m' : PortMap Ident ((T : Type _) × (S → T → S → Prop))} {i j : InternalPort Ident}
 
-theorem getIO_some {S} (m : PortMap Ident ((T : Type _) × (S → T → S → Prop)))
-        (ident : InternalPort Ident) t :
-  m.find? ident = some t ->
-  m.getIO ident = t := by
-  intros H; simp only [PortMap.getIO, H]; simp
+theorem getIO_none (m : PortMap Ident ((T : Type _) × (S → T → S → Prop))) (i) (h : m[i]? = none) :
+    m.getIO i = ⟨ PUnit, λ _ _ _ => False ⟩ := by simp [getIO, h]
 
-theorem EqExt_getIO {S} {m m' : PortMap Ident ((T : Type _) × (S → T → S → Prop))} :
-  m.EqExt m' →
-  ∀ i, m.getIO i = m'.getIO i := by
-  unfold getIO AssocList.EqExt at *; intro hext i; rw [hext]
+theorem getIO_some (m : PortMap Ident ((T : Type _) × (S → T → S → Prop))) (i t) (h : m[i]? = some t) :
+    m.getIO i = t := by simp [getIO, h]
 
-theorem getIO_eraseAll_eq {S} {m : PortMap Ident ((T : Type _) × (S → T → S → Prop))} {i} :
-  PortMap.getIO (AssocList.eraseAll i m) i = ⟨PUnit, fun x x x => False⟩ := by
-  dsimp [PortMap.getIO]; rw [AssocList.find?_eraseAll_eq]; rfl
+theorem getIO_of_not_contains (h : ¬m.contains i) : m.getIO i = ⟨ PUnit, λ _ _ _ => False ⟩ :=
+  getIO_none _ _ (by simpa using h)
 
-theorem getIO_eraseAll_neq {S} {m : PortMap Ident ((T : Type _) × (S → T → S → Prop))} {i j} :
-  i ≠ j → PortMap.getIO (AssocList.eraseAll j m) i = PortMap.getIO m i := by
-  intro h; dsimp [PortMap.getIO]; rw [AssocList.find?_eraseAll_neq] <;> trivial
+theorem rule_contains {s v s'} (h : (m.getIO i).2 s v s') : m.contains i := by
+  by_contra hn
+  rw [rw_rule_execution (getIO_of_not_contains hn)] at h
+  exact h
 
-@[simp]
-theorem cons_find? : ∀ {α} [HDEq : DecidableEq (InternalPort α)] β x v (pm: PortMap α β),
-  AssocList.find? x (AssocList.cons x v pm) = v := by
-   simpa
+theorem getIO_not_contained_false {s v s'} (h : (m.getIO i).2 s v s') (hn : ¬m.contains i) : False := hn (rule_contains h)
 
-@[simp]
-theorem getIO_cons {Ident} [DecidableEq Ident] {S}
-  (pm : PortMap Ident ((T : Type) × (S → T → S → Prop))) x v:
-  (PortMap.getIO (AssocList.cons x v pm) x) = v := by
-    unfold PortMap.getIO; simpa
+theorem getIO_not_contained_false' {s v s'} (h : (m.getIO i).2 s v s') (hn : m.contains i = false) : False := by
+  simp [rule_contains h] at hn
 
--- TODO: @[simp] ?
-theorem getIO_map' {S : Type _}
-  {i : Nat}
-  {f : Nat -> Σ T : Type _, (S → T → S → Prop)} {v}
-  {l : List Nat}
-  (Heq : f i = v)
-  (Hlt : i ∈ l)
-  (Hnodup : l.Nodup) :
-  PortMap.getIO (l.map (λ n => ⟨(↑n : InternalPort Nat), f n⟩)).toAssocList i = v := by
-  induction l with
-  | nil => contradiction
-  | cons hd tl ih =>
-    simp only [List.nodup_cons, List.mem_cons] at Hnodup Hlt
-    unfold getIO at *
-    by_cases h : hd = i
-    · subst h; simp [Heq]
-    · simp only [List.map_cons, List.toAssocList]
-      rw [AssocList.find?_cons_neq (by simp [h])]
-      grind
+theorem getIO_erase_neq [DecidableEq Ident] (h : i ≠ j) : getIO (m.erase j) i = m.getIO i := by
+  simp only [getIO, Std.ExtTreeMap.getElem?_erase_of_ne h.symm]
 
-theorem getIO_map {S : Type _}
-  (i : Nat) (sz : Nat)
-  (f : Nat -> Σ T : Type _, (S → T → S → Prop)) v
-  (l : List Nat)
-  (Heq : f i = v)
-  (Hlt : i < sz) :
-  PortMap.getIO (List.range sz |>.map (λ n => ⟨(↑n : InternalPort Nat), f n⟩)).toAssocList i = v := by
-  apply getIO_map' <;> try simp [*, List.nodup_range]
+theorem getIO_union_left (h : ¬m'.contains i) : getIO (m ∪ m') i = m.getIO i := by
+  simp only [getIO, Std.ExtTreeMap.getElem?_union, Std.ExtTreeMap.getElem?_eq_none (by simpa using h), Option.none_or]
 
-theorem getIO_not_contained_false {Ident} [DecidableEq Ident] {S}
-  {pm : PortMap Ident ((T : Type) × (S → T → S → Prop))} {x1 x2 x3 x4}:
-  (pm.getIO x1).snd x2 x3 x4 → ¬ pm.contains x1 → False := by
-    intros H1 H2
-    replace H2 := AssocList.contains_none H2
-    replace H2 := PortMap.getIO_none _ _ H2
-    rw [rw_rule_execution (h := H2)] at H1;
-    dsimp at H1
+theorem getIO_union_right (h : m'.contains i) : getIO (m ∪ m') i = m'.getIO i := by
+  obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp (Std.ExtTreeMap.contains_eq_isSome_getElem? (t := m') ▸ h)
+  simp only [getIO, Std.ExtTreeMap.getElem?_union, hx, Option.some_or]
 
-theorem getIO_not_contained_false' {Ident} [DecidableEq Ident] {S}
-  {pm : PortMap Ident ((T : Type) × (S → T → S → Prop))} {x1 x2 x3 x4}:
- (pm.getIO x1).snd x2 x3 x4 → pm.contains x1 = false → False := by
-  grind [getIO_not_contained_false]
-
-theorem getIO_cons_false
-  {Ident} [DecidableEq Ident] {S}
-  {pm : PortMap Ident ((T : Type) × (S → T → S → Prop))} {x1 v x2 x3 x4 x5}:
-    ¬ x1 = x2 →
-    ¬ pm.contains x2→
-    (PortMap.getIO (AssocList.cons x1 v pm) x2).snd x3 x4 x5 → False := by
-  intro h1 h2 h3; apply getIO_not_contained_false h3; simp_all
-
-theorem getIO_cons_nil_false
-  {Ident} [DecidableEq Ident] {S}
-  x1 v x2 x3 x4 x5:
-    ¬(x1 = x2) →
-    (PortMap.getIO
-      (AssocList.cons x1 v
-        (AssocList.nil : PortMap Ident ((T : Type) × (S → T → S → Prop))))
-      x2).snd x3 x4 x5 → False := by
-  intro Hneq; apply getIO_cons_false Hneq (by simp)
+end GetIO
 
 end PortMap
 

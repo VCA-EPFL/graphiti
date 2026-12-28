@@ -12,8 +12,6 @@ public import Graphiti.Core.RewriteTree
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG.MoveRW
 
 def expand_reads_2 : RewriteHigh String DFGandCFG where

@@ -12,8 +12,6 @@ public import Graphiti.Core.RewriteTree
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.CFG.TranslateNode
 
 def getOp : DFGandCFG → Operation × List Reg × Reg × Node

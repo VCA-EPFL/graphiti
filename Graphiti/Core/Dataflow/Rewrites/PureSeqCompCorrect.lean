@@ -13,8 +13,6 @@ public import Graphiti.Core.Dataflow.Rewrites.PureSeqComp
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.PureSeqComp
 
 open StringModule
@@ -25,8 +23,6 @@ theorem lhsLower_locally_wf {types} : (lhsLower types).locally_wf := rfl
 
 variable [e : Environment Env.well_formed lhsLower]
 
-local instance : BEq (String × Nat) := instBEqOfDecidableEq
-
 /-! ### Left-hand side -/
 
 /--
@@ -35,19 +31,19 @@ lhs forces the output type of the first to be the input type of the second.  The
 functions `f : S → T` and `g : T → U`.
 -/
 theorem env_types : ∃ (S T U : Type) (f : S → T) (g : T → U),
-    e.ε.find? ("pure", e.types[0]) = some ⟨_, pure f⟩
-    ∧ e.ε.find? ("pure", e.types[1]) = some ⟨_, pure g⟩ := by
+    e.ε[("pure", e.types[0])]? = some ⟨_, pure f⟩
+    ∧ e.ε[("pure", e.types[1])]? = some ⟨_, pure g⟩ := by
   with_reducible have hwf := ExprLow.well_formed_wrt_from_well_typed e.h_lhs_wf e.h_wf.h_wf
-  dsimp [drunfold_defs, reduceAssocListfind?, reduceExprHighLower, reduceExprHighLowerProdTR,
+  dsimp [drunfold_defs, reduceFind, reduceExprHighLower, reduceExprHighLowerProdTR,
     reduceExprHighLowerConnTR, ExprHigh.uncurry, ExprLow.well_formed_wrt, Env.well_formed'] at hwf
   simp only at hwf
   obtain ⟨⟨⟨A, B, f⟩, h0⟩, ⟨⟨C, D, g⟩, h1⟩⟩ := hwf
   with_reducible have hwt := e.h_lhs_wt
-  dsimp [drunfold_defs, reduceAssocListfind?, reduceExprHighLower, reduceExprHighLowerProdTR,
+  dsimp [drunfold_defs, reduceFind, reduceExprHighLower, reduceExprHighLowerProdTR,
     reduceExprHighLowerConnTR, ExprHigh.uncurry, ExprLow.well_typed, ExprLow.build_module_interface] at hwt
   simp (disch := decide) only [h0, h1, Option.map_some, Option.bind_some,
     Option.some.injEq, exists_and_left, exists_eq_left'] at hwt
-  simp only [reduceAssocListfind?, Option.some.injEq, exists_eq_left', true_and] at hwt
+  simp only [reduceFind, Option.some.injEq, exists_eq_left', true_and] at hwt
   subst_vars
   exists _, _, _, f, g
 
@@ -58,17 +54,17 @@ noncomputable def f : S → T := env_types.choose_spec.choose_spec.choose_spec.c
 noncomputable def g : T → U := env_types.choose_spec.choose_spec.choose_spec.choose_spec.choose
 
 @[drenv] theorem lhs_ε_find :
-    e.ε.find? ("pure", e.types[0]) = some ⟨_, pure f⟩
-    ∧ e.ε.find? ("pure", e.types[1]) = some ⟨_, pure g⟩ :=
+    e.ε[("pure", e.types[0])]? = some ⟨_, pure f⟩
+    ∧ e.ε[("pure", e.types[1])]? = some ⟨_, pure g⟩ :=
   env_types.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec
 
 seal S T U f g in
 @[reducible] def_module lhsType : Type :=
-  [T| (lhsLower e.types), e.ε.find? ]
+  [T| (lhsLower e.types), e.ε.toEnv ]
 
 seal S T U f g in
 noncomputable def_module lhsEvaled : StringModule lhsType :=
-  [e| (lhsLower e.types), e.ε.find? ]
+  [e| (lhsLower e.types), e.ε.toEnv ]
 
 seal S T U f g in
 theorem lhs_evaled_eq :
@@ -82,9 +78,9 @@ node applies the composition `g ∘ f`.
 -/
 
 noncomputable def ε_rhs : FinEnv String (String × Nat) :=
-  ([ (("pure", e.max_type+1), ⟨_, pure (g ∘ f)⟩) ].toAssocList)
+  .ofList [ (("pure", e.max_type+1), ⟨_, pure (g ∘ f)⟩) ]
 
-@[drenv] theorem ε_rhs_find : ε_rhs.find? ("pure", e.max_type+1) = some ⟨_, pure (g ∘ f)⟩ := by
+@[drenv] theorem ε_rhs_find : ε_rhs[("pure", e.max_type+1)]? = some ⟨_, pure (g ∘ f)⟩ := by
   simp [ε_rhs]
 
 theorem ε_rhs_wf : ε_rhs.toEnv.well_formed := by
@@ -100,15 +96,14 @@ theorem ε_rhs_independent : e.ε.toEnv.independent ε_rhs.toEnv := by
 
 seal S T U f g ε_rhs in
 theorem rhs_wf : (rhsLower e.max_type).well_formed ε_rhs.toEnv := by
-  dsimp [drunfold_defs, reduceAssocListfind?, reduceExprHighLower, reduceExprHighLowerProdTR,
+  dsimp [drunfold_defs, reduceFind, reduceExprHighLower, reduceExprHighLowerProdTR,
     reduceExprHighLowerConnTR, ExprHigh.uncurry, ExprLow.well_formed]
   simp only [drenv]
-  simp [drcomponents, AssocList.keysList]
-  decide
+  kernel_rfl
 
 seal S T U f g ε_rhs in
 theorem rhs_wt : (rhsLower e.max_type).well_typed ε_rhs.toEnv := by
-  dsimp [drunfold_defs, reduceAssocListfind?, reduceExprHighLower, reduceExprHighLowerProdTR,
+  dsimp [drunfold_defs, reduceFind, reduceExprHighLower, reduceExprHighLowerProdTR,
     reduceExprHighLowerConnTR, ExprHigh.uncurry, ExprLow.well_typed, ExprLow.build_module_interface]
 
 seal S T U f g ε_rhs in
@@ -121,7 +116,7 @@ noncomputable def_module rhsEvaled : StringModule rhsType :=
 
 seal S T U f g ε_rhs in
 theorem rhs_evaled_eq :
-    (⟨_, rhsEvaled⟩ : TModule1 String) = ⟨_, [e| (rhsLower e.max_type), (e.ε ++ ε_rhs).toEnv ]⟩ := by
+    (⟨_, rhsEvaled⟩ : TModule1 String) = ⟨_, [e| (rhsLower e.max_type), (ε_rhs ∪ e.ε).toEnv ]⟩ := by
   rw [← ExprLow.build_module'_build_module_eq <| ExprLow.subset_build_module_isSome
     (FinEnv.independent_subset_of_union ε_rhs_independent) (ExprLow.well_formed_builds_module rhs_wf)]
   dr_reduce_module; rfl
@@ -145,7 +140,7 @@ theorem refine : rhsEvaled ⊑_{φ} lhsEvaled := by
   · intro ident i' v h
     obtain rfl : ⟨.top, "i_0"⟩ = ident := by
       simpa [rhsEvaled] using PortMap.rule_contains h
-    dsimp [rhsEvaled, lhsEvaled, PortMap.getIO, reduceAssocListfind?, Module.liftL, Module.liftR] at v h ⊢
+    dsimp [rhsEvaled, lhsEvaled, PortMap.getIO, reduceFind, Module.liftL, Module.liftR] at v h ⊢
     subst i'
     refine ⟨([f v], i), _, ?_, existSR_single_step' _ _ _ ?_, rfl⟩
     · and_intros <;> rfl
@@ -153,7 +148,7 @@ theorem refine : rhsEvaled ⊑_{φ} lhsEvaled := by
   · intro ident i' v h
     obtain rfl : ⟨.top, "o_out"⟩ = ident := by
       simpa [rhsEvaled] using PortMap.rule_contains h
-    dsimp [rhsEvaled, lhsEvaled, PortMap.getIO, reduceAssocListfind?, Module.liftR] at h ⊢
+    dsimp [rhsEvaled, lhsEvaled, PortMap.getIO, reduceFind, Module.liftR] at h ⊢
     subst h
     refine ⟨_, _, .done _, ?_, rfl⟩
     and_intros <;> rfl

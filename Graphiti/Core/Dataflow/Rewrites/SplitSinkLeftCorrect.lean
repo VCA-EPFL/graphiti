@@ -13,8 +13,6 @@ public import Graphiti.Core.Dataflow.Rewrites.SplitSinkLeft
 
 @[expose] public section
 
-open Batteries (AssocList)
-
 namespace Graphiti.SplitSinkLeft
 
 open StringModule
@@ -25,8 +23,6 @@ theorem lhsLower_locally_wf {types} : (lhsLower types).locally_wf := rfl
 
 variable [e : Environment Env.well_formed lhsLower]
 
-local instance : BEq (String × Nat) := instBEqOfDecidableEq
-
 /-! ### Left-hand side -/
 
 /--
@@ -35,24 +31,24 @@ the lhs forces the `sink` to have exactly one input, and its well-typedness forc
 the first split output.  The lhs is therefore determined by the data types `T1` and `T2` of the split outputs.
 -/
 theorem env_types : ∃ (T1 T2 : Type),
-    e.ε.find? ("split", e.types[0]) = some ⟨_, split T1 T2⟩
-    ∧ e.ε.find? ("sink", e.types[1]) = some ⟨_, sink T1 1⟩ := by
+    e.ε[("split", e.types[0])]? = some ⟨_, split T1 T2⟩
+    ∧ e.ε[("sink", e.types[1])]? = some ⟨_, sink T1 1⟩ := by
   with_reducible have hwf := ExprLow.well_formed_wrt_from_well_typed e.h_lhs_wf e.h_wf.h_wf
-  dsimp [drunfold_defs, reduceAssocListfind?, reduceExprHighLower, reduceExprHighLowerProdTR,
+  dsimp [drunfold_defs, reduceFind, reduceExprHighLower, reduceExprHighLowerProdTR,
     reduceExprHighLowerConnTR, ExprHigh.uncurry, ExprLow.well_formed_wrt, Env.well_formed'] at hwf
   obtain ⟨⟨⟨T1, T2⟩, h0⟩, ⟨⟨A, n⟩, h1⟩⟩ := hwf
   with_reducible have hlwf := e.h_lhs_wf
-  dsimp [drunfold_defs, reduceAssocListfind?, reduceExprHighLower, reduceExprHighLowerProdTR,
+  dsimp [drunfold_defs, reduceFind, reduceExprHighLower, reduceExprHighLowerProdTR,
     reduceExprHighLowerConnTR, ExprHigh.uncurry, ExprLow.well_formed] at hlwf
   simp only [h0, h1] at hlwf
-  simp [drcomponents, AssocList.keysList] at hlwf
-  obtain rfl : n = 1 := by simpa using (congrArg List.length hlwf.2.1).symm
+  simp only [Bool.decide_and, Bool.and_eq_true, decide_eq_true_eq] at hlwf
+  obtain rfl := sink_eq_one_of_keys hlwf.2.1
   with_reducible have hwt := e.h_lhs_wt
-  dsimp [drunfold_defs, reduceAssocListfind?, reduceExprHighLower, reduceExprHighLowerProdTR,
+  dsimp [drunfold_defs, reduceFind, reduceExprHighLower, reduceExprHighLowerProdTR,
     reduceExprHighLowerConnTR, ExprHigh.uncurry, ExprLow.well_typed, ExprLow.build_module_interface] at hwt
   simp (disch := decide) only [h0, h1, Option.map_some, Option.bind_some,
     Option.some.injEq, exists_and_left, exists_eq_left'] at hwt
-  simp only [reduceAssocListfind?, Option.some.injEq, exists_eq_left', true_and] at hwt
+  simp only [reduceFind, Option.some.injEq, exists_eq_left', true_and] at hwt
   subst hwt
   exists T1, T2
 
@@ -60,17 +56,17 @@ def T1 := env_types.choose
 def T2 := env_types.choose_spec.choose
 
 @[drenv] theorem lhs_ε_find :
-    e.ε.find? ("split", e.types[0]) = some ⟨_, split T1 T2⟩
-    ∧ e.ε.find? ("sink", e.types[1]) = some ⟨_, sink T1 1⟩ :=
+    e.ε[("split", e.types[0])]? = some ⟨_, split T1 T2⟩
+    ∧ e.ε[("sink", e.types[1])]? = some ⟨_, sink T1 1⟩ :=
   env_types.choose_spec.choose_spec
 
 seal T1 T2 in
 @[reducible] def_module lhsType : Type :=
-  [T| (lhsLower e.types), e.ε.find? ]
+  [T| (lhsLower e.types), e.ε.toEnv ]
 
 seal T1 T2 in
 noncomputable def_module lhsEvaled : StringModule lhsType :=
-  [e| (lhsLower e.types), e.ε.find? ]
+  [e| (lhsLower e.types), e.ε.toEnv ]
 
 seal T1 T2 in
 theorem lhs_evaled_eq :
@@ -84,9 +80,9 @@ each input pair onto its second component, which is the component that the lhs `
 -/
 
 noncomputable def ε_rhs : FinEnv String (String × Nat) :=
-  ([ (("pure", e.max_type+1), ⟨_, pure (@Prod.snd T1 T2)⟩) ].toAssocList)
+  .ofList [ (("pure", e.max_type+1), ⟨_, pure (@Prod.snd T1 T2)⟩) ]
 
-@[drenv] theorem ε_rhs_find : ε_rhs.find? ("pure", e.max_type+1) = some ⟨_, pure (@Prod.snd T1 T2)⟩ := by
+@[drenv] theorem ε_rhs_find : ε_rhs[("pure", e.max_type+1)]? = some ⟨_, pure (@Prod.snd T1 T2)⟩ := by
   simp [ε_rhs]
 
 theorem ε_rhs_wf : ε_rhs.toEnv.well_formed := by
@@ -102,15 +98,14 @@ theorem ε_rhs_independent : e.ε.toEnv.independent ε_rhs.toEnv := by
 
 seal T1 T2 ε_rhs in
 theorem rhs_wf : (rhsLower e.max_type).well_formed ε_rhs.toEnv := by
-  dsimp [drunfold_defs, reduceAssocListfind?, reduceExprHighLower, reduceExprHighLowerProdTR,
+  dsimp [drunfold_defs, reduceFind, reduceExprHighLower, reduceExprHighLowerProdTR,
     reduceExprHighLowerConnTR, ExprHigh.uncurry, ExprLow.well_formed]
   simp only [drenv]
-  simp [drcomponents, AssocList.keysList]
-  decide
+  kernel_rfl
 
 seal T1 T2 ε_rhs in
 theorem rhs_wt : (rhsLower e.max_type).well_typed ε_rhs.toEnv := by
-  dsimp [drunfold_defs, reduceAssocListfind?, reduceExprHighLower, reduceExprHighLowerProdTR,
+  dsimp [drunfold_defs, reduceFind, reduceExprHighLower, reduceExprHighLowerProdTR,
     reduceExprHighLowerConnTR, ExprHigh.uncurry, ExprLow.well_typed, ExprLow.build_module_interface]
 
 seal T1 T2 ε_rhs in
@@ -123,7 +118,7 @@ noncomputable def_module rhsEvaled : StringModule rhsType :=
 
 seal T1 T2 ε_rhs in
 theorem rhs_evaled_eq :
-    (⟨_, rhsEvaled⟩ : TModule1 String) = ⟨_, [e| (rhsLower e.max_type), (e.ε ++ ε_rhs).toEnv ]⟩ := by
+    (⟨_, rhsEvaled⟩ : TModule1 String) = ⟨_, [e| (rhsLower e.max_type), (ε_rhs ∪ e.ε).toEnv ]⟩ := by
   rw [← ExprLow.build_module'_build_module_eq <| ExprLow.subset_build_module_isSome
     (FinEnv.independent_subset_of_union ε_rhs_independent) (ExprLow.well_formed_builds_module rhs_wf)]
   dr_reduce_module; rfl
@@ -147,13 +142,13 @@ theorem refine : rhsEvaled ⊑_{φ} lhsEvaled := by
   · intro ident i' v h
     obtain rfl : ⟨.top, "i"⟩ = ident := by
       simpa [rhsEvaled] using PortMap.rule_contains h
-    dsimp [rhsEvaled, lhsEvaled, PortMap.getIO, reduceAssocListfind?, Module.liftL] at v h ⊢
+    dsimp [rhsEvaled, lhsEvaled, PortMap.getIO, reduceFind, Module.liftL] at v h ⊢
     refine ⟨((_, _), u), _, ⟨⟨rfl, rfl⟩, rfl⟩, .done _, ?_⟩
     simp [φ, h]; rfl
   · intro ident i' v h
     obtain rfl : ⟨.top, "o"⟩ = ident := by
       simpa [rhsEvaled] using PortMap.rule_contains h
-    dsimp [rhsEvaled, lhsEvaled, PortMap.getIO, reduceAssocListfind?, Module.liftL] at v h ⊢
+    dsimp [rhsEvaled, lhsEvaled, PortMap.getIO, reduceFind, Module.liftL] at v h ⊢
     subst h
     refine ⟨_, ((l1, i'), u), .done _, ?_, rfl⟩
     simp; rfl
