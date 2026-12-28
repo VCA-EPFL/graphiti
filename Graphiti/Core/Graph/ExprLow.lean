@@ -50,7 +50,8 @@ variable {Ident Typ}
 variable [DecidableEq Ident]
 variable [DecidableEq Typ]
 
-def ofOption {α ε} (e : ε) : Option α → Except ε α
+/-- The error is only computed if there is no value. -/
+@[macro_inline] def ofOption {α ε} (e : ε) : Option α → Except ε α
 | some o => .ok o
 | none => .error e
 
@@ -266,6 +267,15 @@ def mapPorts2 (f g : InternalPort Ident → InternalPort Ident) (e : ExprLow Ide
 @[drunfold]
 def renamePorts (m : ExprLow Ident Typ) (p : PortMapping Ident) : Option (ExprLow Ident Typ) :=
   m.mapPorts2 p.input.bijectivePortRenaming p.output.bijectivePortRenaming
+
+/-- Version of `renamePorts` that computes the renaming only once. -/
+def renamePortsOnce (m : ExprLow Ident Typ) (p : PortMapping Ident) : Option (ExprLow Ident Typ) :=
+  let input := p.input.swaps
+  let output := p.output.swaps
+  m.mapPorts2 (fun i => input.rename i) (fun i => output.rename i)
+
+@[csimp] theorem renamePorts_eq_renamePortsOnce : @renamePorts = @renamePortsOnce := by
+  funext; simp [renamePorts, renamePortsOnce, Batteries.AssocList.bijectivePortRenaming_eq]
 
 def mapInputPorts' (f : InternalPort Ident → InternalPort Ident) : ExprLow Ident Typ → ExprLow Ident Typ
 | .base map typ' => .base ⟨map.input.mapVal (λ _ => f), map.output⟩ typ'

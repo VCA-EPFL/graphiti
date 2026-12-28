@@ -879,4 +879,16 @@ theorem find?_eraseAllP_false {α β} [DecidableEq α] (a : AssocList α β) (k 
   | nil => rfl
   | cons k' v tl HR => by_cases h : k' = k <;> cases hp : P k' v <;> simp_all
 
+/-- Linear-time version of `filter`, which appends every entry to the end of the result. -/
+def filterTR {α β} (f : α → β → Bool) (l : AssocList α β) : AssocList α β :=
+  (l.toList.filter fun x => f x.1 x.2).toAssocList
+
+@[csimp] theorem filter_eq_filterTR : @filter = @filterTR := by
+  funext α β f l
+  have key : ∀ (l : List (α × β)) (c : AssocList α β),
+      l.foldl (fun c x => if f x.1 x.2 then c.concat x.1 x.2 else c) c = c ++ (l.filter fun x => f x.1 x.2).toAssocList := by
+    intro l
+    induction l <;> intro c <;> simp_all [List.filter_cons]; split <;> simp
+  exact key _ _
+
 end Batteries.AssocList

@@ -50,9 +50,17 @@ instance `inst` it belongs to and a port `name` of that instance.
 structure InternalPort (Ident : Type _) where
   inst : InstIdent Ident
   name : Ident
-deriving Repr, Hashable, Ord, Inhabited, DecidableEq
+deriving Repr, Hashable, Ord, Inhabited
 
 attribute [drcompute] InternalPort.mk.injEq
+
+/-- Ports are compared all the time, so this is inlined to compare the identifiers directly. -/
+@[inline] def InternalPort.decEq {Ident} [DecidableEq Ident] : (a b : InternalPort Ident) → Decidable (a = b)
+| ⟨.top, n⟩, ⟨.top, n'⟩ => decidable_of_iff (n = n') (by simp)
+| ⟨.internal i, n⟩, ⟨.internal i', n'⟩ => decidable_of_iff (i = i' ∧ n = n') (by simp)
+| ⟨.top, _⟩, ⟨.internal _, _⟩ | ⟨.internal _, _⟩, ⟨.top, _⟩ => isFalse (by simp)
+
+@[inline] instance {Ident} [DecidableEq Ident] : DecidableEq (InternalPort Ident) := InternalPort.decEq
 
 @[drcomponents]
 def InternalPort.map {α β} (f : α → β) : InternalPort α → InternalPort β

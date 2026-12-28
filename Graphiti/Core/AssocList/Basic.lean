@@ -125,6 +125,16 @@ def bijectivePortRenaming_assume_invertible {α} [DecidableEq α] (l : AssocList
   let map := l.filterId.append l.inverse.filterId
   map.find? i |>.getD i
 
+/-- The swaps that `bijectivePortRenaming l` performs.  They can be computed once and then applied to many ports. -/
+def swaps {α} [DecidableEq α] (l : AssocList α α) : AssocList α α :=
+  if l.invertible then l.filterId.append l.inverse.filterId else .nil
+
+/-- Look up a name, and keep the name if it is not in the map. -/
+def rename {α} [DecidableEq α] (l : AssocList α α) (i : α) : α := l.find? i |>.getD i
+
+theorem bijectivePortRenaming_eq {α} [DecidableEq α] (l : AssocList α α) : l.bijectivePortRenaming = l.swaps.rename := by
+  funext i; unfold bijectivePortRenaming swaps rename; split <;> simp [find?]
+
 @[simp] def mapKey' {α β δ} (f : α → β → δ) : AssocList α β → AssocList δ β
   | nil        => nil
   | cons k v t => cons (f k v) v (mapKey' f t)

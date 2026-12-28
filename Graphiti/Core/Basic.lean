@@ -80,11 +80,13 @@ meta def fromExpr? (e : Expr) : SimpM (Option Nat) :=
 meta def fromExpr?' (e : Expr) : SimpM (Option (Array Char)) :=
   getListLitOf? e getCharValue?
 
-def ofOption {ε α σ} (e : ε) : Option α → EStateM ε σ α
+/-- The error is only computed if there is no value. -/
+@[macro_inline] def ofOption {ε α σ} (e : ε) : Option α → EStateM ε σ α
 | some o => pure o
 | none => throw e
 
-def ofOption' {ε α} (e : ε) : Option α → Except ε α
+/-- The error is only computed if there is no value. -/
+@[macro_inline] def ofOption' {ε α} (e : ε) : Option α → Except ε α
 | some o => pure o
 | none => throw e
 
