@@ -24,11 +24,6 @@ structure ExprHigh (Ident Typ : Type _) where
   connections : List (Connection Ident)
 deriving Repr, DecidableEq, Inhabited
 
-structure NamedExprHigh (Ident Typ : Type _) where
-  graph       : ExprHigh Ident Typ
-  inPorts     : IdentMap Ident (InternalPort Ident)
-  outPorts    : IdentMap Ident (InternalPort Ident)
-
 structure NextNode (Ident Typ : Type _) where
   inst : Ident
   incomingPort : Ident
@@ -193,17 +188,6 @@ def _root_.Graphiti.PortMap.getInstanceName (a : PortMap Ident (InternalPort Ide
 def _root_.Graphiti.PortMapping.getInstanceName (a : PortMapping Ident) : Option Ident :=
   a.output.getInstanceName' a.input.getInstanceName
 
-def higherSS : ExprLow String String → Option (ExprHigh String String)
-| .base a b => do
-  return ExprHigh.mk [(← a.getInstanceName, (a, b))].toAssocList ∅
-| .connect c e => do
-  let e' ← e.higherSS
-  return { e' with connections := e'.connections.cons c }
-| .product e₁ e₂ => do
-  let e₁' ← e₁.higherSS
-  let e₂' ← e₂.higherSS
-  return ⟨ e₁'.1.append e₂'.1, e₁'.2.append e₂'.2 ⟩
-
 def _root_.Graphiti.InternalPort.toName : InternalPort String → String
 | ⟨.top, a⟩ => a
 | ⟨.internal a, b⟩ => s!"{a}.{b}"
@@ -242,17 +226,6 @@ def get_all_products : ExprLow Ident Typ → List (PortMapping Ident × Typ)
 | base inst typ => [(inst, typ)]
 | connect c e => get_all_products e
 | product e₁ e₂ => get_all_products e₁ ++ get_all_products e₂
-
-def higherSSS : ExprLow Ident Typ → Option (ExprHigh Ident Typ)
-| .base a b => do
-  return ExprHigh.mk [((compute_hash a), (a, b))].toAssocList ∅
-| .connect c e => do
-  let e' ← e.higherSSS
-  return { e' with connections := e'.connections.cons c }
-| .product e₁ e₂ => do
-  let e₁' ← e₁.higherSSS
-  let e₂' ← e₂.higherSSS
-  return ⟨ e₁'.1.append e₂'.1, e₁'.2.append e₂'.2 ⟩
 
 def higher_correct (e : ExprLow Ident Typ) : Option (ExprHigh Ident Typ) :=
   higher_correct_connections compute_hash (comm_bases (get_all_products e) e)

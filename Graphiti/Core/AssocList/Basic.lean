@@ -112,23 +112,9 @@ instance AssocListExtSetoid {α β} [DecidableEq α] : Setoid (AssocList α β) 
 
 def wf {α β} (l : AssocList α β) : Prop := l.keysList.Nodup
 
-def invertible_efficient {α} [DecidableEq α] (l : AssocList α α) : Bool := true
-
--- @[implemented_by invertible_efficient]
 def invertible {α} [DecidableEq α] (l : AssocList α α) : Bool :=
   l.filterId.keysList.inter l.inverse.filterId.keysList = ∅ ∧ l.keysList.Nodup ∧ l.inverse.keysList.Nodup
 
-/--
-Just like bijectivePortRenaming, but pushes the function generation into the definition.  This doesn't seem to make a
-big difference.
--/
-def bijectivePortRenaming_quick {α} [DecidableEq α] (l : AssocList α α) : α → α :=
-  if l.invertible then
-    let map := l.filterId.append l.inverse.filterId
-    fun i => map.find? i |>.getD i
-  else id
-
--- @[implemented_by bijectivePortRenaming]
 def bijectivePortRenaming {α} [DecidableEq α] (l : AssocList α α) (i : α) : α :=
   if l.invertible then
     let map := l.filterId.append l.inverse.filterId

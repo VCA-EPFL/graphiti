@@ -43,10 +43,6 @@ def CmdArgs.empty : CmdArgs := {}
 
 initialize section_num : IO.Ref Nat ← IO.mkRef 0
 initialize subsection_num : IO.Ref Nat ← IO.mkRef 0
-initialize status : Std.Mutex String ← Std.Mutex.new "starting"
-
-def section_num_to_string (l : List Nat) : String :=
-  l.map toString |>.intersperse "." |>.foldl (λ s x => s ++ toString x) ""
 
 def new_section {α} (title : String) (r : RewriteState String (String × Nat))
     (f : IO (α × RewriteState String (String × Nat))) : IO (α × RewriteState String (String × Nat)) := do
@@ -208,9 +204,6 @@ def pureGenerator' (n : Nat) (g : ExprHigh String (String × Nat))
 
 def pureGenerator n g js := withUndo <| pureGenerator' n g js (js.length + 1)
 
-def getLastRewrite (st : RewriteState String (String × Nat)) : Option (RuntimeEntry String (String × Nat)) :=
-  st.1.reverse.find? (λ x => x.type == .rewrite)
-
 def writeLogFile (parsed : CmdArgs) (st : RewriteState String (String × Nat)) := do
   match parsed.logFile with
   | .some lfile =>
@@ -276,7 +269,6 @@ def runRewriter' {α} (parsed : CmdArgs) (st : RewriteState String (String × Na
 def rewriteGraph (parsed : CmdArgs) (g : ExprHigh String (String × Nat)) (st : RewriteState String (String × Nat))
     (initNode : String)
     : IO ((ExprHigh String (String × Nat) × RewriteState String (String × Nat)) × RewriteState String (String × Nat)) := do
-  /- status.atomically λ x => do x.set "normalising the loop" -/
   let (rewrittenExprHigh, st) ← new_subsection "Normalising IO ports for the loop" st <| runRewriter parsed g st do
     let rewrittenExprHigh ← normaliseLoop g
     withUndo <| do
@@ -344,19 +336,6 @@ def rewriteGraphAbs (parsed : CmdArgs) (g : ExprHigh String (String × Nat)) (st
 
   return ((g, st_final), st)
 
-def print_animation : Fin 4 → String
-| 0 => "[-]" | 1 => "[\\]" | 2 => "[|]" | 3 => "[/]"
-
-def print_msg (n : Fin 4) (prev : String) : IO String := do
-  let current_message ← status.atomically λ x => x.get
-  let mut prev' := prev
-  unless current_message == prev do
-    IO.println s!"\r[🗸] {prev}"
-    prev' := current_message
-  IO.print s!"\r{print_animation n} {current_message}"
-  (← IO.getStdout).flush
-  return prev'
-
 public def main (args : List String) : IO Unit := timeit "Total: " do
   let graphiti_dir ← IO.getEnv "GRAPHITI_REPO" |>.map (·.getD ".")
   let parsed ←
@@ -373,15 +352,6 @@ public def main (args : List String) : IO Unit := timeit "Total: " do
   if parsed.help then
     IO.print helpText
     IO.Process.exit 0
-
-  /- let (t : Task (Except IO.Error Unit)) ← IO.asTask (prio := Task.Priority.dedicated) do
-   -   let mut current_message ← current_status.atomically λ x => x.get
-   -   let mut n : Fin 4 := 0
-   -   while ! (← IO.checkCanceled) do
-   -     current_message ← print_msg n current_status current_message
-   -     IO.sleep 250
-   -     n := n + 1
-   -   IO.println s!"\r[🗸] {current_message}\ndone" -/
 
   let fileContents ←
     if parsed.noPython then

@@ -9,19 +9,12 @@ module
 public import Graphiti.Core.Rewriter
 public import Graphiti.Core.Graph.ExprHighElaborator
 public import Graphiti.Core.Dataflow.Component
-public import Graphiti.Core.Dataflow.LoopMatchers
 
 @[expose] public section
 
 namespace Graphiti.LoopRewrite
 
 open StringModule
-
-def nonPureMatcher (initNode : String) : Pattern String (String × Nat) 0 :=
-  Graphiti.nonPureMatcher <| toPattern <| fun g => (fun x => x.1) <$> (LoopMatchers.boxLoopBody initNode g)
-
-def nonPureForkMatcher (initNode : String) : Pattern String (String × Nat) 0 :=
-  Graphiti.nonPureForkMatcher <| toPattern <| fun g => (fun x => x.1) <$> (LoopMatchers.boxLoopBody initNode g)
 
 def matcher : Pattern String (String × Nat) 8 := fun g => do
   let (.some list) ← g.modules.foldlM (λ s inst (pmap, typ) => do

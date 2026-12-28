@@ -44,33 +44,6 @@ def ExprLow.map {Ident α β} (f : α → β) : ExprLow Ident α → ExprLow Ide
 instance {Ident} : Functor (ExprLow Ident) where
   map := ExprLow.map
 
-inductive NamedExprLow Ident Typ where
-| input : InternalPort Ident → Ident → NamedExprLow Ident Typ → NamedExprLow Ident Typ
-| output : InternalPort Ident → Ident → NamedExprLow Ident Typ → NamedExprLow Ident Typ
-| base : ExprLow Ident Typ → NamedExprLow Ident Typ
-deriving Repr, Inhabited, DecidableEq
-
-inductive PosTree Ident where
-| here (i : InternalPort Ident)
-| left (l : PosTree Ident)
-| right (r : PosTree Ident)
-| both (l r : PosTree Ident)
-
-inductive SExprLow Ident Typ where
-| base (typ : Ident)
-| product (l r : ExprLow Ident Typ)
-| connect (e : ExprLow Ident Typ)
-
-inductive NamelessPort (Ident : Type _) where
-| bound (name : Nat)
-| top (name : Ident)
-deriving Repr, Hashable, Ord, Inhabited, DecidableEq
-
-structure NamelessMapping (Ident) where
-  input : PortMap Ident (NamelessPort Ident)
-  output : PortMap Ident (NamelessPort Ident)
-deriving Repr, Inhabited, DecidableEq
-
 namespace ExprLow
 
 variable {Ident Typ}
@@ -362,22 +335,6 @@ def any (P : Typ → Bool) : ExprLow Ident Typ → Bool
 
 def excludes (ident : Typ) : ExprLow Ident Typ → Bool := all (· ≠ ident)
 
-def _root_.List.eraseAll {α} [DecidableEq α] : List α → α → List α
-| [],    _ => []
-| a::as, b => match a == b with
-  | true  => List.eraseAll as b
-  | false => a :: List.eraseAll as b
-
-def findAllInputs : ExprLow Ident Typ → List (InternalPort Ident)
-| .base inst _typ => inst.input.valsList
-| .product e₁ e₂ => e₁.findAllInputs ++ e₂.findAllInputs
-| .connect c e => e.findAllInputs.eraseAll c.input
-
-def findAllOutputs : ExprLow Ident Typ → List (InternalPort Ident)
-| .base inst _typ => inst.input.valsList
-| .product e₁ e₂ => e₁.findAllOutputs ++ e₂.findAllOutputs
-| .connect c e => e.findAllOutputs.eraseAll c.input
-
 /--
 Find input and find output imply that build_module will contain that key
 -/
@@ -410,13 +367,6 @@ def findOutputInst (i : InternalPort Ident) : ExprLow Ident Typ → Option (Port
   | none => findOutputInst i e₂
 | .connect c e => if c.output ≠ i then findOutputInst i e else none
 
-def ensureIOUnmodified' (p : PortMapping Ident) (e : ExprLow Ident Typ) : Bool :=
-  e.findAllInputs.all (λ x => (p.input.find? x).isNone)
-  ∧ e.findAllOutputs.all (λ x => (p.output.find? x).isNone)
-
-def ensureIOUnmodified_efficient [DecidableEq Ident] (p : PortMapping Ident) (e : ExprLow Ident Typ) : Bool := true
-
--- @[implemented_by ensureIOUnmodified_efficient]
 def ensureIOUnmodified (p : PortMapping Ident) (e : ExprLow Ident Typ) : Bool :=
   p.input.keysList.all (e.findInput · == false)
   ∧ p.input.valsList.all (e.findInput · == false)
@@ -501,21 +451,6 @@ def comm_base_ {Ident} [DecidableEq Ident] (binst : PortMapping Ident) (btyp : T
 | .connect c e => .connect c <$> comm_base_ binst btyp e
 | e => .none
 
-def comm_connection_inv_ : ExprLow Ident Typ → Option (ExprLow Ident Typ)
-| .connect c e =>
-  .connect c <$> comm_connection_inv_ e
-| .product e₁ e₂ =>
-  match e₂ with
-  | .connect c e₂ =>
-    if ¬ e₁.findInput c.input ∧ ¬ e₁.findOutput c.output then
-      .some <| .connect c (.product e₁ e₂)
-    else
-      .none
-  | _ => .product e₁ <$> comm_connection_inv_ e₂
-| _ => .none
-
-def comm_connection_inv (e : ExprLow Ident Typ) := fix_point_opt comm_connection_inv_ e 10000
-
 def comm_base (binst : PortMapping Ident) (btyp : Typ) e := fix_point_opt (comm_base_ binst btyp) e 10000
 
 def comm_connections {Ident} [DecidableEq Ident] (conn : List (Connection Ident)) (e : ExprLow Ident Typ): ExprLow Ident Typ :=
@@ -525,27 +460,6 @@ def getPortMaps {α β} : ExprLow α β → List (PortMapping α)
 | .base inst typ => [inst]
 | .connect c e => getPortMaps e
 | .product e₁ e₂ => getPortMaps e₁ ++ getPortMaps e₂
-
-def comm_base_only_conn {Ident Typ} [DecidableEq Ident] [DecidableEq Typ]
-  (binst : PortMapping Ident) (btyp : Typ) (e : ExprLow Ident Typ) : Nat → ExprLow Ident Typ
-| 0 => e
-| n+1 =>
-  match e with
-  | .product e₁ e₂ =>
-    if e₁ = .base binst btyp then
-      match e₂ with
-      | .connect c e =>
-        if c.output ∉ binst.output.valsList ∧ c.input ∉ binst.input.valsList then
-          .connect c <| (comm_base_only_conn binst btyp (.product e₁ e) n)
-        else .product e₁ e₂
-      | _ => .product e₁ e₂
-    else .product e₁ <| comm_base_only_conn binst btyp e₂ n
-  | .connect c e => .connect c <| comm_base_only_conn binst btyp e n
-  | e => e
-
-def comm_bases_only_conn {Ident Typ} [DecidableEq Ident] [DecidableEq Typ]
-    (bases : List (PortMapping Ident × Typ)) (e : ExprLow Ident Typ) : ExprLow Ident Typ :=
-  bases.foldr (Function.uncurry (fun a b c => ExprLow.comm_base_only_conn a b c 10000000)) e
 
 def comm_base_fast {Ident Typ} [DecidableEq Ident] [DecidableEq Typ]
   (binst : PortMapping Ident) (btyp : Typ) (e : ExprLow Ident Typ) : Nat → ExprLow Ident Typ
