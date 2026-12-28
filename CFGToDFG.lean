@@ -6,6 +6,7 @@ Authors: Yann Herklotz
 
 module
 
+import Graphiti.Projects.CFG.Circuit
 import Graphiti.Projects.CFG.Frontend
 import Graphiti.Projects.CFG.LowerToDFG
 
@@ -13,6 +14,7 @@ import Graphiti.Projects.CFG.LowerToDFG
 # Command-line front-end of the CFG to DFG translation
 
 Reads a CompCert RTL program in JSON, lowers one of its functions with `lowerToDFG`, and prints the graph.
+With `--values` or `--graphiti`, `lowerToValues` is used instead, and `--graphiti` prints a circuit of Dynamatic components.
 -/
 
 open Graphiti Graphiti.CFG
@@ -24,6 +26,8 @@ structure CmdArgs where
   function : Option String := none
   oracle : Option String := none
   cfgOnly : Bool := false
+  values : Bool := false
+  graphiti : Bool := false
   short : Bool := false
   help : Bool := false
 
@@ -34,6 +38,8 @@ def parseArgs (c : CmdArgs := {}) : List String → Except String CmdArgs
   | "-f" :: n :: rst | "--function" :: n :: rst => parseArgs { c with function := some n } rst
   | "--oracle" :: fp :: rst => parseArgs { c with oracle := some fp } rst
   | "--cfg-only" :: rst => parseArgs { c with cfgOnly := true } rst
+  | "--values" :: rst => parseArgs { c with values := true } rst
+  | "--graphiti" :: rst => parseArgs { c with graphiti := true } rst
   | "--short" :: rst => parseArgs { c with short := true } rst
   | "--" :: rst => positional c rst
   | arg :: rst => do
@@ -41,6 +47,7 @@ def parseArgs (c : CmdArgs := {}) : List String → Except String CmdArgs
     parseArgs (← positional c [arg]) rst
   | [] => do
     if c.inputFile.isNone then throw "no input file passed"
+    if [c.cfgOnly, c.values, c.graphiti].count true > 1 then throw "--cfg-only, --values and --graphiti exclude each other"
     return c
 where
   positional (c : CmdArgs) : List String → Except String CmdArgs
@@ -68,6 +75,10 @@ OPTIONS
   -o, --output FILE    set output file (default: STDOUT)
   -l, --log FILE       set JSON log output
   --cfg-only           print the control-flow graph without translating it
+  --values             translate to a graph over tuples of values instead of
+                       program states, which starts its loops with a mux
+  --graphiti           as --values, but print a circuit of Dynamatic components,
+                       which is an input for the graphiti executable
   --short              leave the functions out of the labels of pure nodes
   --oracle PATH        path to the oracle executable, which is only needed if
                        joins or splits are left between pure nodes
@@ -142,8 +153,11 @@ public def main (args : List String) : IO Unit := do
   let g ← orFail f.toCFG
   let g ←
     if args.cfgOnly then pure g
+    else if args.values || args.graphiti then Prod.fst <$> translate args (lowerToValues g)
     else lower args g
-  let dot ← orFail <| (printDot args.short g).toExcept "could not print the graph"
+  let dot ← orFail <|
+    if args.graphiti then Circuit.toDot <$> toCircuit f g
+    else (printDot args.short g).toExcept "could not print the graph"
   match args.outputFile with
   | some fp => IO.FS.writeFile fp (dot ++ "\n")
   | none => IO.println dot

@@ -1,0 +1,18 @@
+{
+"fib": {
+  "params": [1],
+  "stacksize": 0,
+  "entrypoint": 9,
+  "code": {
+    "9": {"Iop": {"operation": {"Ointconst": {"imm": 0}}, "regs": [], "dest": 4, "next": 8}},
+    "8": {"Iop": {"operation": {"Ointconst": {"imm": 1}}, "regs": [], "dest": 3, "next": 7}},
+    "7": {"Icond": {"cond": {"Ccompimm": {"comp": "Cgt", "imm": 0}}, "regs": [1], "true_next": 6, "false_next": 2}},
+    "6": {"Iop": {"operation": "Oadd", "regs": [4, 3], "dest": 2, "next": 5}},
+    "5": {"Iop": {"operation": "Omove", "regs": [3], "dest": 4, "next": 4}},
+    "4": {"Iop": {"operation": "Omove", "regs": [2], "dest": 3, "next": 3}},
+    "3": {"Iop": {"operation": {"Oaddimm": {"imm": -1}}, "regs": [1], "dest": 1, "next": 7}},
+    "2": {"Iop": {"operation": "Omove", "regs": [4], "dest": 5, "next": 1}},
+    "1": {"Ireturn": {"reg": 5}}
+  }
+}
+}

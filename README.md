@@ -116,6 +116,16 @@ lake exe graphiti-cfg --short -o gcd.dot ./tests/cfg/gcd.rtl.json
 dot -Tsvg gcd.dot -o gcd.svg
 ```
 
+With `--graphiti`, it prints a circuit that `graphiti` can read, so that a C function can be turned into an out-of-order
+circuit.  `graphiti` needs the oracle, which `make build-exe` installs.  `simulate-dot.py` runs such a circuit on a stream of
+calls:
+
+```shell
+lake exe graphiti-cfg --graphiti -o fib.dot ./tests/cfg/fib.rtl.json
+lake exe graphiti --no-python -o fib-ooo.dot fib.dot
+python3 scripts/simulate-dot.py fib-ooo.dot --args "x1=10" --args "x1=7" --stats
+```
+
 The input format, the options and the supported instructions are described in
 [the reference](docs/content/reference/cfg-cli.md).
 

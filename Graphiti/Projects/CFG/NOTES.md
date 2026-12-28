@@ -82,6 +82,37 @@ could get the same name, which stops the translation with "the nodes or connecti
   the inner one into a single node first.
 - Loads, stores, calls and `Ireturn` have a semantics but are not translated.
 
+## 0a. Update of 2026-12-27: a dataflow graph over values
+
+`lowerToDFG` stops at a loop whose token is still the register file. `lowerToValues` (`ToValues.lean`) is a second lowering
+that ends in a loop over the live values, which is the last step that section 1 calls missing. It does not use the reads,
+writes and normal forms of `lowerToDFG`, which stays as it is.
+
+- **Instructions are functions.** An `Iop` is a pure node that assigns an expression to a register (`Fn.assign`), an `Icond` is
+  a fork, a pure node for the condition (`Fn.test`) and a branch, and an `Ireturn` is a pure node that reads the result and
+  the final memory (`Fn.observe`). The instructions of a block are composed by substitution (`assignSeq`), so no rewrite has
+  to move reads and writes.
+- **Loops carry values.** `loopToValues` matches a loop over states with one block as its condition and one as its body.
+  The new loop has a `mux` and an `init` instead of the `merge`, and its token is the tuple of the registers that are live at
+  the loop head (`loopRegs`). For `fib` these are 3 registers.
+- **The order of results.** A `merge` can output its tokens in any order, but the new loop handles one token at a time. Results
+  leave in the order in which the states arrived, so they can be joined with the memory, which bypasses the loop.
+
+**Correctness.** `lowerToValues_correct` and `lowerToValues_returns` (`ToValuesCorrect.lean`) say the same as the theorems for
+`lowerToDFG`, without further assumptions. The loop over states can hold many states and its `merge` takes any of them, so
+`loopToValues_sound` (`LoopToValuesCorrect.lean`) uses a lazy simulation: the specification keeps all states in front of the
+loop, and runs the whole loop for the oldest one when the implementation returns a result.
+
+**Out-of-order execution.** `graphiti-cfg --graphiti` prints the graph as a circuit (`Circuit.lean`), and `graphiti` makes its
+loops out-of-order. This needed a new rewrite in `Graphiti/Core`, `WhileLoopRewrite`, because `LoopRewrite2` expects a loop
+that tests its condition at the end. It is proved as well. `Circuit.lean` and the driver in `Dataflow.lean` are not verified;
+`scripts/simulate-dot.py` compares their results with C. `fib` itself does not get faster, because its loop already starts
+an iteration in every cycle. Loops with long operators do, such as the remainder in `gcd`.
+
+**Not covered.** CompCert turns a `while` loop into a `do ... while` loop if it knows that the first test succeeds. The latter is
+not converted either. A loop is only converted if its body and its condition are single blocks and it is left when the condition is
+false. An `if` or a loop inside the loop, loads, stores and calls stay nodes over states.
+
 ## 1. Summary
 
 The project turns a CompCert RTL function, parsed from JSON, into a graph over the mixed node universe `DFGandCFG`
