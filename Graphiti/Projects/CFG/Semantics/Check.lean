@@ -22,15 +22,11 @@ open Batteries (AssocList)
 
 namespace Graphiti.CFG
 
-def TokenTy.denote : TokenTy → Type
-  | .state => State
-  | .result => Val × Mem
-
 variable {ge : Genv}
 
 theorem portTypes_sound {t : DFGandCFG} {i o} (h : t.portTypes = some (i, o)) : ∃ m, sem ge t = some m ∧
-    m.2.inputs.mapVal (fun _ => Sigma.fst) = i.mapVal (fun _ => TokenTy.denote) ∧
-    m.2.outputs.mapVal (fun _ => Sigma.fst) = o.mapVal (fun _ => TokenTy.denote) := by
+    m.2.inputs.mapVal (fun _ => Sigma.fst) = i.mapVal (fun _ => Ty.denote) ∧
+    m.2.outputs.mapVal (fun _ => Sigma.fst) = o.mapVal (fun _ => Ty.denote) := by
   rcases t with i | c | _
   · cases i <;> simp only [DFGandCFG.portTypes, Option.ite_none_right_eq_some, Option.some.injEq, Prod.mk.injEq,
       reduceCtorEq, and_false] at h <;> obtain ⟨hw, rfl, rfl⟩ := h <;> simp only [sem, Instruction.sem, hw, ↓reduceIte] <;>
@@ -46,7 +42,7 @@ theorem keysList_mapVal {α β γ} (f : α → β → γ) (m : AssocList α β) 
 
 theorem ExprLow.check_sound {e : ExprLow String DFGandCFG} {i o} (h : ExprLow.check e = some (i, o)) :
     e.well_formed (sem ge) ∧
-    Typed (sem ge) e (i.mapVal fun _ => TokenTy.denote) (o.mapVal fun _ => TokenTy.denote) := by
+    Typed (sem ge) e (i.mapVal fun _ => Ty.denote) (o.mapVal fun _ => Ty.denote) := by
   induction e generalizing i o with
   | base m t =>
     simp only [ExprLow.check, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.ite_none_right_eq_some,

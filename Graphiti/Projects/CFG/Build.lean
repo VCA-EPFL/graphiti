@@ -58,33 +58,25 @@ def codeToCCCFG (code : Code) : Except String CCCFG :=
 
 /-! ### Executable type check for CFG graphs -/
 
-/-- The types of the tokens in a CFG. -/
-inductive TokenTy where
-/-- The state of the function. -/
-| state
-/-- The value and the memory that are returned. -/
-| result
-deriving DecidableEq, Repr
-
 /-- The ports with the given names, which all have the type `t`. -/
-def typedPorts (names : List String) (t : TokenTy) : PortMap String TokenTy :=
+def typedPorts (names : List String) (t : Ty) : PortMap String Ty :=
   (names.map fun name => (⟨.top, name⟩, t)).toAssocList
 
-/-- The types of the ports of a node of a CFG. -/
-def DFGandCFG.portTypes : DFGandCFG → Option (PortMap String TokenTy × PortMap String TokenTy)
+/-- The types of the ports of a node of a CFG.  A return sends the value and the memory that are returned. -/
+def DFGandCFG.portTypes : DFGandCFG → Option (PortMap String Ty × PortMap String Ty)
   | .cfg i =>
     if i.wellFormed then
       match i with
       | .Icond .. => some (typedPorts ["in1"] .state, typedPorts ["out1", "out2"] .state)
       | .Ijumptable .. => none
-      | .Ireturn _ => some (typedPorts ["in1"] .state, typedPorts ["out1"] .result)
+      | .Ireturn _ => some (typedPorts ["in1"] .state, typedPorts ["out1"] (.prod .val .mem))
       | _ => some (typedPorts ["in1"] .state, typedPorts ["out1"] .state)
     else none
   | .dfg (.merge .state) => some (typedPorts ["in1", "in2"] .state, typedPorts ["out1"] .state)
   | _ => none
 
 /-- Compute the types of the open ports of a graph, if all its connections have the right type. -/
-def ExprLow.check : ExprLow String DFGandCFG → Option (PortMap String TokenTy × PortMap String TokenTy)
+def ExprLow.check : ExprLow String DFGandCFG → Option (PortMap String Ty × PortMap String Ty)
   | .base m t => do
     let (i, o) ← t.portTypes
     if m.input.keysList.Perm i.keysList ∧ m.output.keysList.Perm o.keysList ∧ m.input.invertible ∧ m.output.invertible

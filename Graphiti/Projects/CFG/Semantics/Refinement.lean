@@ -414,7 +414,7 @@ macro_rules
          repeat' first | exact trivial | refine And.intro ?_ ?_
          all_goals simulation_step (s t s')))
 
-/-- Close the goals of a simulation about queues. -/
+/-- Try to close all goals by simp_all and grind. -/
 macro "simulation_simp" "[" hs:Lean.Parser.Tactic.grindParam,* "]" : tactic => `(tactic|
   ((try simp_all [← List.append_assoc]) <;> grind [$hs,*]))
 

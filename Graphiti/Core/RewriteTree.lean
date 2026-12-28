@@ -11,7 +11,8 @@ public import Graphiti.Core.Rewriter.Engine
 /-!
 # Compositional rewrite trees (`RWTree`)
 
-Provides a small strategy DSL for composing rewrites sequentially (`seq`), with fallback (`par`), or to fixpoint (`fix`).
+Provides a small strategy DSL for composing rewrites sequentially (`seq`), with fallback (`par`), or to fixpoint
+(`fix`).
 -/
 
 @[expose] public section
@@ -106,5 +107,30 @@ def _root_.List.toRWTreeFix {α} (l : List α) : Option (RWTree α) :=
 def ofMatch {β γ δ} (msg : String) : δ ⊕ δ → RewriteResult β γ δ
 | .inl g => pure g
 | .inr _ => throw (.error msg)
+
+/-- Every rewrite in the tree satisfies `p`. -/
+def RWTree.All {α} (p : α → Prop) : RWTree α → Prop
+  | .base a => p a
+  | .seq a b | .par a b => a.All p ∧ b.All p
+  | .fix a => a.All p
+
+@[simp] theorem getVal_toInL {β} (x : Sum β β) : getVal (toInL x) = getVal x := by cases x <;> rfl
+
+@[simp] theorem map_toInL_ok {i α β} {f : RewriteResult i α (Sum β β)} {s s' y} :
+    (toInL <$> f) s = .ok y s' ↔ ∃ x, f s = .ok x s' ∧ toInL x = y := by
+  simp only [Functor.map, EStateM.map]; grind
+
+/-- If every single rewrite preserves an invariant of the graph, then so does the execution of the tree. -/
+theorem RWTree.execFuel_invariant {α β i} {run : β → Rewrite i α → RewriteResult i α (Sum β β)} (P : β → Prop)
+    {q : Rewrite i α → Prop} (hrun : ∀ g rw s g' s', q rw → P g → run g rw s = .ok g' s' → P (getVal g')) :
+    ∀ (fuel : Nat) (r : RWTree (Rewrite i α)) g s g' s', r.All q → P g → r.execFuel run fuel g s = .ok g' s' →
+      P (getVal g') := by
+  intro fuel
+  induction fuel <;> intro r <;> induction r <;> intro g s g' s' hq hg h <;> rw [RWTree.execFuel] at h <;>
+    grind [getVal, getVal_toInL, map_toInL_ok, RWTree.All]
+
+theorem RWTree.all_map {α β} {p : α → Prop} {q : β → Prop} {f : α → β} (hf : ∀ a, p a → q (f a)) {r : RWTree α}
+    (h : r.All p) : (f <$> r).All q := by
+  induction r <;> simp_all [RWTree.All, Functor.map, RWTree.map]
 
 end Graphiti

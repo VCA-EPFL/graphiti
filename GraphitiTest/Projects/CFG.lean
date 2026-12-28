@@ -6,6 +6,8 @@ Authors: Yann Herklotz
 
 module
 
+public import Graphiti.Projects.CFG.Example
+public meta import Graphiti.Projects.CFG.Example
 public import Graphiti.Projects.CFG.Build
 public meta import Graphiti.Projects.CFG.Build
 
@@ -51,6 +53,28 @@ def random := "
 def prog : Function := (Lean.Json.parse random >>= Lean.fromJson? (α := Program)).toOption.get! |> (·.get! "f")
 
 def cccfg' := ((codeToCCCFG prog.code).toOption.get!).standardiseNames |>.get!
+
+/- The graph that is generated from the RTL code has a meaning, so the correctness of the lowering applies to it. -/
+#guard check cccfg'
+#guard check GCD.gcdCFG
+
+/-- Replace the instruction of the node `n5`. -/
+def replaceN5 (i : Instruction) : ExprHigh String DFGandCFG :=
+  { GCD.gcdCFG with modules := GCD.gcdCFG.modules.mapVal fun k v => if k = "n5" then (v.1, .cfg i) else v }
+
+#guard check (replaceN5 (.Iop .Omod [4, 5] 4 4))
+/- The wrong number of arguments. -/
+#guard !check (replaceN5 (.Iop .Omod [5] 4 4))
+/- The successor expects a state, but gets the result of the function. -/
+#guard !check (replaceN5 (.Ireturn none))
+
+/- The generated graph also follows the RTL code that it was generated from. -/
+#guard (Labels.ofGraph cccfg' prog.entrypoint).check prog cccfg'
+#guard GCD.gcdLabels.check prog GCD.gcdCFG
+
+/- Another instruction, or the wrong entry point. -/
+#guard !GCD.gcdLabels.check prog (replaceN5 (.Iop .Omod [4, 5] 4 4))
+#guard !(Labels.ofGraph cccfg' 9).check prog cccfg'
 
 /-! ### The front-end -/
 
