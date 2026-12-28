@@ -11,7 +11,7 @@ public import Graphiti.Core.Rewriter.Types
 /-!
 # Rewriting engine, undo/reverse rewriting, loops, and graph navigation
 
-Executes `Rewrite`, `Abstraction`, and `Concretisation` on `ExprHigh`, provides rewrite loops
+Executes `Rewrite`, `Abstraction`, and `Concretisation` on `IndexedGraph` / `ExprHigh`, provides rewrite loops
 (`rewrite_loop`, `rewrite_fix`, `withUndo`, `reverse_rewrite`), and basic `Pattern` / traversal combinators.
 -/
 
@@ -25,120 +25,127 @@ variable {Ident Typ : Type _}
 variable [Inhabited Ident]
 variable [Inhabited Typ]
 
-def renamePortMapping [DecidableEq Ident] (i r : PortMapping Ident) : PortMapping Ident :=
-  (PortMapping.mk (i.input.mapVal (λ _ => r.input.bijectivePortRenaming))
-                  (i.output.mapVal (λ _ => r.output.bijectivePortRenaming)))
+/-- The swaps of ports for a renaming, which `PortMapping.applySwaps` applies to the ports of a node. -/
+def _root_.Graphiti.PortMapping.swaps [DecidableEq Ident] (r : PortMapping Ident) : PortMapping Ident :=
+  ⟨r.input.swaps, r.output.swaps⟩
+
+def _root_.Graphiti.PortMapping.applySwaps [DecidableEq Ident] (swaps i : PortMapping Ident) : PortMapping Ident :=
+  ⟨i.input.mapVal fun _ p => swaps.input.rename p, i.output.mapVal fun _ p => swaps.output.rename p⟩
+
+/-- The log entry of a rewrite that has not replaced anything yet. -/
+def Rewrite.initEntry (g : ExprHigh String Typ) (rewrite : Rewrite String Typ) (fresh_type : Typ) : RuntimeEntry String Typ :=
+  RuntimeEntry.mk EntryType.debug g default default default default .nil fresh_type .none rewrite.name
 
 /--
-Perform a rewrite in the graph by lowering it into an inductive expression using the right ordering, replacing it, and
-then reconstructing the graph.
+Replace the nodes `sub`, which the pattern of the rewrite matched, by the right-hand side of the rewrite.  The result
+comes with the log entry of the rewrite; if the rewrite fails, the error comes with an entry that helps to debug it.
 
-In the process, all names are generated again so that they are guaranteed to be fresh.  This could be unnecessary,
-however, currently the low-level expression language does not remember any names.
+The rest of the graph does not change: one pass over its nodes and connections takes out the matched ones, and the index is
+only updated for the nodes that are replaced.  The names of the new nodes and of their internal ports are fresh.
 -/
-@[drunfold] def Rewrite.run' [DecidableEq Typ] [Repr Typ] (g : ExprHigh String Typ) (rewrite : Rewrite String Typ) (norm : Bool := true)
-  : RewriteResult' String Typ ExprHigh := do
+def Rewrite.replace [DecidableEq Typ] [Repr Typ] (g : IndexedGraph Typ) (rewrite : Rewrite String Typ) (norm : Bool)
+    (st : RewriteState String Typ) (sub : List String) (types : Vector Typ rewrite.params)
+    : Except (RewriteError × RuntimeEntry String Typ) (IndexedGraph Typ × RuntimeEntry String Typ) := do
+  let def_rewrite := rewrite.rewrite types st.fresh_type
+  let logged (g : IndexedGraph Typ) := if st.log_graphs then g.graph else ⟨.nil, []⟩
+  let entry := rewrite.initEntry (logged g) st.fresh_type
+  let fail (msg : String) := (RewriteError.error msg, entry)
 
-  let current_state ← EStateM.get
-  let fresh_prefix := s!"rw_{current_state.fresh_prefix}_"
+  -- Extract the actual subgraph from the input graph using the list of nodes `sub`, and lower it to an `ExprLow`.
+  let old ← ofOption' (fail "could not extract graph") <| g.lookup.extract sub
+  let e_sub ← ofOption' (fail "could not lower subgraph: graph is empty") <| old.lower
 
-  -- Pattern match on the graph and extract the first list of nodes that correspond to the first subgraph.
-  let (sub, types) ← rewrite.pattern g |>.runWithState
+  let entry := { entry with matched_subgraph := sub, matched_subgraph_types := types.toList }
+  let fail (debug msg : String) := (RewriteError.error msg, {entry with debug := some debug})
 
-  addRuntimeEntry <| RuntimeEntry.mk EntryType.debug g default default default default .nil current_state.fresh_type .none rewrite.name
-
-  let def_rewrite := rewrite.rewrite types current_state.fresh_type
-  incrFreshType rewrite.fresh_types
-
-  -- Extract the actual subgraph from the input graph using the list of nodes `sub`.
-  let (g₁, g₂) ← ofOption (.error "could not extract graph") <| g.extract sub
-
-  -- Lower the subgraph g₁ to an `ExprLow` expression.
-  let e_sub ← ofOption (.error "could not lower subgraph: graph is empty") <| g₁.lower
-
-  -- g_lower is the fully lowered graph with the sub expression that is to be replaced rearranged so that it can be
-  -- pattern matched.
-  let canon := ExprLow.comm_connections' g₁.connections
-  let g_lower ← ofOption (.error "failed lowering of the graph: graph is empty") g.lower
-  let sub' ← ofOption (.error "could not extract base information") <| sub.mapM (λ a => g.modules.find? a)
-  let g_lower := canon <| ExprLow.comm_bases sub'.reverse g_lower
-
-  updRuntimeEntry λ rw => { rw with
-      matched_subgraph := sub
-      matched_subgraph_types := types.toList
-      debug := (.some <| (toString <| repr e_sub) ++ "\n\n" ++ ((toString <| repr def_rewrite.input_expr)))
-    }
-
-  -- beq is an α-equivalence check that returns a mapping to rename one expression into the other.  This mapping is
-  -- split into the external mapping and internal mapping.
-  -- addRuntimeEntry <| RuntimeEntry.mk EntryType.rewrite g default sub default default (.some s!"{repr sub}") rewrite.name
-  let (ext_mapping, int_mapping) ← liftError <| def_rewrite.input_expr.weak_beq e_sub
-
+  -- `weak_beq` is an α-equivalence check that returns a mapping to rename one expression into the other.  This mapping
+  -- is split into the external mapping and internal mapping.
+  let (ext_mapping, int_mapping) ← def_rewrite.input_expr.weak_beq e_sub
+    |>.mapError (fail (toString (repr e_sub) ++ "\n\n" ++ toString (repr def_rewrite.input_expr)) ·)
   let comb_mapping := ext_mapping.append int_mapping |>.filterId
-
-  updRuntimeEntry λ rw => {rw with debug := (.some (toString ext_mapping))}
 
   -- We rewrite the output expression external ports to match the external ports of the internal expression it is
   -- replacing.  In addition to that, we also rename the internal ports of the input_expr so that they match the
   -- internal ports of the extracted subgraph.  We apply the same renaming map to the output_expr, which will mainly
   -- just rename the external ports though.
-  let e_sub_output' ← ofOption (.error "renaming failed: 1") <| def_rewrite.output_expr.renamePorts comb_mapping
-  let e_sub_input ← ofOption (.error "renaming failed: 2") <| def_rewrite.input_expr.renamePorts comb_mapping
+  let e_sub_output' ← ofOption' (fail (toString ext_mapping) "renaming failed: 1")
+    <| def_rewrite.output_expr.renamePorts comb_mapping
+  let e_sub_input ← ofOption' (fail (toString ext_mapping) "renaming failed: 2")
+    <| def_rewrite.input_expr.renamePorts comb_mapping
 
   -- `norm` is a function that canonicalises the connections of the input expression given a list of connections as the
   -- ordering guide.
   -- We use def_rewrite, because we only want to normalise fresh internal names that are introduced.
-  let e_output_norm := if norm then def_rewrite.output_expr.normalisedNamesMap (λ x => fresh_prefix ++ toString x) |>.filterId else ∅
+  let e_output_norm :=
+    if norm then def_rewrite.output_expr.normalisedNamesMap (λ x => s!"rw_{st.fresh_prefix}_" ++ toString x) |>.filterId else ∅
+  let fail (msg : String) := fail (toString e_output_norm) msg
 
-  updRuntimeEntry λ rw => {rw with debug := (.some (toString e_output_norm))}
-  EStateM.guard (.error "normalisation modifies IO") <| e_sub_output'.ensureIOUnmodified e_output_norm
+  Except.guard (fail "normalisation modifies IO") <| e_sub_output'.ensureIOUnmodified e_output_norm
 
-  let e_sub_output ← ofOption (.error "could not rename output") <| e_sub_output'.renamePorts e_output_norm
+  let e_sub_output ← ofOption' (fail "could not rename output") <| e_sub_output'.renamePorts e_output_norm
 
   -- We are now left with `e_sub_output` which contains an expression where the external ports are renamed, and the
   -- internal ports have not been renamed from the original graph.  `e_sub_input` where all signals have been renamed so
-  -- that e_sub_input has all the same internal and external wire names, even though it won't be structurally equal to
-  -- `e_sub` yet.  For that we will have to canonicalise both sides.
+  -- that e_sub_input has all the same internal and external wire names.  It is therefore the subgraph `old`, except for
+  -- the order of its connections, and `isPattern` checks this.
+  let pat ← ofOption' (fail s!"rewrite: the left-hand side is not a graph: {repr e_sub_input}")
+    <| e_sub_input.higher_correct_connections λ _ => ""
+  let new ← ofOption' (fail s!"could not lift expression to graph: {repr e_sub_output}")
+    <| e_sub_output.higher_correct_connections PortMapping.hashPortMapping
+
+  Except.guard (fail s!"rewrite: subexpression not found in the graph: {repr e_sub}\n\n{repr e_sub_input}")
+    <| old.isPattern pat
 
   -- Finally we do the actual replacement.
-  let (rewritten, b) := g_lower.force_replace (canon e_sub_input) e_sub_output
+  let out ← ofOption' (fail s!"rewrite: the nodes or connections are not fresh: {repr e_sub_output}") <| g.splice sub new
 
-  EStateM.guard (.error s!"rewrite: subexpression not found in the graph: {repr g_lower}\n\n{repr (canon e_sub_input)}") b
+  let combSwaps := comb_mapping.swaps
+  let normSwaps := e_output_norm.swaps
+  let hash (p : PortMapping String) := (normSwaps.applySwaps (combSwaps.applySwaps p)).hashPortMapping
+  let renamedNodes := rewrite.transformedNodes.map (·.map hash)
+  let addedNodes := rewrite.addedNodes.map hash
 
-  let out ← rewritten |> ExprLow.higher_correct PortMapping.hashPortMapping
-    |> ofOption (.error s!"could not lift expression to graph: {repr rewritten}")
-
-  let renamedNodes := rewrite.transformedNodes.map (·.map (renamePortMapping · comb_mapping))
-    |>.map (·.map (renamePortMapping · e_output_norm))
-    |>.map (·.map PortMapping.hashPortMapping)
-  let addedNodes := rewrite.addedNodes.map (renamePortMapping · comb_mapping)
-    |>.map (renamePortMapping · e_output_norm)
-    |>.map PortMapping.hashPortMapping
-
-  /- updRuntimeEntry λ rw => {rw with output_graph := out} -/
-
-  /- let uf ← liftError <| out.infer_equalities ⟨∅, ∅⟩
-   - unless uf.check do throw (.error s!"failed in {rewrite.name}\n{uf}") -/
-
-  updRuntimeEntry <| λ _ => {
+  let entry := { entry with
       type := EntryType.rewrite
-      input_graph := g
-      output_graph := out
-      matched_subgraph := sub
-      matched_subgraph_types := types.toList
+      output_graph := logged out
       renamed_input_nodes := (sub.zip renamedNodes).toAssocList
       new_output_nodes := addedNodes
-      fresh_types := current_state.fresh_type
       debug := (.some (toString renamedNodes ++ "\n\n" ++ toString addedNodes))
-      name := rewrite.name
     }
 
-  -- updRuntimeEntry λ rw => {rw with debug := (.some (toString e_output_norm))}
-  EStateM.guard (.error s!"found duplicate node") out.modules.keysList.Nodup
+  .ok (out, entry)
 
-  updFreshPrefix
+/--
+Perform a rewrite in the graph: match its pattern, and replace the matched nodes by the right-hand side of the rewrite.
+The original graph is returned on the right if the pattern does not match.
 
-  return out
+In the process, the names of the new nodes and connections are generated so that they are guaranteed to be fresh.
+-/
+def Rewrite.tryRun [DecidableEq Typ] [Repr Typ] (g : IndexedGraph Typ) (rewrite : Rewrite String Typ) (norm : Bool := true)
+    : RewriteResult String Typ (IndexedGraph Typ ⊕ IndexedGraph Typ) := fun st =>
+  match rewrite.search g.lookup with
+  | .error .done => .ok (.inr g) st
+  | .error e => .error e st
+  | .ok (sub, types) =>
+    let fresh_type := rewrite.fresh_types st.fresh_type
+    match rewrite.replace g norm st sub types with
+    | .ok (out, entry) =>
+      .ok (.inl out) { st with runtime_trace := st.runtime_trace.push entry, fresh_prefix := st.fresh_prefix + 1, fresh_type }
+    | .error (e, entry) => .error e { st with runtime_trace := st.runtime_trace.push entry, fresh_type }
+
+/-- Index the graph for `Rewrite.tryRun`. -/
+def indexGraph (g : ExprHigh String Typ) : RewriteResult String Typ (IndexedGraph Typ) :=
+  ofOption (.error "the names of the nodes or the ports of the graph are not unique") (IndexedGraph.of g)
+
+/--
+Perform a single rewrite in a graph that is not indexed, see `Rewrite.tryRun`.  The result is `done` if the pattern does
+not match.
+-/
+@[drunfold] def Rewrite.run' [DecidableEq Typ] [Repr Typ] (g : ExprHigh String Typ) (rewrite : Rewrite String Typ) (norm : Bool := true)
+  : RewriteResult' String Typ ExprHigh := do
+  match ← rewrite.tryRun (← indexGraph g) norm with
+  | .inl g' => return g'.graph
+  | .inr _ => throw .done
 
 def generateRenaming [DecidableEq Ident] [Append Ident] (l : List (PortMapping Ident)) (e : ExprLow Ident Typ)
     : Option (PortMapping Ident) :=
@@ -146,6 +153,11 @@ def generateRenaming [DecidableEq Ident] [Append Ident] (l : List (PortMapping I
   |>.mapM (Function.uncurry PortMapping.generateRenamingPortMapping)
   |>.map PortMapping.combinePortMapping
 
+/--
+Generate a reverse rewrite from a definite rewrite and its `RuntimeEntry`.
+Note: requires `RewriteState.log_graphs = true` during the forward pass so `rinfo.input_graph` and `rinfo.output_graph`
+are populated.
+-/
 def reverse_rewrite' [DecidableEq Ident] [Append Ident] [Repr Ident] [Repr Typ]
     (def_rewrite : DefiniteRewrite Ident Typ) (rinfo : RuntimeEntry Ident Typ)
     : RewriteResult' Ident Typ Rewrite := do
@@ -154,11 +166,7 @@ def reverse_rewrite' [DecidableEq Ident] [Append Ident] [Repr Ident] [Repr Typ]
   let lhsNodes ← ofOption (.error "reverse_rewrite: nodes not found")
     <| rinfo.matched_subgraph.mapM (λ x => rinfo.input_graph.modules.find? x |>.map Prod.fst)
 
-  -- addRuntimeEntry <| RuntimeEntry.mk EntryType.rewrite default default default default .nil (.some <| s!"{repr }") rw.name
-
-  -- Next we get the list of PortMappings for the rhs in their original form.  We split these up in multiple
-  -- definitions so we can refer to different node groupings later on.  We first get the rhs nodes that were
-  -- renamed from the lhs, then we get the fresh PortMappings that were introduced by the rewrite.
+  -- Next we get the list of PortMappings for the rhs in their original form.
   let rhsNodes_renamed' := rinfo.renamed_input_nodes.toList.flatMap (λ (x, y) => y.toList)
   let rhsNodes_renamed ← ofOption (.error "reverse_rewrite: nodes not found")
     <| rhsNodes_renamed'.mapM (λ x => rinfo.output_graph.modules.find? x |>.map Prod.fst)
@@ -166,13 +174,6 @@ def reverse_rewrite' [DecidableEq Ident] [Append Ident] [Repr Ident] [Repr Typ]
     <| rinfo.new_output_nodes.mapM (λ x => rinfo.output_graph.modules.find? x |>.map Prod.fst)
   let rhsNodes' := rhsNodes_renamed' ++ rinfo.new_output_nodes
   let rhsNodes := rhsNodes_renamed ++ rhsNodes_added
-
-  -- -- TODO: add types into rinfo
-  -- -- We run the matcher again to get the types.
-  -- let (_nodes, l) ← pattern rinfo.input_graph
-
-  -- We get the concrete lhs and rhs specialised by the types.
-  -- let def_rewrite ← ofOption (.error "could not generate rewrite") <| rewrite l
 
   let rhs_renaming ← ofOption (.error "could not generate renaming map")
     <| generateRenaming rhsNodes def_rewrite.output_expr
@@ -184,8 +185,7 @@ def reverse_rewrite' [DecidableEq Ident] [Append Ident] [Repr Ident] [Repr Typ]
   -- correct regardless of the renaming.
   let full_renaming := rhs_renaming.squash lhs_renaming
 
-  -- We rename the rhs and lhs expressions into the specialised forms that match the graph directly.  This allows
-  -- us to apply the rewrites without renaming, allowing us to chain backwards rewrites.
+  -- We rename the rhs and lhs expressions into the specialised forms that match the graph directly.
   let lhs_renamed ← ofOption (.error "could not rename") <| def_rewrite.input_expr.renamePorts full_renaming
   let rhs_renamed ← ofOption (.error "could not rename") <| def_rewrite.output_expr.renamePorts full_renaming
 
@@ -197,7 +197,6 @@ def reverse_rewrite' [DecidableEq Ident] [Append Ident] [Repr Ident] [Repr Typ]
             pattern := λ _ => pure (rhsNodes', #v[]),
             rewrite := λ _ _ => ⟨rhs_renamed, lhs_renamed⟩,
             name := s!"rev-{rinfo.name.getD "unknown"}",
-            -- TODO: These dictate ordering of nodes quite strictly.
             transformedNodes := rhsNodes_renamed.map some ++ rhsNodes_added.map (λ _ => none),
             addedNodes := lhsNodes.drop rhsNodes_renamed.length
             fresh_types := id
@@ -208,7 +207,6 @@ Generate a reverse rewrite from a rewrite and the RuntimeEntry associated with t
 -/
 def reverse_rewrite [DecidableEq Ident] [Append Ident] [Repr Ident] [Repr Typ]
     (rw : Rewrite Ident Typ) (rinfo : RuntimeEntry Ident Typ) : RewriteResult' Ident Typ Rewrite := do
-  /- let (_nodes, l) ← rw.pattern rinfo.input_graph |>.runWithState -/
   let .some vec := rinfo.matched_subgraph_types.toVec rw.params
     | throw (.error "could not transform list")
   let def_rewrite := rw.rewrite vec rinfo.fresh_types
@@ -217,9 +215,6 @@ def reverse_rewrite [DecidableEq Ident] [Append Ident] [Repr Ident] [Repr Typ]
 /--
 Abstract a subgraph into a separate node.  One can imagine that the node type is then a node in the environment which is
 referenced in the new graph.
-
-These two functions do not have to have any additional proofs, because the proofs that are already present in the
-framework should be enough.
 -/
 @[drunfold] def Abstraction.run [DecidableEq Typ] [Repr Typ] (g : ExprHigh String Typ)
   (abstraction : Abstraction String Typ) (norm : Bool := false)
@@ -227,23 +222,15 @@ framework should be enough.
   let current_state ← EStateM.get
   let fresh_prefix := s!"rw_{current_state.fresh_prefix}_"
 
-  -- Extract a list of modules that match the pattern.
-  let (sub, types) ← abstraction.pattern g |>.runWithState
-  -- Extract the subgraph that matches the pattern.
+  let (sub, _) ← abstraction.pattern g |>.runWithState
   let (g₁, _g₂) ← ofOption (.error "could not extract graph") <| g.extract sub
-  -- Lower the subgraph g₁ to ExprLow
   let g₁_l ← ofOption (.error "could not lower subgraph: graph is empty") <| g₁.lower
 
-  -- g_lower is the fully lowered graph with the sub expression that is to be replaced rearranged so that it can be
-  -- pattern matched.
   let canon := ExprLow.comm_connections' g₁.connections
   let g_lower ← ofOption (.error "failed lowering of the graph: graph is empty") g.lower
   let sub' ← ofOption (.error "could not extract base information") <| sub.mapM (λ a => g.modules.find? a)
   let g_lower := canon <| ExprLow.comm_bases sub' g_lower
 
-  -- Here we have to make sure that the context contains a renamed version of e_sub to show equivalence to the
-  -- abstracted version, because the abstracted version has `.top` IO ports.  These are needed because of the matcher
-  -- that comes in the second phase.
   let g₁_lc := canon <| ExprLow.comm_bases sub' g₁_l
   let portMapping := g₁_lc.build_interface.toIdentityPortMapping'
   let (abstracted', b) := g_lower.force_abstract g₁_lc portMapping abstraction.typ
@@ -262,9 +249,7 @@ framework should be enough.
   return (highered, ⟨g₁_lcr, abstraction.typ⟩)
 
 /--
-Can be used to concretise the abstract node again.  Currently it assumes that it is unique in the graph (which could be
-checked explicitly).  In addition to that, it currently assumes that the internal signals of the concretisation are
-still fresh in the graph.
+Can be used to concretise the abstract node again.
 -/
 @[drunfold] def Concretisation.run [DecidableEq Typ] [Repr Typ] (g : ExprHigh String Typ)
   (concretisation : Concretisation String Typ) (norm : Bool := false) (debug := false)
@@ -274,7 +259,6 @@ still fresh in the graph.
 
   let g_lower ← ofOption (.error "could not lower graph") <| g.lower
 
-  -- may need to uniquify the concretisation internal connections
   let base ← ofOption (.error "Could not find base of concretisation")
     <| g_lower.findBase concretisation.typ
 
@@ -285,7 +269,6 @@ still fresh in the graph.
   EStateM.guard (.error s!"concretisation: subexpression not found in the graph: {repr g_lower}\n\n{repr base}") b
 
   let mut concr := concr'
-  let mut portMap : AssocList String (Option String) := .nil
   if norm then
     let norm := concr.normalisedNamesMap (λ x => fresh_prefix ++ toString x)
     concr ← ofOption (.error "renaming failed: 5") <| concr.renamePorts norm
@@ -295,62 +278,52 @@ still fresh in the graph.
   return concr_g
 
 @[drunfold] def Rewrite.run [DecidableEq Typ] [Repr Typ] (g : ExprHigh String Typ) (rewrite : Rewrite String Typ)
-  : RewriteResult' String Typ ExprHigh := do
-  -- let (g, c, _) ← rewrite.abstractions.foldlM (λ (g', c', n) a => do
-  --     let (g'', c'') ← a.run (norm := true) g'
-  --     return (g'', c''::c', n+1)
-  --   ) (g, [], 0)
+  : RewriteResult' String Typ ExprHigh :=
   rewrite.run' g
-  -- c.foldlM (λ (g, n) (c : Concretisation String String) => do
-  --   let g' ← c.run (norm := true) g
-  --   return (g', n+1)) (g, 0) |>.map Prod.fst
 
 def update_state {α} (f : AssocList Ident (Option Ident) → α → RewriteResult Ident Typ α) (a : α)
     : RewriteResult Ident Typ α := do
-  let st ← get >>= λ a => ofOption (.error s!"{decl_name%}: could not get last element") a.1.getLast?
+  let st ← get >>= λ a => ofOption (.error s!"{decl_name%}: could not get last element") a.runtime_trace.back?
   f st.renamed_input_nodes a
 
-def rewrite_loop' {α} [DecidableEq Typ] [Repr Typ] (f : AssocList String (Option String) → α → RewriteResult String Typ α) (a : α)
-    (orig_n : Nat) (g : ExprHigh String Typ)
-    : (rewrites : List (Rewrite String Typ)) → Nat → RewriteResult String Typ (Option (ExprHigh String Typ × α))
-| _, 0 | [], _ => return .none
-| r :: rs, fuel' + 1 =>
-  try
-    let g' ← r.run g
-    let a' ← update_state f a
-    return (← rewrite_loop' f a' orig_n g' (r :: rs) fuel').getD (g', a')
-  catch
-  | .done => rewrite_loop' f a orig_n g rs orig_n
-  | .error s => throw <| .error s
+/--
+Apply every rewrite exhaustively before moving on to the next one, and return whether a rewrite matched.
+-/
+def rewrite_loop' {α} [DecidableEq Typ] [Repr Typ] (f : AssocList String (Option String) → α → RewriteResult String Typ α)
+    (orig_n : Nat) (changed : Bool) (a : α) (g : IndexedGraph Typ)
+    : (rewrites : List (Rewrite String Typ)) → Nat → RewriteResult String Typ (Bool × IndexedGraph Typ × α)
+| _, 0 | [], _ => return (changed, g, a)
+| r :: rs, fuel' + 1 => do
+  match ← r.tryRun g with
+  | .inl g' => rewrite_loop' f orig_n true (← update_state f a) g' (r :: rs) fuel'
+  | .inr g => rewrite_loop' f orig_n changed a g rs orig_n
+
+/-- Repeat `rewrite_loop'` until none of the rewrites match. -/
+def rewrite_fix' {α} [DecidableEq Typ] [Repr Typ] (f : AssocList String (Option String) → α → RewriteResult String Typ α)
+    (rewrites : List (Rewrite String Typ)) (max_depth : Nat) (a : α) (g : IndexedGraph Typ)
+    : Nat → RewriteResult String Typ (IndexedGraph Typ × α)
+| 0 => throw <| .error s!"{decl_name%}: ran out of fuel"
+| depth + 1 => do
+  let (changed, g, a) ← rewrite_loop' f max_depth false a g rewrites max_depth
+  if changed then rewrite_fix' f rewrites max_depth a g depth else return (g, a)
 
 /--
-Loops over the [rewrite] function, applying one rewrite exhaustively until moving on to the next.  Maybe we should add a
-timeout for each single rewrite as well, so that infinite loops in a single rewrite means the next one can still be
-started.
+Loops over the `rewrite` function, applying one rewrite exhaustively until moving on to the next.
 -/
 def rewrite_loop [DecidableEq Typ] [Repr Typ] (rewrites : List (Rewrite String Typ)) (g : ExprHigh String Typ) (depth : Nat := 10000)
     : RewriteResult' String Typ ExprHigh := do
-  return (← rewrite_loop' (λ _ _ => pure Unit.unit) Unit.unit depth g rewrites depth).map (·.fst) |>.getD g
+  return (← rewrite_loop' (λ _ _ => pure Unit.unit) depth false Unit.unit (← indexGraph g) rewrites depth).2.1.graph
 
 def rewrite_fix [DecidableEq Typ] [Repr Typ] (rewrites : List (Rewrite String Typ)) (g : ExprHigh String Typ) (max_depth : Nat := 10000) (depth : Nat := 10000)
     : RewriteResult' String Typ ExprHigh := do
-  match depth with
-  | 0 => throw <| .error s!"{decl_name%}: ran out of fuel"
-  | depth+1 =>
-    match ← rewrite_loop' (λ _ _ => pure Unit.unit) Unit.unit max_depth g rewrites max_depth with
-    | .some (g', _) => rewrite_fix rewrites g' max_depth depth
-    | .none => return g
+  return (← rewrite_fix' (λ _ _ => pure Unit.unit) rewrites max_depth Unit.unit (← indexGraph g) depth).1.graph
 
 def rewrite_fix_rename {α} [DecidableEq Typ] [Repr Typ] (g : ExprHigh String Typ) (rewrites : List (Rewrite String Typ))
       (upd : AssocList String (Option String) → α → RewriteResult String Typ α) (a : α)
       (max_depth : Nat := 10000) (depth : Nat := 10000)
     : RewriteResult String Typ (ExprHigh String Typ × α) := do
-  match depth with
-  | 0 => throw <| .error s!"{decl_name%}: ran out of fuel"
-  | depth+1 =>
-    match ← rewrite_loop' upd a max_depth g rewrites max_depth with
-    | .some (g', a') => rewrite_fix_rename g' rewrites upd a' max_depth depth
-    | .none => return (g, a)
+  let (g, a) ← rewrite_fix' upd rewrites max_depth a (← indexGraph g) depth
+  return (g.graph, a)
 
 def withUndo {α} (rw : RewriteResult Ident Typ α) : RewriteResult Ident Typ α := do
   match (addRuntimeMarker "rev-stop" *> rw) (← get) with
@@ -362,10 +335,7 @@ section
 
 variable [DecidableEq Ident]
 
-/--
-Follow an output to the next node.  A similar function could be written to
-follow the input to the previous node.
--/
+/-- Follow an output to the next node. -/
 def followOutput' (g : ExprHigh Ident Typ) (inst : Ident) (output : InternalPort Ident) : RewriteResult' Ident Typ NextNode := do
   let (pmap, _) ← ofOption (.error "instance not in modules")
     <| g.modules.find? inst
@@ -383,18 +353,15 @@ def followOutput (g : ExprHigh Ident Typ) (inst output : Ident) : Option (NextNo
 def followOutputFull (g : ExprHigh Ident Typ) (inst : Ident) (output : InternalPort Ident) : Option (NextNode Ident Typ) :=
   (followOutput' g inst output).run' default
 
-/--
-Follow an output to the next node.  A similar function could be written to
-follow the input to the previous node.
--/
+/-- Follow an input to the previous node. -/
 def followInput' (g : ExprHigh Ident Typ) (inst : Ident) (input : InternalPort Ident) : RewriteResult' Ident Typ NextNode := do
   let (pmap, _) ← ofOption (.error "instance not in modules")
     <| g.modules.find? inst
   let localInputName ← ofOption (.error "port not in instance portmap")
     <| pmap.input.find? input
-  let c@⟨localOutputName, _⟩ ← ofOption (.error "output not in connections")
+  let c@⟨localOutputName, _⟩ ← ofOption (.error "input not in connections")
     <| g.connections.find? (λ c => c.input = localInputName)
-  let (inst, iport) ← ofOption (.error "input port not in modules")
+  let (inst, iport) ← ofOption (.error "output port not in modules")
     <| ExprHigh.findOutputPort' localOutputName g.modules
   ofOption (.error "instance not in modules") <| (g.modules.findEntry? inst).map (λ x => ⟨inst, iport, input.name, x.2.1, x.2.2, c⟩)
 

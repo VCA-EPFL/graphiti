@@ -6,6 +6,8 @@ Authors: Yann Herklotz
 
 module
 
+public import Std.Data.HashMap
+public import Std.Data.HashSet
 public import Lean
 public import Graphiti.Core.Graph.ExprLow
 public import Graphiti.Core.Types
@@ -267,16 +269,6 @@ def renamePorts f (g : ExprHigh Ident Typ) (p : PortMapping Ident) := do
   let g_lower ← g.lower
   g_lower.renamePorts p >>= ExprLow.higher_correct f
 
-def renamePorts_fast (g : ExprHigh Ident Typ) (p : PortMapping Ident) :=
-  if p.input.invertible && p.output.invertible then
-    let f := p.input.bijectivePortRenaming_assume_invertible
-    let h := p.output.bijectivePortRenaming_assume_invertible
-    Option.some <| ExprHigh.mk
-      (g.modules.mapVal (λ k v => (PortMapping.mk (v.1.input.mapVal (λ _ v => f v)) (v.1.output.mapVal (λ _ v => h v)), v.2)))
-      (g.connections.map (λ ⟨o, i⟩ => ⟨h o, f i⟩))
-  else
-    .none
-
 /--
 Renames all the internal ports to match the name of the module.  This is really only useful for pretty printing as a dot
 graph.
@@ -288,17 +280,49 @@ def normaliseNames {α} [DecidableEq α] (e : ExprHigh String α) : Option (Expr
   e.renamePorts (λ x => PortMapping.getInstanceName x |>.getD default) renameMap
 
 /--
+A renaming of ports that is built up from renamings of single modules.  Both directions are stored, because a renaming
+of a module swaps names, which can also move the ports of other modules.
+-/
+structure PortRenaming where
+  current : Std.HashMap (InternalPort String) (InternalPort String) := ∅
+  original : Std.HashMap (InternalPort String) (InternalPort String) := ∅
+
+/-- Rename the current names of the ports with `l`, just like `bijectivePortRenaming`. -/
+def PortRenaming.rename (r : PortRenaming) (l : PortMap String (InternalPort String)) : Option PortRenaming :=
+  if l.invertible then
+    let swaps := (l.filterId.append l.inverse.filterId).toList.map fun (a, b) => (r.original.getD a a, b)
+    some <| swaps.foldl (fun r (a, b) => ⟨r.current.insert a b, r.original.insert b a⟩) r
+  else none
+
+/--
+The new names of the connected ports of the module `x`.  This is a separate function that is not inlined, because both maps
+have to be computed before the renamings are updated.  Otherwise the renamings are shared, and an update copies them.
+-/
+@[noinline] def PortRenaming.moduleNames (connected : InternalPort String → Bool) (rin rout : PortRenaming) (x : String)
+    (inst : PortMapping String) : PortMapping String :=
+  let names (r : PortRenaming) (ports : PortMap String (InternalPort String)) : PortMap String (InternalPort String) :=
+    ports.foldl (fun st key port =>
+      let port := r.current.getD port port
+      if connected port then st.cons port ⟨.internal x, key.name⟩ else st) ∅
+  ⟨names rin inst.input, names rout inst.output⟩
+
+/--
 Renames all the internal ports to match the name of the module.  This is really only useful for pretty printing as a dot
 graph.
 -/
-def normaliseNames_fast {α} (e : ExprHigh String α) : Option (ExprHigh String α) :=
-  -- The renaming for each module is computed from the current graph, because `renamePorts_fast` swaps names, which can
-  -- move ports of modules that have not been renamed yet.
-  e.modules.keysList.foldlM (fun e x => do
-    let (inst, _) ← e.modules.find? x
-    e.renamePorts_fast <| inst.mapPM1 (λ m => m.foldl (fun st keyPort bodyPort =>
-      if e.portIsIO bodyPort then st else st.cons bodyPort ⟨.internal x, keyPort.name⟩) ∅)
-  ) e
+def normaliseNames_fast {α} (e : ExprHigh String α) : Option (ExprHigh String α) := do
+  let inputs := Std.HashSet.ofList (e.connections.map (·.input))
+  let outputs := Std.HashSet.ofList (e.connections.map (·.output))
+  let (rin, rout) ← e.modules.foldlM (fun (rin, rout) x (inst, _) => do
+      let names := PortRenaming.moduleNames
+        (fun p => inputs.contains (rin.original.getD p p) || outputs.contains (rout.original.getD p p)) rin rout x inst
+      return (← rin.rename names.input, ← rout.rename names.output)
+    ) (({}, {}) : PortRenaming × PortRenaming)
+  return {
+    modules := e.modules.mapVal fun _ (inst, typ) =>
+      (⟨inst.input.mapVal fun _ p => rin.current.getD p p, inst.output.mapVal fun _ p => rout.current.getD p p⟩, typ)
+    connections := e.connections.map fun c =>
+      ⟨rout.current.getD c.output c.output, rin.current.getD c.input c.input⟩ }
 
 /--
 Rename all the modules using a renaming map and then normalise internal connections.
@@ -309,17 +333,18 @@ def renameModules {α} [DecidableEq α] (e : ExprHigh String α) (map : Batterie
 
 def asDot {α} [ToString α] (a : ExprHigh String α) : Option String := do
   let a ← a.normaliseNames_fast
+  let connected := Std.HashSet.ofList (a.connections.flatMap fun c => [c.output, c.input])
   let (io_decl, io_conn) := a.modules.foldl (λ (sdecl, sio) inst (pmap, typ) =>
     let sdecl := (pmap.input ++ pmap.output).foldl (λ sdecl k v =>
-      if a.portIsIO v
+      if !connected.contains v
       then sdecl ++ s!"\n  \"{v.asDot}\" [type = \"io\", label = \"{v.asDot}: io\"];"
       else sdecl) sdecl
     let sio := pmap.input.foldl (λ io_conn k v =>
-      if a.portIsIO v
+      if !connected.contains v
       then io_conn ++ s!"\n  \"{v.asDot}\" -> \"{inst}\" [to = \"{k.name}\", headlabel = \"{k.name}\"];"
       else io_conn) sio
     let sio := pmap.output.foldl (λ io_conn k v =>
-      if a.portIsIO v
+      if !connected.contains v
       then io_conn ++ s!"\n \"{inst}\" -> \"{v.asDot}\" [from = \"{k.name}\", taillabel = \"{k.name}\"];"
       else io_conn) sio
     (sdecl, sio)
@@ -327,7 +352,8 @@ def asDot {α} [ToString α] (a : ExprHigh String α) : Option String := do
   let modules :=
     a.modules.foldl
       (λ s k v =>
-        s ++ s!"  \"{k}\" [type = \"{v.snd}\", label = \"{k}: {v.snd}\"];\n"
+        let typ := toString v.snd
+        s ++ s!"  \"{k}\" [type = \"{typ}\", label = \"{k}: {typ}\"];\n"
         ) ""
   let connections :=
     a.connections.foldl

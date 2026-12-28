@@ -7,32 +7,53 @@ weight = 30
   weight = 30
 +++
 
-`Rewrite.run'` in `Graphiti/Core/Rewriter.lean` is about a hundred lines long. Every rewrite the executable applies
-goes through it, and the main correctness theorem is a statement about it. This page follows it step by step and then
-explains why the proof can ignore most of what it does.
+Every rewrite the executable applies goes through `Rewrite.tryRun` in `Graphiti/Core/Rewriter.lean`. `Rewrite.run'`
+indexes a graph and then calls it, and the main correctness theorem is a statement about `Rewrite.run'`. This page
+follows it step by step and then explains why the proof can ignore most of what it does.
 
 ## The steps
 
 Given a graph `g` and a rewrite, `Rewrite.run'` does this:
 
-1. It runs the pattern on `g` and gets a list of node names and a vector of their types. If the pattern throws `done`,
+1. It indexes `g`: hash maps find a node by its name, and the connection and the node at a port. This fails if two nodes
+   share a name or a port.
+2. It runs the pattern on `g` and gets a list of node names and a vector of their types. If the pattern throws `done`,
    so does the rewrite, and nothing is logged.
-2. It adds a debug entry to the log, calls `rewrite.rewrite` with the matched types and the current fresh type, and
-   advances the counter. The result is a `DefiniteRewrite`: a left-hand `ExprLow` term and a right-hand one.
-3. It extracts the matched nodes into a subgraph and lowers that subgraph to a term `e_sub`.
-4. It lowers all of `g` and reorders the term with `comm_bases` and `comm_connections'`, so the matched nodes and
-   their connections sit together in one subterm.
+3. It calls `rewrite.rewrite` with the matched types and the current fresh type, and advances the counter. The result is
+   a `DefiniteRewrite`: a left-hand `ExprLow` term and a right-hand one.
+4. It looks up the matched nodes and the connections between them, and lowers this subgraph to a term `e_sub`.
 5. It compares the rewrite's left-hand side with `e_sub` using `weak_beq`. The shapes agree but the wire names do not,
    so the comparison returns a renaming.
 6. It applies that renaming to both sides of the rewrite. The left-hand side now uses the graph's wire names, and the
    right-hand side is attached to the same external wires.
 7. It gives the right-hand side's internal wires fresh names with the prefix `rw_N_`, and checks with
    `ensureIOUnmodified` that this renaming left the external wires alone.
-8. It swaps the renamed left-hand side for the right-hand side inside the reordered term with `force_replace`. If no
-   subterm matches, it fails with `subexpression not found in the graph`.
-9. It converts the term back to a graph with `higher_correct`, which names every node after the hash of its ports.
-10. It turns the debug entry into a rewrite entry listing renamed and added nodes, fails if two nodes share a name, and
-    advances the name prefix.
+8. It checks with `isPattern` that the renamed left-hand side is the matched subgraph, up to the order of the
+   connections. If it is not, it fails with `subexpression not found in the graph`.
+9. It converts the right-hand side to a graph with `higher_correct_connections`, which names every node after the hash
+   of its ports, and replaces the matched nodes in the index by these nodes. This fails if a new node, port or connection
+   is already used in the rest of `g`.
+10. It logs a rewrite entry listing renamed and added nodes, or a debug entry if a step failed, and advances the name
+    prefix.
+
+Steps 3 to 9 only look at the matched nodes, so their cost does not depend on the size of the graph. When several
+rewrites run in a row, `rewrite_fix` and the CFG lowering keep the graph as an `IndexedGraph` and do step 1 only once. The
+lists of nodes and connections of an `IndexedGraph` are computed when `IndexedGraph.graph` is used for the first time. The
+result, the calls to the oracle, the log and undo need them, and so do patterns that do not come with a `search`
+function. The matcher that `create_rewrite` generates does not need them.
+
+### The order of the nodes
+
+A pattern returns the first match, so the order of the nodes decides which match a rewrite uses, and it is visible in the
+result. A rewrite reverses the list of nodes and puts the new nodes in front of it. The connections keep their order, and
+the new ones are added at the end.
+
+`KeyedList` in `Graphiti/Core/Graph/KeyedList.lean` does this without walking over the list. It consists of two arrays
+that have the two ends of the list at their ends, so that exchanging them reverses the list, and adding an element pushes
+it onto an array. Every element gets a number, and a hash map from the names to the elements and their numbers decides
+which entries of the arrays are still in the list. Removing an element only removes it from the hash map, and a new node
+can have the name of a removed one because its number is different. Once more than a fifth of the entries are left over
+from removed elements, the arrays are filtered.
 
 ## Why the proof ignores the pattern
 
@@ -46,10 +67,15 @@ Nothing in that statement depends on which nodes the pattern chose. The pattern 
 not fit the left-hand side, step 5 or step 8 fails and the rewrite returns an error. If it picks nodes that do fit, the
 result is correct however the pattern found them.
 
-The renaming and reordering steps get the same treatment. Steps 4 to 9 only rename wires and rearrange terms, and the
-lemmas in `ExprLowLemmas.lean` show that those operations preserve refinement. The one step with real content is the
-swap in step 8, and there the proof uses the rewrite's own `refinement` field together with the congruence lemmas for
-product and connect.
+The renaming and splitting steps get the same treatment. Renaming wires preserves refinement by the lemmas in
+`ExprLowLemmas.lean`. `IndexedGraph.splice_correct` in `Graphiti/Core/Graph/SpliceLemmas.lean` covers steps 4, 8 and 9:
+the graph means the same as the matched subgraph surrounded by the rest, because the connections between the matched
+nodes do not touch the rest. The one step with real content is replacing the subgraph, and there the proof uses the
+rewrite's own `refinement` field together with the congruence lemmas for product and connect.
+
+The index needs no trust either. An `IndexedGraph` is an index together with a proof that its hash maps describe the graph
+that it stands for. Two indexed graphs with the same graph are equal, because the type is a quotient, so an updated index
+cannot differ from one that is computed again.
 
 This split is the design decision that matters most in Graphiti. Patterns can be hand-written per rewrite, generated
 from a graph with `defaultMatcher`, or come from an external program, and none of that code has to be trusted.

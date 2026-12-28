@@ -15,11 +15,11 @@ Everything on this page is in namespace `Graphiti`. Unless stated otherwise it i
 | Name | Definition |
 | --- | --- |
 | `RewriteError` | `error (s : String)` for a failure, `done` for "nothing matched". |
-| `RewriteState Ident Typ` | `runtime_trace : RuntimeTrace Ident Typ`, `fresh_prefix : Nat`, `fresh_type : Typ`. |
+| `RewriteState Ident Typ` | `runtime_trace : RuntimeTrace Ident Typ`, `fresh_prefix : Nat`, `fresh_type : Typ`, and `log_graphs : Bool := true`. Without `log_graphs` the log entries have empty graphs, which saves memory but makes undo impossible. |
 | `RewriteResult Ident Typ α` | `EStateM RewriteError (RewriteState Ident Typ) α`. |
 | `RewriteResult' Ident Typ T` | `RewriteResult Ident Typ (T Ident Typ)`, for example `RewriteResult' String Typ ExprHigh`. |
 | `RewriteResultSL α` | `Except RewriteError α`. Patterns return this. |
-| `RuntimeTrace Ident Typ` | `List (RuntimeEntry Ident Typ)`. |
+| `RuntimeTrace Ident Typ` | `Array (RuntimeEntry Ident Typ)`. |
 | `RuntimeEntry Ident Typ` | One log entry. Fields are listed in [Log format]({{< relref "log-format" >}}). |
 | `EntryType` | `rewrite`, `abstraction`, `concretisation`, `debug`, `marker (s : String)`. |
 
@@ -39,6 +39,8 @@ Fields of `Rewrite Ident Typ`:
 | --- | --- | --- | --- |
 | `params` | `Nat` | | Number of types the pattern returns. |
 | `pattern` | `Pattern Ident Typ params` | | Finds the nodes to replace. |
+| `search` | `GraphLookup Ident Typ → RewriteResultSL (List Ident × Vector Typ params)` | `fun l => pattern (l.graph ())` | Version of `pattern` that only looks up nodes. The default needs the lists of the whole graph, which have to be computed again after every rewrite. |
+| `search_eq` | `∀ l g, l.For g → search l = pattern g` | by `rfl` | `search` finds what `pattern` finds. |
 | `rewrite` | `Vector Typ params → Typ → DefiniteRewrite Ident Typ` | | Builds both sides from the matched types and the current fresh type. |
 | `transformedNodes` | `List (Option (PortMapping Ident))` | `[]` | For each matched node, the port mapping of the node that replaces it, or `none`. |
 | `addedNodes` | `List (PortMapping Ident)` | `[]` | Port mappings of new nodes. |
@@ -52,6 +54,8 @@ Fields of `Rewrite Ident Typ`:
 | --- | --- | --- |
 | `Rewrite.run'` | `(g : ExprHigh String Typ) (rewrite : Rewrite String Typ) (norm : Bool := true) : RewriteResult' String Typ ExprHigh` | Applies the rewrite once. See [How a rewrite runs]({{< relref "/explanation/how-a-rewrite-runs" >}}). |
 | `Rewrite.run` | `(g) (rewrite) : RewriteResult' String Typ ExprHigh` | `Rewrite.run'` with `norm := true`. |
+| `Rewrite.tryRun` | `(g : IndexedGraph Typ) (rewrite) (norm := true)` | `Rewrite.run'` on an indexed graph. Returns the new graph as `.inl`, or `g` as `.inr` if nothing matched. |
+| `rewrite.withPattern p` | `Rewrite String Typ` | The rewrite with another pattern. Use it instead of `{ rewrite with pattern := p }`, which does not type-check because `search` has to agree with `pattern`. |
 | `rewrite_loop` | `(rewrites : List (Rewrite String Typ)) (g) (depth := 10000)` | Applies the first rewrite until it reports `done`, then the second on the result, and so on. Never returns to an earlier rewrite. Returns `g` if nothing matched. |
 | `rewrite_fix` | `(rewrites) (g) (max_depth := 10000) (depth := 10000)` | Repeats `rewrite_loop` passes until a pass matches nothing. Fails with `ran out of fuel` after `depth` passes. |
 | `rewrite_fix_rename` | `(g) (rewrites) (upd) (a) (max_depth) (depth)` | `rewrite_fix` that also updates a value `a` with the node renames of each step. |

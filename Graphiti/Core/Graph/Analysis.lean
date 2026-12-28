@@ -6,7 +6,7 @@ Authors: Yann Herklotz
 
 module
 
-public import Graphiti.Core.Rewriter.Engine
+public import Graphiti.Core.Graph.Index
 
 /-!
 # Graph analysis: successor maps, dominators, and closed regions
@@ -19,17 +19,11 @@ Provides successor-map construction (`calcSucc`, `fullCalcSucc`), Lengauer–Tar
 
 namespace Graphiti
 
-variable {Typ : Type _}
-variable [Inhabited Typ]
-
-def calcSucc (g : ExprHigh String Typ) : Option (Std.HashMap String (Array (NextNode String Typ))) :=
+def calcSucc {Typ} (g : ExprHigh String Typ) : Option (Std.HashMap String (Array (NextNode String Typ))) :=
+  let lookup := g.lookup
   g.modules.foldlM (λ succ k v => do
-      let a ← v.fst.output.foldlM (λ succ' (k' v' : InternalPort String) => do
-          if g.portIsIO v' then return succ'
-          let out ← followOutputFull g k k'
-          return succ'.push out
-        ) ∅
-      return succ.insert k a
+      let next ← v.fst.output.toList.filter (!lookup.portIsIO ·.2) |>.mapM (lookup.followOutput k ·.1)
+      return succ.insert k next.toArray
     ) ∅
 
 /--
@@ -99,15 +93,12 @@ def DomState.dfs (fuel : Nat) (succ : Std.HashMap String (Array String)) (dom : 
 /--
 Find dominators in a graph, taken from "A fast algorithm for finding dominators
 in a flowgraph" by T. Lengauer and R. E. Tarjan.
-
-Don't ask me how the algorithm works, but it seems to output reasonable results.
 -/
 def findDom (fuel : Nat) (g : ExprHigh String String) := do
   let mut n := 0
   let mut dom : DomState := ⟨∅, ∅, ∅, ∅, ∅, ∅⟩
   let mut succ ← fullCalcSucc g
   let mut evalLabel : EvalLinkState := ⟨∅, ∅⟩
-  -- succ := succ.insert "_leaf_" ∅
 
   -- Step 1
   dom := {dom with vertex := dom.vertex.push ""}
@@ -157,32 +148,15 @@ Find post dominators of a node by finding dominators on the inverted graph.
 def findPostDom (fuel : Nat) (g : ExprHigh String String) :=
   findDom fuel g.invert
 
-def findClosedRegion' (succ : Std.HashMap String (Array String)) (startN endN : String) : Option (List String) :=
-  go (succ.size+1) ∅ [startN]
-  where
-    go (worklist : Nat) (visited : List String) : List String → Option (List String)
-    | [] => if endN ∈ visited then some visited else none
-    | x :: q => do
-      match worklist with
-      | 0 => none
-      | w+1 =>
-        let visited' := visited.cons x
-        if x = endN then
-          go w visited' q
-        else
-          let nextNodes ← succ[x]?.map (·.toList)
-          if "_leaf_" ∈ nextNodes then none
-          if startN ∈ nextNodes then none
-          let nextNodes' := nextNodes.filter (· ∉ visited')
-          go w visited' (nextNodes'.union q)
-
 /--
 Find all nodes in between two nodes by performing a DFS that checks that one has
-never reached an output node.
+never reached an output node.  There is no result if a port anywhere in the graph cannot be followed, which happens if
+a node has two ports with the same name.
 -/
-def findClosedRegion {Typ} [Inhabited Typ] (g : ExprHigh String Typ) (startN endN : String) : Option (List String) := do
-  let l ← findClosedRegion' (← fullCalcSucc g) startN endN
-  let l' ← findClosedRegion' (← fullCalcSucc g.invert) endN startN
-  return l.union l'
+def findClosedRegion {Typ} (g : ExprHigh String Typ) (startN endN : String) : Option (List String) :=
+  let l := g.lookup
+  if g.modules.toList.all fun x => (l.nextNodes x.1).isSome && (l.previousNodes x.1).isSome then
+    l.findClosedRegion startN endN
+  else none
 
 end Graphiti

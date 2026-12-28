@@ -6,13 +6,14 @@ Authors: Yann Herklotz
 
 module
 
-public import Graphiti.Projects.CFG.PureRewrites
+public import Graphiti.Projects.CFG.ReduceJoins
 
 /-!
-# Pure-node region synthesis
+# Pure-node region synthesis and untrusted oracle interface
 
 Provides `runWithPure` and `generatePure`, which turn closed regions matched by `pure` holes in a rewrite pattern into
-single `pure` nodes with the help of an external oracle.
+single `pure` nodes using `reduceJoins` and, as a fallback, a pure `Oracle` callback (so `IO` stays confined to the
+executable driver).
 -/
 
 @[expose] public section
@@ -21,71 +22,74 @@ open Batteries (AssocList)
 
 namespace Graphiti.CFG
 
-def regionToJSLang {Typ} [Inhabited Typ] [JSType Typ] (g : ExprHigh String Typ) (r : GraphSlice) : Option JSLang := do
-  let fend ← followIO g r.regEnd.1 r.regEnd.2.2
+/-- An untrusted oracle that suggests join/split rewrites to simplify a `JSLang` term. -/
+abbrev Oracle := JSLang → Except String (List JSLangRewrite)
+
+/-- A pure oracle that always fails (for oracle-free tests and pipelines). -/
+def noOracle : Oracle := fun _ => .error "oracle disabled"
+
+def regionToJSLang {Typ} [Inhabited Typ] [JSType Typ] (l : GraphLookup String Typ) (g : ExprHigh String Typ) (r : GraphSlice) : Option JSLang := do
+  let fend ← followIO l r.regEnd.1 r.regEnd.2.2
   let succ ← calcSucc g.invert
   JSLang.construct 10000 (JSLang.ofNNHashMap succ) r.regStart.1 ⟨fend.inst, fend.typ, default, default⟩
 
-def runWithPure (pureGen : ExprHigh String DFGandCFG → GraphSlice → RewriteResult' String DFGandCFG ExprHigh)
-  (rw : RewriteHigh String DFGandCFG) (g : ExprHigh String DFGandCFG) : RewriteResult' String DFGandCFG ExprHigh := do
-  let l ← findNodesFromPures FuzzyCompare.cmp JSType.isPure (getStructure rw.lhs) g |>.runWithState
-  let g' ← l.toList.foldlM (fun g x => pureGen g x.2) g
-  rw.lower.run' g'
+/-- The regions that the pure nodes of a rewrite stand for, if it matches at `inst` and all of its regions are closed. -/
+def pureRegions (rw : RewriteHigh String DFGandCFG) (node inst : String) (l : GraphLookup String DFGandCFG) : Option (List GraphSlice) := do
+  let regions ← findNodesFromPures FuzzyCompare.cmp JSType.isPure (getStructure rw.lhs) node inst l |>.toOption
+  guard (regions.valsList.all fun r => (regionToNodes l r).isSome)
+  return regions.valsList
 
-local instance {α} : MonadExcept IO.Error (RewriteResult String α) where
-  throw e := throw <| .error <| toString e
-  tryCatch m h := throw (.error "Cannot catch IO.Error")
+/--
+Generate the pure nodes of a rewrite, and then apply it.  This is done for all nodes `insts` of the graph that match the
+node `node` of its pattern.  The matches may not overlap.
+-/
+def runWithPure (pureGen : IndexedGraph DFGandCFG → List GraphSlice → RewriteResult String DFGandCFG (IndexedGraph DFGandCFG))
+    (rw : RewriteHigh String DFGandCFG) (node : String) (insts : List String) (g : IndexedGraph DFGandCFG) :
+    RewriteResult String DFGandCFG (IndexedGraph DFGandCFG) := do
+  let regions := insts.filterMap fun inst => return (inst, ← pureRegions rw node inst g.lookup)
+  let g ← pureGen g (regions.flatMap (·.2))
+  regions.foldlM (init := g) fun g (inst, _) =>
+    (rw.restrict (matchesAt (getStructure rw.lhs) node inst)).lower.tryRun g
+      >>= ofMatch s!"could not apply {rw.name} after generating its pure nodes"
 
-def runEgg (js : JSLang) : RewriteResult String DFGandCFG (List JSLangRewrite) := ofExcept <| unsafe unsafeIO do
-  IO.println s!"{(toString js.toSExpr)}"
-  let out ← runCommandWithStdin "graphiti_oracle" #[] (toString js.toSExpr)
-  IO.ofExcept <| parseRewrites out.stdout
-
-def mapToRewrite : JSLangRewrite → Rewrite String DFGandCFG
+def mapToRewriteHigh : JSLangRewrite → RewriteHigh String DFGandCFG
 | .assocL s true
-| .assocR s false => {DFGandCFG.JoinAssocL.rewrite with predicate := fun v => v[1].name == s}.lower
+| .assocR s false => DFGandCFG.JoinAssocL.rewrite.restrict fun (v : Vector _ 2) => v[1].name == s
 | .assocR s true
-| .assocL s false => {DFGandCFG.JoinAssocR.rewrite with predicate := fun v => v[1].name == s}.lower
-| .comm s => {DFGandCFG.JoinComm.rewrite with predicate := fun v => v[0].name == s}.lower
-| .elim s => {DFGandCFG.JoinSplitElim.rewrite with predicate := fun v => v[0].name == s}.lower
+| .assocL s false => DFGandCFG.JoinAssocR.rewrite.restrict fun (v : Vector _ 2) => v[1].name == s
+| .comm s => DFGandCFG.JoinComm.rewrite.restrict fun (v : Vector _ 1) => v[0].name == s
+| .elim s => DFGandCFG.JoinSplitElim.rewrite.restrict fun (v : Vector _ 2) => v[0].name == s
 
-def doneToErr {α β γ} (msg : String) (r : RewriteResult α β γ) : RewriteResult α β γ := fun s =>
-  match r.run s with
-  | .error .done s' => .error (.error msg) s'
-  | x => x
+def mapToRewrite (js : JSLangRewrite) : Rewrite String DFGandCFG := (mapToRewriteHigh js).lower
 
-def pureGenerator.impl (g : ExprHigh String DFGandCFG) : List JSLangRewrite → Nat → RewriteResult' String DFGandCFG ExprHigh
-| _, 0 => fun st => .error (.error "No fuel") st
-| [], _ => pure g
-| jsRw :: rst, fuel+1 => do
-  let rw ← doneToErr s!"could not apply {repr jsRw}" <| rewriteAndUpd JSLang.upd (g, rst) (mapToRewrite jsRw)
-  let (rw, rst') ← doneToErr s!"could not apply normalization for {repr jsRw}" <| (RewriteHigh.lower <$> normPure).execUpd JSLang.upd rw
-  pureGenerator.impl rw rst' fuel
+def pureGenerator (g : IndexedGraph DFGandCFG) (ls : List JSLangRewrite) : RewriteResult String DFGandCFG (IndexedGraph DFGandCFG) :=
+  applySteps mapToRewrite (fun _ => false) JSLang.upd (RewriteHigh.lower <$> normPure) g ls (ls.length+1)
 
-def pureGeneratorWithRenaming (g : ExprHigh String DFGandCFG) (ls : List JSLangRewrite) : RewriteResult' String DFGandCFG ExprHigh :=
-  pureGenerator.impl g ls (ls.length+1)
-
-def pureGenerator (g : ExprHigh String DFGandCFG) : List JSLangRewrite → RewriteResult' String DFGandCFG ExprHigh
-| [] => pure g
-| jsRw :: rst => do
-  let g ← (mapToRewrite jsRw).run' g >>= (RewriteHigh.lower <$> normPure).exec
-  pureGenerator g rst
-
-def joinSplitReduction (fuel : Nat) (g : ExprHigh String DFGandCFG) (slice : GraphSlice) : RewriteResult' String DFGandCFG ExprHigh := do
+/--
+Ask `oracle` how to reduce the joins and splits that are left in a region.  An answer that does not eliminate anything
+only reorders the joins, and following it may never end.
+-/
+def joinSplitReduction (oracle : Oracle) (fuel : Nat) (g : IndexedGraph DFGandCFG) (slice : GraphSlice)
+    : RewriteResult String DFGandCFG (IndexedGraph DFGandCFG) := do
   match fuel with
   | n+1 =>
-    let js ← ofOption (.error "could not generate JSLang from region") <| regionToJSLang g slice
+    let js ← ofOption (.error "could not generate JSLang from region") <| regionToJSLang g.lookup g.graph slice
     let elimJS := js.elimPure
-    let res ← runEgg elimJS
-    if res == [] then return g
-    let g' ← pureGeneratorWithRenaming g res
-    joinSplitReduction n g' slice
+    if elimJS = .I then return g
+    let res ← liftError (oracle elimJS)
+    unless res.any (· matches .elim _) do return g
+    let g' ← pureGenerator g res
+    joinSplitReduction oracle n g' slice
   | 0 => fun s => .error (.error "ran out of fuel") s
 
-def generatePure (g : ExprHigh String DFGandCFG) (slice : GraphSlice) : RewriteResult' String DFGandCFG ExprHigh := do
-  let l ← ofOption (.error "could not transform region to node") <| regionToNodes g slice
-  let g' ← (preprocessRewrites g slice).exec g
-  let g' ← (RewriteHigh.lower <$> normPure).exec g'
-  joinSplitReduction 10000 g' slice
+/-- Turn every region into a single pure node.  A pass over the whole graph runs once for all of them. -/
+def generatePure (oracle : Oracle) (g : IndexedGraph DFGandCFG) (slices : List GraphSlice)
+    : RewriteResult String DFGandCFG (IndexedGraph DFGandCFG) := do
+  let slices := slices.filter (!isPureRegion g.lookup ·)
+  let g ← slices.foldlM (fun g slice => (preprocessRewrites slice).exec g) g
+  let g ← (RewriteHigh.lower <$> normPure).exec g
+  let g ← slices.foldlM (fun g slice => reduceJoins slice g.lookup.size g) g
+  let g ← (RewriteHigh.lower <$> normPure).exec g
+  slices.foldlM (fun g slice => if isPureRegion g.lookup slice then pure g else joinSplitReduction oracle 10000 g slice) g
 
 end Graphiti.CFG

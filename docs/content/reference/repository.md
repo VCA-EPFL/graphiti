@@ -58,6 +58,8 @@ is mathlib, pinned to the same tag as the Lean version.
 | `Graph/ModuleReduction.lean` | `def_module`, `dr_reduce_module` and the simprocs behind them. |
 | `Graph/ExprLow.lean`, `Graph/ExprLowLemmas.lean` | `ExprLow`, its operations, `build_module` and the proofs that reordering preserves refinement. |
 | `Graph/ExprHigh.lean`, `Graph/ExprHighLemmas.lean` | `ExprHigh`, conversion to and from `ExprLow`, and naming. |
+| `Graph/KeyedList.lean`, `Graph/Index.lean` | O(1) keyed lists and indexed graph lookups (`GraphLookup`, `GraphIndex`, `IndexedGraph`). |
+| `Graph/Splice.lean`, `Graph/SpliceLemmas.lean` | Subgraph splicing on indexed graphs and its correctness proofs. |
 | `Graph/ExprHighElaborator.lean` | The `[graph| ... ]` syntax. |
 | `Graph/Environment.lean` | `Env` and `FinEnv`. |
 | `Graph/WellTyped.lean` | Well-typedness of graph expressions. |

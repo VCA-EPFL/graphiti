@@ -10,4 +10,5 @@ public import Graphiti.Projects.CFG.RTL
 public import Graphiti.Projects.CFG.IR
 public import Graphiti.Projects.CFG.Build
 public import Graphiti.Projects.CFG.PureRewrites
+public import Graphiti.Projects.CFG.ReduceJoins
 public import Graphiti.Projects.CFG.PureSynthesis

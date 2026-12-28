@@ -93,6 +93,11 @@ Lemmas used throughout the proofs:
 | `ExprHigh.lower`, `lower_TR` | `Graph/ExprHigh.lean` | Nest the nodes into products and wrap them in connections. `none` for an empty graph. |
 | `ExprLow.higher_correct f e` | `Graph/ExprHigh.lean` | Back to `ExprHigh`, naming nodes with `f`. `ExprLow.higher` uses `hashPortMapping`. |
 | `ExprHigh.extract g names` | `Graph/ExprHigh.lean` | Splits `g` into the subgraph of `names` with its internal connections, and the rest. |
+| `ExprHigh.lookup g`, `GraphLookup` | `Graph/Index.lean` | Functions that find a node by name, and the connection or the node at a port. `GraphLookup.nodes.findSome?` tries the nodes that satisfy a predicate in the order of the graph. |
+| `IndexedGraph Typ` | `Graph/Index.lean` | A graph that is stored as hash maps, which rewrites update. `IndexedGraph.of g` is `none` if names or ports are not unique. `IndexedGraph.lookup` is its `GraphLookup`, and `IndexedGraph.graph` walks over the whole graph when it is used for the first time. |
+| `KeyedList key` | `Graph/KeyedList.lean` | A list of elements with different keys. Finding, adding and removing an element and reversing the list do not walk over it. |
+| `GraphLookup.extract l names` | `Graph/Splice.lean` | The nodes `names` with the connections between them. |
+| `IndexedGraph.splice g names new` | `Graph/Splice.lean` | Replaces the nodes `names` by the nodes of `new`. It is `none` if the rest of the graph already uses a name or port of `new`. |
 | `ExprHigh.renameModules`, `normaliseNames`, `normaliseNames_fast` | `Graph/ExprHigh.lean` | Rename nodes, and rename wires after the node that owns them. |
 | `ExprHigh.hash_portmappings` | `Graph/ExprHigh.lean` | Rename nodes to their hashes and return the mapping back. |
 | `ExprHigh.asDot` | `Graph/ExprHigh.lean` | DOT text. Also the `ToString` instance. |

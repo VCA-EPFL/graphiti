@@ -157,9 +157,6 @@ instance {Ident} [FromString Ident] [Lean.FromJson Ident] : Lean.FromJson (PortM
     let o ← a.getObjVal? "output" >>= Lean.fromJson?
     return PortMapping.mk i o
 
-instance (Ident) [Repr Ident] : ToString (InternalPort Ident) where
-  toString i := repr i |>.pretty
-
 instance (Ident) [Repr Ident] : ToString (PortMapping Ident) where
   toString i := repr i |>.pretty
 

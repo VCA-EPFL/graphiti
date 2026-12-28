@@ -71,6 +71,94 @@ def DFGandCFG.JoinSplitElim.rewrite : RewriteHigh String DFGandCFG where
   rhs := fun _ _ => toDFGandCFG (JoinSplitElim.rhs_extract default).1 |>.get rfl
   name := "join-split-elim"
 
+/-- Group the first two of three components.  The split `split1` separates the first component from the others, and then
+only from the second one. -/
+def DFGandCFG.SplitAssocL.rewrite : RewriteHigh String DFGandCFG where
+  params := 2
+  lhs := fun _ _ => [graphv2|
+      i [io]; o1 [io]; o2 [io]; o3 [io];
+
+      split1 [type=$(.dfg .split)];
+      split2 [type=$(.dfg .split)];
+
+      i -> split1.in1;
+      split1.out1 -> o1;
+      split1.out2 -> split2.in1;
+      split2.out1 -> o2;
+      split2.out2 -> o3;
+    ]
+  rhs := fun _ _ => [graphv2|
+      i [io]; o1 [io]; o2 [io]; o3 [io];
+
+      pure [type=$(.dfg .pure)];
+      split2 [type=$(.dfg .split)];
+      split1 [type=$(.dfg .split)];
+
+      i -> pure.in1;
+      pure.out1 -> split2.in1;
+      split2.out1 -> split1.in1;
+      split1.out1 -> o1;
+      split1.out2 -> o2;
+      split2.out2 -> o3;
+    ]
+  name := "split-assoc-l"
+
+/-- Group the last two of three components.  The split `split1` separates the last component from the others, and then
+only from the second one. -/
+def DFGandCFG.SplitAssocR.rewrite : RewriteHigh String DFGandCFG where
+  params := 2
+  lhs := fun _ _ => [graphv2|
+      i [io]; o1 [io]; o2 [io]; o3 [io];
+
+      split1 [type=$(.dfg .split)];
+      split2 [type=$(.dfg .split)];
+
+      i -> split1.in1;
+      split1.out1 -> split2.in1;
+      split2.out1 -> o1;
+      split2.out2 -> o2;
+      split1.out2 -> o3;
+    ]
+  rhs := fun _ _ => [graphv2|
+      i [io]; o1 [io]; o2 [io]; o3 [io];
+
+      pure [type=$(.dfg .pure)];
+      split2 [type=$(.dfg .split)];
+      split1 [type=$(.dfg .split)];
+
+      i -> pure.in1;
+      pure.out1 -> split2.in1;
+      split2.out1 -> o1;
+      split2.out2 -> split1.in1;
+      split1.out1 -> o2;
+      split1.out2 -> o3;
+    ]
+  name := "split-assoc-r"
+
+def DFGandCFG.SplitComm.rewrite : RewriteHigh String DFGandCFG where
+  params := 1
+  lhs := fun _ _ => [graphv2|
+      i [io]; o1 [io]; o2 [io];
+
+      split [type=$(.dfg .split)];
+
+      i -> split.in1;
+      split.out1 -> o1;
+      split.out2 -> o2;
+    ]
+  rhs := fun _ _ => [graphv2|
+      i [io]; o1 [io]; o2 [io];
+
+      pure [type=$(.dfg .pure)];
+      split [type=$(.dfg .split)];
+
+      i -> pure.in1;
+      pure.out1 -> split.in1;
+      split.out2 -> o1;
+      split.out1 -> o2;
+    ]
+  name := "split-comm"
+
 def DFGandCFG.PureSeqComp.rewrite : RewriteHigh String DFGandCFG where
   params := _
   lhs := fun _ _ => toDFGandCFG (PureSeqComp.lhs_extract default).1 |>.get rfl
@@ -212,10 +300,11 @@ def moveForkUp : RWTree (RewriteHigh String DFGandCFG) := .fix <|
 def forkToPure : RWTree (RewriteHigh String DFGandCFG) :=
   .fix (.base DFGandCFG.ForkToPure.rewrite)
 
-def preprocessRewrites (g : ExprHigh String DFGandCFG) (slice : GraphSlice) : RWTree (Rewrite String DFGandCFG) :=
-  (fun r => let r := r.lower; r.withPattern fun g =>
-      let nodes := (regionToNodes g slice |>.getD [])
-      ofOption' (.error "could not extract nodes") (g.extract nodes) >>= fun x => r.pattern x.1)
-  <$> .seq nodesToPure (.seq moveForkUp forkToPure)
+/--
+Turn all nodes of a region into pure nodes, joins and splits.  The forks are not moved to the input of the region with
+`moveForkUp` first, because this copies every node in front of them, so that the size of the region is exponential.
+-/
+def preprocessRewrites (slice : GraphSlice) : RWTree (Rewrite String DFGandCFG) :=
+  (restrictToRegion slice ·.lower) <$> .seq nodesToPure forkToPure
 
 end Graphiti.CFG

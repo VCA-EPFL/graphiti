@@ -191,7 +191,7 @@ def initState3 : RewriteState String (String × Nat) :=
   { (default : RewriteState String (String × Nat)) with fresh_type := ("", 3) }
 
 #eval match (rewrite_fix [PureSeqComp.rewrite] threePures).run initState3 with
-  | .ok g st => IO.println s!"{g}\n{st.runtime_trace.length} log entries"
+  | .ok g st => IO.println s!"{g}\n{st.runtime_trace.size} log entries"
   | .error e _ => IO.println e
 ```
 

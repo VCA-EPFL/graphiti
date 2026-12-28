@@ -52,7 +52,7 @@ def new_section {α} (title : String) (r : RewriteState String (String × Nat))
   (← IO.getStdout).flush
   timeit "took" do
     let (g', r') ← f
-    let rws := (r'.1.filter (λ x => x.type == .rewrite)).length - (r.1.filter (λ x => x.type == .rewrite)).length
+    let rws := (r'.1.filter (λ x => x.type == .rewrite)).size - (r.1.filter (λ x => x.type == .rewrite)).size
     if rws == 1 then
       IO.print s!"  Total: {rws} rewrite "
       (← IO.getStdout).flush
@@ -69,7 +69,7 @@ def new_subsection {α} (title : String) (r : RewriteState String (String × Nat
   (← IO.getStdout).flush
   timeit "took" do
     let (g', r') ← f
-    let rws := (r'.1.filter (λ x => x.type == .rewrite)).length - (r.1.filter (λ x => x.type == .rewrite)).length
+    let rws := (r'.1.filter (λ x => x.type == .rewrite)).size - (r.1.filter (λ x => x.type == .rewrite)).size
     if rws == 1 then
       IO.print s!"{rws} rewrite "
       (← IO.getStdout).flush
