@@ -1,0 +1,25 @@
+name = "sailTop"
+defaultTargets = ["SailTop"]
+# The packages of Graphiti (mathlib and others).
+packagesDir = "../../.lake/packages"
+
+[leanOptions]
+autoImplicit = false
+linter.all = false
+linter.unusedSimpArgs = false
+grind.warning = false
+
+[[require]]
+name = "graphiti"
+path = "../.."
+
+[[require]]
+name = "Lean_RV32I"
+path = "../Lean_RV32I"
+
+[[require]]
+name = "lean-sail"
+path = "../lean-sail"
+
+[[lean_lib]]
+name = "SailTop"

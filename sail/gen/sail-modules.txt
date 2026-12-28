@@ -1,0 +1,6 @@
+# The modules of riscv.sail_project that are compiled.
+prelude core exceptions pmp sys postlude
+I_insts I_types
+# The model asks if these extensions are on, at reset or when a mode is set, and the answer is in these modules.
+# They are all switched off in the configuration.
+Zicbom_insts Zicboz Zkr K_core H Zihpm Sscofpmf Ssqosid Zicntr Zicsr_insts

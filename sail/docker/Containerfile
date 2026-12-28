@@ -1,0 +1,8 @@
+FROM docker.io/ocaml/opam:debian-12-ocaml-4.14
+USER root
+RUN apt-get update && apt-get install -y libgmp-dev z3 pkg-config m4 zlib1g-dev cmake python3
+USER opam
+RUN cd ~/opam-repository && git pull -q origin master && opam update
+COPY --chown=opam sail-sc /home/opam/sail-sc
+RUN cd /home/opam/sail-sc && opam install -y -j6 --deps-only ./libsail.opam ./sail_lean_backend.opam ./sail_maker.opam ./sail.opam ./sail_output.opam ./sail_ocaml_backend.opam ./sail_c_backend.opam ./sail_smt_backend.opam ./sail_sv_backend.opam ./sail_lem_backend.opam ./sail_coq_backend.opam ./sail_latex_backend.opam ./sail_doc_backend.opam
+RUN cd /home/opam/sail-sc && eval $(opam env) && dune build --release -j6 && dune install --prefix /home/opam/inst

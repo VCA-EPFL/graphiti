@@ -1,0 +1,12 @@
+name = "Lean_RV32I"
+defaultTargets = ["LeanRV32I"]
+moreLeanArgs = ["--tstack=400000"]
+
+[[lean_lib]]
+name = "LeanRV32I"
+leanOptions.weak.linter.style.nameCheck = false
+moreLeancArgs= ["-fbracket-depth=500"]
+
+[[require]]
+name = "lean-sail"
+path = "../lean-sail"
