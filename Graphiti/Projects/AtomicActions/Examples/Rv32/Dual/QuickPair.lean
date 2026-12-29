@@ -203,8 +203,8 @@ theorem kept_fast (h : ∀ l ∈ lines, l.At σ σ') {g : List Line} (hg : ∀ l
     simp only [Line.without, List.mem_filter]
     grind
   refine h l ?_
-  simp only [lines, List.mem_append]
-  exact .inl (.inl (.inl (.inr s)))
+  simp only [lines, before, List.mem_append]
+  exact .inl (.inr s)
 
 /-- Where the pair may go. -/
 structure Goals (σ σ' : Nat → Bool) : Prop where

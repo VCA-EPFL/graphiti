@@ -61,15 +61,18 @@ theorem Prompt.port {v r v' r' : Exp 1} (p : Prompt (fun t => v.eval (env t)) (f
   rw [Bool.eq_iff_iff, b]
   simp
 
+variable {m : YosysModule} (q : Has m)
+include q
+
 /-- The ports are the nets of `Netlist.lean`. -/
-theorem view_quick {t : Nat} : pins.view Dual.quick env t = Dual.wires (env t) := by
+theorem view_quick {t : Nat} : pins.view m env t = Dual.wires (env t) := by
   rw [← view_eq]
-  simp only [Pinout.view, YosysModule.portSig, YosysModule.portBits, YosysModule.findPort?, show Dual.quick.ports = rtl.ports from rfl]
+  simp only [Pinout.view, YosysModule.portSig, YosysModule.portBits, YosysModule.findPort?, q.ports]
 
 /-- **At the start**, the program is at the address 0, and all registers are 0. -/
-theorem follow_start' (hv : Dual.quick.valid env) {H L G} (m : Blocks' env H L G) (p : Prompts fun t => Dual.wires (env t)) :
+theorem follow_start' (hv : m.valid env) {H L G} (b : Blocks' env H L G) (p : Prompts fun t => Dual.wires (env t)) :
     ∃ s, (generalized dev cut).init_state s ∧ Follow' cut (env 0) (reg' (env 0) (H 0) (L 0)) (G 0) s := by
-  have f := fun {n} => off' (n := n) hv
+  have f := fun {n} => off' (n := n) q hv
   have g : goal.on (env 0) = false := f (by decide)
   have as : asked.on (env 0) = false := f (by decide)
   have ak : asks.on (env 0) = false := f (by decide)
@@ -97,8 +100,8 @@ theorem follow_start' (hv : Dual.quick.valid env) {H L G} (m : Blocks' env H L G
   have t₃ : (Quick.take opC0).on (env 0) = false := f (by decide)
   have t₄ : (Quick.take opA1).on (env 0) = false := f (by decide)
   have t₅ : (Quick.take opB1).on (env 0) = false := f (by decide)
-  have fu : full.eval (env 0) = 0#4 := zero' hv (by decide)
-  have pc0 : pc.eval (env 0) = 0#30 := zero' hv (by decide)
+  have fu : full.eval (env 0) = 0#4 := zero' q hv (by decide)
+  have pc0 : pc.eval (env 0) = 0#30 := zero' q hv (by decide)
   have rw₀ : runW0.on (env 0) = false := f (by decide)
   have rw₁ : runW1.on (env 0) = false := f (by decide)
   have me : memory.on (env 0) = false := f (by decide)
@@ -110,11 +113,11 @@ theorem follow_start' (hv : Dual.quick.valid env) {H L G} (m : Blocks' env H L G
     have : drespV.eval (env 0) = 0#1 := p.data.start
     rw [Exp.on, this]
     rfl
-  have ba : bad.on (env 0) = false := by simp [(wires (m.lines 0)).bad, wb]
-  have l₀ : l0'.on (env 0) = false := by simp [(turns (m.lines 0)).first, d₀]
+  have ba : bad.on (env 0) = false := by simp [(wires (b.lines 0)).bad, wb]
+  have l₀ : l0'.on (env 0) = false := by simp [(turns (b.lines 0)).first, d₀]
   have regs : reg' (env 0) (H 0) (L 0) = fun _ => 0#32 := by
     funext i
-    simp [reg', lp₀, w₀, m.startH, m.startL]
+    simp [reg', lp₀, w₀, b.startH, b.startL]
   have flow : Flow' (env 0) := by constructor <;> simp [*]
   have lo : lost (env 0) = false := by simp [lost, ba, wr]
   have facts : Facts (env 0) (reg' (env 0) (H 0) (L 0)) := by
@@ -131,6 +134,7 @@ theorem follow_start' (hv : Dual.quick.valid env) {H L G} (m : Blocks' env H L G
 
 /-! ## The runs -/
 
+omit q in
 /-- The calls to `generalized` of one event of the port. -/
 theorem narrow_step' (e : Ev String) (s : Generalized) (s') (h : (spec cut).evStep e (wst Word s) s') :
     ∃ t, s' = wst Word t ∧ Does (generalized dev cut) s ((narrow e).map Ev.toIO) t := by
@@ -155,20 +159,20 @@ theorem narrow_step' (e : Ev String) (s : Generalized) (s') (h : (spec cut).evSt
       · exact absurd h (evStep_withPorts_out_none (by simp_all [lookup_cons_ite]))
 
 /-- **Every execution with quick memories is a run of the specification**, with two instructions in one answer. -/
-theorem runs_wide (cut : Word → Word) (hv : Dual.quick.valid env) (p : Prompts (pins.view Dual.quick env)) :
+theorem runs_wide (cut : Word → Word) (hv : m.valid env) (p : Prompts (pins.view m env)) :
     ∃ s : Nat → Generalized, (generalized dev cut).init_state (s 0) ∧
-      ∀ t, Does (spec cut) (wst Word (s t)) ((events (pins.view Dual.quick env t)).map Ev.toIO) (wst Word (s (t + 1))) := by
-  have p : Prompts fun t => Dual.wires (env t) := by rwa [← show pins.view Dual.quick env = _ from funext fun _ => view_quick]
-  obtain ⟨H, L, G, m⟩ := blocks_of hv
-  obtain ⟨s₀, start, f₀⟩ := follow_start' (cut := cut) hv m p
-  have step : ∀ t s, Follow' cut (env t) (reg' (env t) (H t) (L t)) (G t) s → ∃ s', Does (spec cut) (wst Word s) ((events (pins.view Dual.quick env t)).map Ev.toIO) (wst Word s') ∧
+      ∀ t, Does (spec cut) (wst Word (s t)) ((events (pins.view m env t)).map Ev.toIO) (wst Word (s (t + 1))) := by
+  have p : Prompts fun t => Dual.wires (env t) := by rwa [← show pins.view m env = _ from funext fun _ => view_quick q]
+  obtain ⟨H, L, G, b⟩ := blocks_of q hv
+  obtain ⟨s₀, start, f₀⟩ := follow_start' (cut := cut) q hv b p
+  have step : ∀ t s, Follow' cut (env t) (reg' (env t) (H t) (L t)) (G t) s → ∃ s', Does (spec cut) (wst Word s) ((events (pins.view m env t)).map Ev.toIO) (wst Word s') ∧
       Follow' cut (env (t + 1)) (reg' (env (t + 1)) (H (t + 1)) (L (t + 1))) (G (t + 1)) s' := by
     intro t s f
     have c : Cycle' (env t) (env (t + 1)) (env (t + 2)) (H t) (L t) (H (t + 1)) (L (t + 1)) (G t) :=
-      ⟨m.lines t, m.lines (t + 1), ⟨p.insns.port t, p.data.port t⟩, m.high t, m.low t, m.reads (t + 1), m.group t⟩
+      ⟨b.lines t, b.lines (t + 1), ⟨p.insns.port t, p.data.port t⟩, b.high t, b.low t, b.reads (t + 1), b.group t⟩
     obtain ⟨s', g, f'⟩ := cycle' c f
-    rw [m.noted t]
-    exact ⟨s', by rw [view_quick, events, offers_events]; exact g, f'⟩
+    rw [b.noted t]
+    exact ⟨s', by rw [view_quick q, events, offers_events]; exact g, f'⟩
   have : Nonempty Generalized := ⟨s₀⟩
   choose! next hn hf using step
   let s : Nat → Generalized := fun t => t.rec s₀ next
@@ -179,55 +183,56 @@ theorem runs_wide (cut : Word → Word) (hv : Dual.quick.valid env) (p : Prompts
   exact ⟨s, start, fun t => hn t _ (rel t)⟩
 
 /-- The same, one instruction in an answer. -/
-theorem quick_runs (cut : Word → Word) (hv : Dual.quick.valid env) (p : Prompts (pins.view Dual.quick env)) :
+theorem quick_runs (cut : Word → Word) (hv : m.valid env) (p : Prompts (pins.view m env)) :
     ∃ s : Nat → Generalized, (generalized dev cut).init_state (s 0) ∧
-      ∀ t, Does (generalized dev cut) (s t) (((events (pins.view Dual.quick env t)).flatMap narrow).map Ev.toIO) (s (t + 1)) := by
-  obtain ⟨s, start, step⟩ := runs_wide cut hv p
+      ∀ t, Does (generalized dev cut) (s t) (((events (pins.view m env t)).flatMap narrow).map Ev.toIO) (s (t + 1)) := by
+  obtain ⟨s, start, step⟩ := runs_wide q cut hv p
   refine ⟨s, start, fun t => ?_⟩
   obtain ⟨g, h, d⟩ := wide_run narrow_step' (step t)
   rwa [show s (t + 1) = g from congrArg Prod.fst h]
 
-/-- **The netlist with quick memories implements RV32I**: it follows the generalized specification.  Data addresses with the same `cut` are one place. -/
+/-- **A netlist with these lines and with quick memories implements RV32I**: it follows the generalized specification.  Data addresses with the same `cut` are one place. -/
 theorem quick_correct (cut : Word → Word) :
-    { circuit Dual.quick pins with init_state := fun env => Dual.quick.valid env ∧ Prompts (pins.view Dual.quick env) } ⊑_sync downliftRV (spec cut) := by
+    { circuit m pins with init_state := fun env => m.valid env ∧ Prompts (pins.view m env) } ⊑_sync downliftRV (spec cut) := by
   refine refines_downlift_of_runs ⟨rfl, rfl, by simp [pins], by simp [pins]⟩ fun env ⟨hv, p⟩ => ?_
-  obtain ⟨s, start, step⟩ := runs_wide cut hv p
+  obtain ⟨s, start, step⟩ := runs_wide q cut hv p
   exact ⟨fun t => wst Word (s t), wide_init start, fun t => ⟨_, Pinout.offers_shown ▸ List.Perm.flatMap_right _ shuffle, step t⟩⟩
 
 /-- The netlist asks for two words at a multiple of 8. -/
-theorem aligned' (hv : Dual.quick.valid env) (t : Nat) : (evalBitsW env t 32 (Dual.quick.portBits "ibus_req_addr")).toNat % 8 = 0 := by
-  obtain ⟨H, L, G, m⟩ := blocks_of hv
-  have h := (fetching (m.lines t)).addr
-  rw [show evalBitsW env t 32 (Dual.quick.portBits "ibus_req_addr") = ireqA.eval (env t) from evalBitsW_eq_eval, h]
+theorem aligned' (hv : m.valid env) (t : Nat) : (evalBitsW env t 32 (m.portBits "ibus_req_addr")).toNat % 8 = 0 := by
+  obtain ⟨H, L, G, b⟩ := blocks_of q hv
+  have h := (fetching (b.lines t)).addr
+  have e : m.portBits "ibus_req_addr" = rtl.portBits "ibus_req_addr" := by simp only [YosysModule.portBits, YosysModule.findPort?, q.ports]
+  rw [e, show evalBitsW env t 32 (rtl.portBits "ibus_req_addr") = ireqA.eval (env t) from evalBitsW_eq_eval, h]
   simp only [BitVec.toNat_append, BitVec.toNat_ofNat, Nat.shiftLeft_eq, Nat.zero_mod, Nat.or_zero]
   omega
 
 /-! ## With the two memories -/
 
 /-- The executions of the netlist with two quick memories, that have the contents `prog` and `data` at the start. -/
-def withQuick (prog data : Mem) (has : Word → Bool) (cut : Word → Word) : StringModule NetEnv :=
-  { withMemories Dual.quick pins traffic prog data has cut with
-    init_state := fun env => (withMemories Dual.quick pins traffic prog data has cut).init_state env ∧ Prompts (pins.view Dual.quick env) }
+def withQuick (m : YosysModule) (prog data : Mem) (has : Word → Bool) (cut : Word → Word) : StringModule NetEnv :=
+  { withMemories m pins traffic prog data has cut with
+    init_state := fun env => (withMemories m pins traffic prog data has cut).init_state env ∧ Prompts (pins.view m env) }
 
 /-- **The netlist with its memories runs one instruction at a time**, as far as the devices can see. -/
 theorem quick_with_memories (prog data : Mem) (has : Word → Bool) (cut : Word → Word) :
-    withQuick prog data has cut ⊑_sync downliftRV (system (simple dev) prog data has cut).toModule := by
-  refine refines_downlift_of_runs (rtl := Dual.quick) (i := pins.devices) ⟨rfl, rfl, by simp [pins, Pinout.devices], by simp [pins, Pinout.devices]⟩
+    withQuick m prog data has cut ⊑_sync downliftRV (system (simple dev) prog data has cut).toModule := by
+  refine refines_downlift_of_runs (rtl := m) (i := pins.devices) ⟨rfl, rfl, by simp [pins, Pinout.devices], by simp [pins, Pinout.devices]⟩
     fun env ⟨⟨hv, imem, dmem⟩, p⟩ => ?_
-  have seen : ∀ t, ∀ e ∈ (traffic (pins.view Dual.quick env t)).devices, Visible e := fun t e he => by
+  have seen : ∀ t, ∀ e ∈ (traffic (pins.view m env t)).devices, Visible e := fun t e he => by
     simp only [traffic, List.mem_append, List.mem_map] at he
     rcases he with ⟨_, -, rfl⟩ | ⟨_, -, rfl⟩ <;> simp [Visible, Ev.ref]
-  obtain ⟨s, start, step⟩ := with_memories (fun _ => events_traffic _) seen (quick_runs cut hv p) imem dmem
+  obtain ⟨s, start, step⟩ := with_memories (fun _ => events_traffic _) seen (quick_runs q cut hv p) imem dmem
   refine ⟨s, start, fun t => ⟨_, ?_, step t⟩⟩
-  change (traffic (pins.view Dual.quick env t)).devices.Perm (pins.devices.handshakes (pins.view Dual.quick env t))
-  generalize pins.view Dual.quick env t = v
+  change (traffic (pins.view m env t)).devices.Perm (pins.devices.handshakes (pins.view m env t))
+  generalize pins.view m env t = v
   simp only [traffic, Rv32.moves, Pinout.handshakes, Pinout.devices, pins]
   split <;> split <;> simp [*, Chan.fires, List.Perm.swap]
 
 /-- **With the memories of the chip**: the program `rom` and the data memory repeat every 4 KB, and there is no check of the address. -/
 theorem quick_repeats (rom : Nat → Word) (data : Mem) :
-    withQuick (repeated rom) data (fun _ => true) around ⊑_sync downliftRV (system (simple dev) (repeated rom) data (fun _ => true) around).toModule :=
-  quick_with_memories _ _ _ _
+    withQuick m (repeated rom) data (fun _ => true) around ⊑_sync downliftRV (system (simple dev) (repeated rom) data (fun _ => true) around).toModule :=
+  quick_with_memories q _ _ _ _
 
 end Graphiti.AtomicActions.Rv32.Dual.Quick
 

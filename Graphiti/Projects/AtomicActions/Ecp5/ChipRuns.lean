@@ -18,13 +18,13 @@ namespace Graphiti.AtomicActions.Ecp5
 open Graphiti.RTLIL Graphiti.RTLIL.Json Lowering
 
 def BlockRam.out : BlockRam → List Bit
-  | rom _ _ _ _ out _ | ram _ _ _ _ _ _ _ out _ => out
+  | rom _ _ _ _ out _ | ram _ _ _ _ _ _ _ out _ | nibble _ _ _ _ _ _ _ out _ => out
 
 /-- What a memory contains, the word inside, and the word that it shows. -/
 abbrev BlockRam.State := (Nat → Nat → Bool) × (Nat → Bool) × (Nat → Bool)
 
 def BlockRam.start : BlockRam → State
-  | rom init .. | ram init .. => (init, fun _ => false, fun _ => false)
+  | rom init .. | ram init .. | nibble init .. => (init, fun _ => false, fun _ => false)
 
 /-- The two words after a cycle: `ce` says that there is an access, which reads the word `new`. -/
 def BlockRam.answer (s : State) (σ : Nets) (ce : Bit) (new : Nat → Bool) (load : Option Bit) : (Nat → Bool) × (Nat → Bool) :=
@@ -33,6 +33,8 @@ def BlockRam.answer (s : State) (σ : Nets) (ce : Bit) (new : Nat → Bool) (loa
 def BlockRam.next (s : State) (σ : Nets) : BlockRam → State
   | rom _ _ ce addr _ load => (s.1, answer s σ ce (s.1 (evalBitsNat (fun _ => σ) 0 addr)) load)
   | ram _ _ ce we lanes addr di _ load => (fun a k => if σ.bit ce ∧ σ.bit we ∧ σ.bit (lanes.getD (k / 9) .zero) ∧ evalBitsNat (fun _ => σ) 0 addr = a
+      then σ.bit (di.getD k .zero) else s.1 a k, answer s σ ce (s.1 (evalBitsNat (fun _ => σ) 0 addr)) load)
+  | nibble _ _ ce we off addr di _ load => (fun a k => if σ.bit ce ∧ σ.bit we ∧ σ.bit off = false ∧ evalBitsNat (fun _ => σ) 0 addr = a
       then σ.bit (di.getD k .zero) else s.1 a k, answer s σ ce (s.1 (evalBitsNat (fun _ => σ) 0 addr)) load)
 
 theorem number_now {env : NetEnv} {t : Nat} {l : List Bit} : evalBitsNat (fun _ => env t) 0 l = evalBitsNat env t l := by
@@ -61,6 +63,19 @@ theorem BlockRam.holds {b : BlockRam} {env : NetEnv} {s : Nat → State} (h₀ :
     | some l =>
       refine ⟨fun t => (s t).1, fun t => (s t).2.1, first, fun t k hk => ?_, fun t => ⟨fun a k _ => by simp only [step], fun k hk => ?_⟩⟩ <;>
         simp only [shows _ k hk, step] <;> split <;> rfl
+
+  | nibble init clk ce we off addr di out load =>
+    have first : (s 0).1 = init := by simp [h₀, start]
+    simp only [next, answer, bit_now, number_now] at step
+    simp only [BlockRam.out] at shows
+    cases load with
+    | none =>
+      refine ⟨fun t => (s t).1, fun t => (s t).2.2, ⟨first, fun t => ⟨fun a k _ => by simp only [step], fun k _ => ?_⟩⟩, shows⟩
+      simp only [step]; split <;> simp_all
+    | some l =>
+      refine ⟨fun t => (s t).1, fun t => (s t).2.1, ⟨first, fun t => ⟨fun a k _ => by simp only [step], fun k _ => ?_⟩⟩, fun t k hk => ?_⟩
+      · simp only [step]; split <;> simp_all
+      · simp only [shows _ k hk, step]; split <;> rfl
 
 /-- The wires that a part reads in the cycle in which it drives the second ones.  A register drives nothing in that sense. -/
 def Cell.now : Cell → List Bit × List Bit

@@ -44,8 +44,8 @@ def others' : Nat := mask (replaced ++ Fast.changed)
 theorem new (h : ∀ l ∈ lines, l.At σ σ') : ∀ l ∈ fresh, l.At σ σ' := by
   have e : fresh = values ++ fresh.drop values.length := by simp [fresh, List.append_assoc]
   rw [e]
-  simp only [lines, List.forall_mem_append] at h ⊢
-  exact ⟨h.1.1.1.1, h.2⟩
+  simp only [lines, before, behind, List.forall_mem_append] at h ⊢
+  exact ⟨h.1.1, h.2.2⟩
 
 theorem in_old {g : List Line} {l : Line} (h : l ∈ Fast.old g) : l ∈ g := List.mem_of_mem_filter h
 
@@ -62,8 +62,8 @@ theorem kept (h : ∀ l ∈ lines, l.At σ σ') {g : List Line} (ns : List Nat) 
     simp only [Line.without, List.mem_filter]
     grind [others']
   refine h l ?_
-  simp only [lines, List.mem_append]
-  exact .inl (.inl (.inl (.inr s)))
+  simp only [lines, before, List.mem_append]
+  exact .inl (.inr s)
 
 /-- The groups of `fresh`. -/
 theorem parts (h : ∀ l ∈ lines, l.At σ σ') : (∀ l ∈ values, l.At σ σ') ∧ (∀ l ∈ told, l.At σ σ') ∧ (∀ l ∈ others, l.At σ σ') ∧

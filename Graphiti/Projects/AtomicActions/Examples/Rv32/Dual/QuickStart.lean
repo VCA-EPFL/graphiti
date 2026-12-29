@@ -27,14 +27,33 @@ def firsts : List (Nat × Nat) := [goal, asked, asks, takesM, readyR, stop, hold
   we (Bk 0), we (Bk 1), Quick.take opA0, Quick.take opB0, Quick.take opC0, Quick.take opA1, Quick.take opB1].map (fun e => (netOf' e, 1)) ++
   [(netOf' full, 4), (netOf' pc, 30)]
 
-theorem firsts_start : ∀ p ∈ firsts, bitsInitEq Dual.quick.inits (bus p.2 p.1) (0#p.2) = true := by decide +kernel
+/-- **The netlist `m` has the lines of the proof**, and what starts with 0. -/
+structure Has (m : YosysModule) : Prop where
+  ports : m.ports = rtl.ports
+  starts : ∀ p ∈ firsts, bitsInitEq m.inits (bus p.2 p.1) (0#p.2) = true
+  holds : ∀ env, m.valid env → ∀ l ∈ lines, l.Holds env
 
-theorem zero' (hv : Dual.quick.valid env) {n w : Nat} (h : (n, w) ∈ firsts) : (Exp.net n w).eval (env 0) = 0#w := by
+/-- Any tables may guess. -/
+theorem Has.tables {name : String} {tables : List Line} {n : Nat}
+    (s : ∀ p ∈ firsts, bitsInitEq ((before ++ tables ++ behind).flatMap Line.inits) (bus p.2 p.1) (0#p.2) = true) :
+    Has { netlist name [] (before ++ tables ++ behind) n with ports := rtl.ports } where
+  ports := rfl
+  starts := s
+  holds env h l hl := lines_hold (show (netlist name [] (before ++ tables ++ behind) n).valid env from h) l (by
+    simp only [lines, List.mem_append] at hl ⊢
+    grind)
+
+theorem quick_has : Has Dual.quick := .tables (by decide +kernel)
+
+variable {m : YosysModule} (q : Has m)
+include q
+
+theorem zero' (hv : m.valid env) {n w : Nat} (h : (n, w) ∈ firsts) : (Exp.net n w).eval (env 0) = 0#w := by
   rw [Exp.eval, ← evalBitsW_eq_eval]
-  exact evalBitsW_zero_of_inits _ _ hv (firsts_start _ h)
+  exact evalBitsW_zero_of_inits _ _ hv (q.starts _ h)
 
-theorem off' (hv : Dual.quick.valid env) {n : Nat} (h : (n, 1) ∈ firsts) : (Exp.net n 1).on (env 0) = false := by
-  rw [Exp.on, zero' hv h]
+theorem off' (hv : m.valid env) {n : Nat} (h : (n, 1) ∈ firsts) : (Exp.net n 1).on (env 0) = false := by
+  rw [Exp.on, zero' q hv h]
   rfl
 
 /-! ## The memories in the netlist -/
@@ -50,20 +69,21 @@ structure Blocks' (env : NetEnv) (H L : Nat → Half) (G : Nat → Groups) : Pro
   group : ∀ t, group.eval (env t) = G t ((unitOf .gid).eval (env t))
   noted : ∀ t, G (t + 1) = noted (env t) (G t)
 
+omit q in
 theorem groups_in : ∀ l ∈ groups, l ∈ lines := by
   intro l hl
   have k : groups.all (fun l => !(replaced.contains l.key) && !isTable l) = true := by decide +kernel
   simp only [List.all_eq_true] at k
   have := k l hl
-  simp only [lines, List.mem_append]
-  refine .inl (.inl (.inl (.inr ?_)))
+  simp only [lines, before, List.mem_append]
+  refine .inl (.inr ?_)
   show l ∈ Line.without replaced (Fast.lines.filter fun l => !isTable l)
   simp only [Line.without, List.mem_filter, Fast.lines, List.mem_append]
   grind
 
-theorem blocks_of (hv : Dual.quick.valid env) : ∃ H L G, Blocks' env H L G := by
-  have h := lines_hold (show (netlist _ _ lines 20000).valid env from hv)
-  have b : ∀ l ∈ banks, l.Holds env := fun l hl => h l (by simp only [lines, List.mem_append, hl, true_or, or_true])
+theorem blocks_of (hv : m.valid env) : ∃ H L G, Blocks' env H L G := by
+  have h := q.holds env hv
+  have b : ∀ l ∈ banks, l.Holds env := fun l hl => h l (by simp only [lines, behind, List.mem_append, hl, true_or, or_true])
   have g : ∀ l ∈ groups, l.Holds env := fun l hl => h l (groups_in l hl)
   simp only [banks, List.forall_mem_cons] at b
   simp only [groups, List.forall_mem_cons] at g

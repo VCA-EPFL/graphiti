@@ -31,7 +31,7 @@ open Graphiti.Ecp5 (contentsOf cut Placement)
 open Graphiti.RTLIL.Json hiding Cell
 
 /-- **The logic of the chip has the values of `quick`** at its ports, when the memories always answer. -/
-theorem quick_logic : Logic quickCore := .of quickCore.checked (by decide +kernel) (by decide +kernel) (by decide +kernel)
+theorem quick_logic : Logic alone shared insides quickCore := .of quickCore.checked onePass insides_ports (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 kernel_all tiles 9
 kernel_all clocks 9

@@ -19,7 +19,7 @@ do exactly that, in each run.  `../AtomicActions/Examples/Rv32/Dual/Placed.lean`
 | `Database/` | **assumption**: the multiplexers of all tiles, written by `database.py` from the database of Project Trellis |
 | `Tile.lean` | a logic tile and its border |
 | `Config.lean` | the text that nextpnr writes, as settings of a tile |
-| `Memory.lean` | **assumption**: what a block memory does, in the three forms that the designs here use |
+| `Memory.lean` | **assumption**: what a block memory does, in the five forms that the designs here use |
 | `Rename.lean` | a cell does the same on wires with the same values |
 | `Chip.lean` | the circuit of a whole text: logic, interconnect, pads, clocks and block memories; the same circuit without its routing; the check of the clocks |
 | `Book.lean` | tables with what drives each wire, that the kernel reads and writes fast |
@@ -46,7 +46,7 @@ do exactly that, in each run.  `../AtomicActions/Examples/Rv32/Dual/Placed.lean`
   through the clock network, and asks that all are the same pad, with the same edge.
 - **A pad has three wires**: what comes in, what the chip wants to drive, and whether it is off.
 - **What a block memory holds at first** is in the text, but not in the circuit: a run is a run for some contents.  So one theorem is about all programs.
-- **What is not known has any value**: what a block memory reads from a word that the other side writes in the same cycle.
+- **What is not known has any value**: what a block memory reads from a word that the other side writes in the same cycle, or at an access while it is not selected.
 - **Names are numbers** (`n!"A0"`).  To compare two strings, the kernel makes lists of characters and bytes; this was nearly all of its time.
 
 ## What is assumed
@@ -61,4 +61,4 @@ document of Lattice.  Its delays are fitted to measurements (for `q_to_span0vt` 
 - the settings of a pad (`BASE_TYPE`: input or output, and its voltage).  Only its three wires are described;
 - the whole chip in time, with the differences between the clocks of the registers;
 - a circuit with a loop of tables may have no run at all, and then each theorem about its runs is true.  Nothing in this folder checks that there is none;
-  `../AtomicActions/Ecp5/PlacedRuns.lean` does, and it is used for the chip of `quick` (`quick_placed_runs`).
+  `../AtomicActions/Ecp5/PlacedRuns.lean` does, and it is used for the chips of `quick` and `prefetch` (`quick_placed_runs`, `prefetch_placed_runs`).

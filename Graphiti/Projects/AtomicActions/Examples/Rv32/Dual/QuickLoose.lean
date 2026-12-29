@@ -79,29 +79,31 @@ def limited : List Bit :=
     (List.range 3).flatMap (fun i => wiresOf (Quick.more (i + 1) .jK) ++ wiresOf (Quick.more (i + 1) .jK)) ++
     (List.range 4).flatMap fun i => wiresOf (Quick.more i .illA) ++ wiresOf (Quick.more i .illA)
 
-/-- One more register that has what the wire `b` has, on the wire `q`. -/
-def copyOf (b : Bit) (q : Nat) : List Cell := quickNet.cells.filterMap fun c => match c.spec with
+/-- One more register of `net` that has what the wire `b` has, on the wire `q`. -/
+def copyOf (net : YosysModule) (b : Bit) (q : Nat) : List Cell := net.cells.filterMap fun c => match c.spec with
   | .dff _ p clk d q' => bif q'.contains b then some ⟨"copy", .dff 1 p clk [d.getD (q'.idxOf b) .zero] [.net q]⟩ else none
   | .dffe _ p e clk d en q' => bif q'.contains b then some ⟨"copy", .dffe 1 p e clk [d.getD (q'.idxOf b) .zero] en [.net q]⟩ else none
   | _ => none
 
-/-- The cells, in the order of `quick`, the handshakes and the copies. -/
-def unordered : List Cell :=
-  shakes.cells ++ quickNet.cells.filter (fun c => !isLoader c.spec) ++ (limited.zipIdx (spare + 8)).flatMap fun (b, q) => copyOf b q
+/-- The cells of `net` that stay, with the `more` ones and the copies. -/
+def unordered (more net : YosysModule) : List Cell :=
+  more.cells ++ net.cells.filter (fun c => !isLoader c.spec) ++ (limited.zipIdx (spare + 8)).flatMap fun (b, q) => copyOf net b q
 
 /-- The cells and the first values of the registers. -/
-def loose : YosysModule where
+def looseOf (more net : YosysModule) : YosysModule where
   name := "loose"
   ports := []
-  cells := unordered
-  inits := shakes.inits ++ quickNet.inits
+  cells := unordered more net
+  inits := more.inits ++ net.inits
+
+def loose : YosysModule := looseOf shakes quickNet
 
 set_option maxRecDepth 100000 in
 yosys_literal looseNet of loose
 
 attribute [implemented_by loose] looseNet
 
-theorem unordered_eq : looseNet.cells = unordered := by rw [looseNet.same]; rfl
+theorem unordered_eq : looseNet.cells = unordered shakes quickNet := by rw [looseNet.same]; rfl
 
 theorem loose_inits : looseNet.inits = shakes.inits ++ quickNet.inits := by rw [looseNet.same]; rfl
 

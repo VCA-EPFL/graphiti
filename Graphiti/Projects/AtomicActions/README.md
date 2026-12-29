@@ -206,6 +206,7 @@ instruction memory answers with two words, so the spec is `wide (generalized dev
 | `Dual/Quick.lean` | Another processor with two instructions in a cycle, drawn for 200 MHz. It needs memories that answer in the next cycle and never refuse (`Prompt`) |
 | `Dual/QuickRuns.lean` | Its theorems: `quick_correct`, and `quick_repeats` with its memories. For its routed chip see `Dual/QuickRouted.lean` below |
 | `Dual/Quick*.lean` | The proof: equations of the wires (`QuickLines`, `QuickSteps`, `QuickMoves`), queue and fetch (`QuickQueue`, `QuickFront`), registers and operands (`QuickFile`, `QuickReads`, `QuickKnown`, `QuickOperand`, `QuickWaits`), results (`QuickExecute`), the invariant (`QuickCycle`), one cycle (`QuickCorrect`) |
+| `Dual/Prefetch.lean` | `quick` with another way to guess jumps: a large table fills the small one ahead of time. `prefetch_correct` holds for all values that the large table may give. Its proof is the one of `quick`: `Quick.Has` says what a netlist needs for it |
 
 `Files.lean` has the last step before other tools: `Pipeline.file_correct` and `Dual.file_correct` say that the text
 `rtl.file` means a netlist, and that this netlist with its memories runs one instruction at a time.  `measure/export.lean` writes
@@ -258,12 +259,19 @@ Lake does not see a change of the data files (`.cells`, `.proof`): delete the `.
 | `Examples/Rv32/Dual/QuickPlaced.lean` | `quick_placed`: **the same for its placed and routed chip** |
 | `Lowering/Ranked.lean`, `Ecp5/PlacedRuns.lean` | `Placement.Live.runs`: the text of a routed chip has executions, for every state machine that is connected to its pads (what it gives in a cycle depends on its state only): no loop of gates, no wire with two drivers |
 | `Examples/Rv32/Dual/QuickProcessor.lean`, `QuickRouted.lean` | `quick_placed_correct`: **the routed chip of `quick`, seen from its pads, runs one instruction at a time**; `quick_placed_runs`: it has executions |
+| `Examples/Rv32/Columns.lean` | Memories of any size, one bit of the words at a time: `fixed_serves`, `column_serves`.  It does not matter which bits are together in a block memory |
+| `Examples/Rv32/Dual/PrefetchMapped.lean`, `PrefetchOnChip.lean`, `PrefetchPlaced.lean` | The same steps for `prefetch`, with 16 KB for the program and 16 KB for the data |
+| `Examples/Rv32/Dual/PrefetchRouted.lean` | `prefetch_placed_correct`, `prefetch_placed_runs`: **the theorems of `quick` for the routed chip of `prefetch`** |
 
 The program repeats every 4 KB.  The data memory has the first 4 KB.  At other addresses below `0x80000000`, a load gives any word and a store does nothing: the
 core also asks for words that it does not need, at any address, so the chip cannot refuse them.  The devices are from `0x80000000` on.
 
 In the chip of `quick` the data memory also repeats every 4 KB, below `0x80000000`.  Its checks take about 25 minutes of one core, and up to 17 GB each: build the files
 `QuickMapped/Part*.lean` two or three at a time.  They are not in `Lowering.lean`.
+
+In the chip of `prefetch` both memories repeat every 16 KB, and a pin of the data memory says that the address is one of a device.  The large table is a block memory in a form that
+`Ecp5/Blocks.lean` does not have, so the theorems let it give any values.  That is enough: a wrong guess costs cycles, and never changes a result.  The checks take as
+long as those of `quick`.
 
 `measure/` has the scripts that map these netlists to an ECP5, test them and time them.
 The skill `.agents/skills/ecp5-place-route` places and routes them: 150.6 MHz for this chip, against 120 to 132 MHz from nextpnr.

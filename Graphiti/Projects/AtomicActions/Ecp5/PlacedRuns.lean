@@ -193,6 +193,14 @@ theorem latch_ranked {rank : Nat → Nat} {s : Side} {word : List Wire} (h : s.o
       subst hr
       exact ⟨by simp, h.map fun _ _ e => by simpa using e, by simp⟩⟩
 
+theorem unknown_ranked {rank : Nat → Nat} {a : Side} {i : Wire} : Ranked rank (Memory.unknown a i) :=
+  ⟨rfl, by simp [shapes, Memory.unknown, AtomicActions.Lowering.now, AtomicActions.Lowering.gate?],
+    fun d hd => by simp [shapes, Memory.unknown, AtomicActions.Lowering.now, AtomicActions.Lowering.gate?] at hd,
+    fun r hr => by
+      simp only [Memory.unknown, reg?, Option.some.injEq] at hr
+      subst hr
+      exact ⟨by simp, List.nodup_range.map fun _ _ e => by simpa using e, by simp⟩⟩
+
 theorem slice_ranked {R : Table} {s : Slice} {o k : Nat} {c : Cell} (h : c ∈ s.cells o k) (g : gateLive R c = true) : Ranked R.read c := by
   have forms : (∃ t l y, c = lut t l y) ∨ (∃ h w i, c = Half.memory h w o i) ∨ ∃ r en i, c = Reg.cell r en o k i := by
     simp only [Slice.cells, widen, choose, List.mem_append, List.mem_map, List.mem_cons, List.not_mem_nil, or_false] at h
@@ -205,12 +213,14 @@ theorem slice_ranked {R : Table} {s : Slice} {o k : Nat} {c : Cell} (h : c ∈ s
 
 namespace Memory
 
-def width (m : Memory) : Nat := match m.form with | .one => 18 | _ => 36
+def width (m : Memory) : Nat := match m.form with | .one => 18 | .bytes => 9 | .nibbles => 4 | _ => 36
 
 /-- The wires with the word that was read last. -/
 def word (m : Memory) : List Wire :=
   match m.form with
   | .one => if m.registers then (List.range 18).map (m.inside + 2 + ·) else m.a.out
+  | .bytes => if m.registers then (List.range 9).map (m.inside + ·) else m.b.out.take 9
+  | .nibbles => (List.range 4).map (m.inside + 10 + ·)
   | _ => (if m.registers then (List.range 18).map (m.inside + ·) else m.a.out) ++ if m.registers then (List.range 18).map (m.inside + 18 + ·) else m.b.out
 
 /-- The cells around the memory: the enables, and the output registers. -/
@@ -218,26 +228,43 @@ def around (m : Memory) : List Cell :=
   match m.form with
   | .one => (((List.range 2).map (m.inside + ·)).zip m.a.addr).map (fun w => lut 0b10000000 [.net m.a.enable, .net m.a.write, .net w.2] w.1) ++
       if m.registers then [latch m.a m.word] else []
+  | .bytes => if m.registers then [latch { m.b with out := m.b.out.take 9 } m.word] else []
+  | .nibbles => let shown := if m.registers then (List.range 4).map (m.inside + 14 + ·) else m.a.out.take 4
+    [lut 0b00001000 [.net m.a.enable, .net m.a.write, .net (m.a.select.getD 0 0)] m.inside, unknown m.a m.inside] ++
+      ((List.range 4).map fun n => choose (m.inside + 10 + n) (m.inside + 2 + n) (m.inside + 1) (shown.getD n 0)) ++
+      if m.registers then [latch { m.a with out := m.a.out.take 4 } shown] else []
   | _ => if m.registers then [latch m.a ((List.range 18).map (m.inside + ·)), latch m.b ((List.range 18).map (m.inside + 18 + ·))] else []
 
 /-- What the memory itself is connected to. -/
-def places (m : Memory) : Nat := match m.form with | .one => 1024 | _ => 512
-def digits (m : Memory) : Nat := match m.form with | .one => 10 | _ => 9
-def groups (m : Memory) : Nat := match m.form with | .one => 2 | _ => 4
+def places (m : Memory) : Nat := match m.form with | .one => 1024 | .bytes => 2048 | .nibbles => 4096 | _ => 512
+def digits (m : Memory) : Nat := match m.form with | .one => 10 | .bytes => 11 | .nibbles => 12 | _ => 9
+def groups (m : Memory) : Nat := match m.form with | .one => 2 | .bytes => 1 | _ => 4
 def writer (m : Memory) : List MemWrPort :=
   match m.form with
   | .one => [port m.a.clk (m.a.addr.drop 4) m.a.data (lanes ((List.range 2).map (m.inside + ·)))]
+  | .nibbles => [port m.a.clk (m.a.addr.drop 2) (m.a.data.take 4) (List.replicate 4 (.net m.inside))]
   | _ => []
-def source (m : Memory) : Side := match m.form with | .one => m.a | _ => m.b
-def row (m : Memory) : List Wire := match m.form with | .one => m.a.addr.drop 4 | _ => m.b.addr.drop 5
+def source (m : Memory) : Side := match m.form with | .one | .nibbles => m.a | _ => m.b
+def row (m : Memory) : List Wire := match m.form with | .one => m.a.addr.drop 4 | .bytes => m.b.addr.drop 3 | .nibbles => m.a.addr.drop 2 | _ => m.b.addr.drop 5
+
+/-- What it holds at first, as a list for the cell. -/
+def first (contents : Contents) (m : Memory) : List (Nat × Nat × Bool) :=
+  match m.form with | .nibbles => smallStart (contents m.number) | _ => start (contents m.number) m.groups m.places
 
 def core (contents : Contents) (m : Memory) : Cell :=
-  ⟨"", .mem m.width m.places 0 m.digits (start (contents m.number) m.groups m.places) m.writer [reader m.source.clk m.source.enable m.row m.word]⟩
+  ⟨"", .mem m.width m.places 0 m.digits (m.first contents) m.writer [reader m.source.clk m.source.enable m.row m.word]⟩
 
 theorem cells_core {contents : Contents} {m : Memory} (h : m.form ≠ .two) : ∀ c ∈ m.cells contents, c ∈ m.around ∨ c = m.core contents := by
   obtain ⟨form, a, b, i, n, r⟩ := m
-  cases form <;> cases r <;>
-    simp_all [cells, one, fixed, around, core, word, width, places, digits, groups, writer, source, row, or_comm, or_assoc]
+  cases form
+  case nibbles =>
+    intro c hc
+    simp only [cells, nibbles, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc
+    simp only [around, List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
+    rcases hc with ((hc | hc | hc) | hc) | hc
+    exacts [.inl (.inl (.inl (.inl hc))), .inl (.inl (.inl (.inr hc))), .inr hc, .inl (.inl (.inr hc)), .inl (.inr hc)]
+  all_goals cases r <;>
+    simp_all [cells, one, fixed, bytes, around, core, first, word, width, places, digits, groups, writer, source, row, or_comm, or_assoc]
 
 /-- What a memory contains, and the word that was read last. -/
 abbrev State := (Nat → Nat → Bool) × (Nat → Bool)
@@ -250,7 +277,10 @@ theorem array_bits {w : Nat} (x : MemArray w) : array w (fun a k => (x a).getLsb
   intro k hk
   simp [array, hk]
 
-def begin (contents : Contents) (m : Memory) : State := (fun a k => contents m.number (m.groups * a + k / 9) (k % 9), fun _ => false)
+def begin (contents : Contents) (m : Memory) : State :=
+  (fun a k => match m.form with
+    | .nibbles => contents m.number (a / 2) (4 * (a % 2) + k)
+    | _ => contents m.number (m.groups * a + k / 9) (k % 9), fun _ => false)
 
 def next (m : Memory) (s : State) (σ : Nets) : State :=
   let x := array m.width s.1
@@ -260,14 +290,15 @@ def next (m : Memory) (s : State) (σ : Nets) : State :=
 /-- **A run of these states is a run of the memory.** -/
 theorem core_valid {contents : Contents} {m : Memory} {env : NetEnv} {s : Nat → State} (h₀ : s 0 = m.begin contents) (step : ∀ t, s (t + 1) = m.next (s t) (env t))
     (shows : ∀ t, evalBitsW env t m.width (m.word.map .net) = BitVec.ofFnLE fun k : Fin m.width => (s t).2 k) : cellValid env (m.core contents) := by
-  have words : m.width = 9 * m.groups := by unfold width groups; split <;> rfl
   have contained : ∀ t, array m.width (s (t + 1)).1 = applyMemWrites 0 m.places m.width m.digits env t m.writer (array m.width (s t).1) := fun t => by
     rw [step, AtomicActions.Lowering.applyMemWrites_env]
     exact array_bits _
   refine ⟨fun t => array m.width (s t).1, ?_, contained, ?_⟩
-  · simp only [start, List.mem_flatMap, List.mem_map, List.mem_range, forall_exists_index, and_imp]
-    rintro _ a ha i hi rfl
-    simp [h₀, begin, array, words, hi]
+  · have words : m.form ≠ .nibbles → m.width = 9 * m.groups := by unfold width groups; split <;> simp_all
+    have small : m.form = .nibbles → m.width = 4 := fun e => by simp [width, e]
+    unfold first
+    split <;> simp only [start, smallStart, List.mem_flatMap, List.mem_map, List.mem_range, forall_exists_index, and_imp] <;> rintro _ a ha i hi rfl <;>
+      simp_all [begin, array]
   · simp only [List.mem_singleton, forall_eq, memReadPortValid, reader, ite_true, List.not_mem_nil, false_implies, implies_true, true_and, readPortMemView,
       List.all_cons, List.all_nil, Bool.not_false, Bool.and_true, Bool.false_eq_true, ite_false]
     intro t
@@ -454,6 +485,14 @@ theorem Live.ranked : ∀ c ∈ p.gates h.circuit, Ranked R.read c := by
     have g := g c hc
     unfold Memory.around at hc
     split at hc <;> split at hc <;> simp only [List.mem_append, List.mem_map, List.mem_cons, List.not_mem_nil, or_false] at hc
+    rotate_left 2
+    · obtain rfl := hc
+      exact latch_ranked (b.sublist (List.take_sublist ..))
+    · rcases hc with ((rfl | rfl) | ⟨x, -, rfl⟩) | rfl
+      exacts [lut_ranked g, unknown_ranked, lut_ranked g, latch_ranked (a.sublist (List.take_sublist ..))]
+    · rcases hc with (rfl | rfl) | ⟨x, -, rfl⟩
+      exacts [lut_ranked g, unknown_ranked, lut_ranked g]
+    rotate_left
     · rcases hc with ⟨x, -, rfl⟩ | rfl
       exacts [lut_ranked g, latch_ranked a]
     · obtain ⟨x, -, rfl⟩ := hc

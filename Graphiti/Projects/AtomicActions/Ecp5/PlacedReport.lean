@@ -107,7 +107,9 @@ def faults (chip : Chip) (name : Nat → String) (most : Nat := 5) : List String
     | none => [s!"block memory {n}: a pin that has to be constant is not, or its form is not known (does the text have its constants?)"]
     | some m => if blockFits p.table p.wires m b then [] else
       let l := match b with
-        | .rom _ c e a _ r => lists <| [("CLK", [c], [m.b.clk]), ("CE", [e], [m.b.enable]), ("address ", a, m.b.addr.drop 5)] ++ r.toList.map fun r => ("OCE", [r, r], [m.a.load, m.b.load])
+        | .rom _ c e a _ r => if m.form matches .bytes then lists <| [("CLK", [c], [m.b.clk]), ("CE", [e], [m.b.enable]), ("address ", a, m.b.addr.drop 3)] ++ r.toList.map fun r => ("OCE", [r], [m.b.load])
+          else lists <| [("CLK", [c], [m.b.clk]), ("CE", [e], [m.b.enable]), ("address ", a, m.b.addr.drop 5)] ++ r.toList.map fun r => ("OCE", [r, r], [m.a.load, m.b.load])
+        | .nibble _ c e w o a d _ r => lists <| [("CLK", [c], [m.a.clk]), ("CE", [e], [m.a.enable]), ("WE", [w], [m.a.write]), ("CS", [o], [m.a.select.getD 0 0]), ("address ", a, m.a.addr.drop 2), ("data ", d, m.a.data)] ++ r.toList.map fun r => ("OCE", [r], [m.a.load])
         | .ram _ c e w l a d _ r => lists <| [("CLK", [c], [m.a.clk]), ("CE", [e], [m.a.enable]), ("WE", [w], [m.a.write]), ("lane ", l, m.a.addr.take 2), ("address ", a, m.a.addr.drop 4), ("data ", d, m.a.data)] ++ r.toList.map fun r => ("OCE", [r], [m.a.load])
       (if l.isEmpty then ["its form or its outputs differ"] else l).map (s!"block memory {n}: " ++ ·)
   let clocks := (ticks.flatMap (·.get) ++ (p.memories.flatMap (·.clocks)).filter (!p.clockFits ·)).map fun w => s!"the clock pin {place w} does not have the clock"

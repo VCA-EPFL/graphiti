@@ -431,13 +431,19 @@ def fresh : List Line := values ++ told ++ others ++ arrive' ++ places' ++ prede
 def isTable : Line → Bool
   | .ram (aw := a) (w := v) .. => (a, v) = (5, 32) || (a, v) = (4, 36) || (a, v) = (7, 1) || (a, v) = (7, 2)
   | _ => false
-def lines : List Line :=
+/-- The lines before the tables that guess, and those behind them. -/
+def before : List Line :=
   let news := fresh.map Line.key
-  values ++ old (gone ++ news ++ [got, got + 1, 4800 + 108] ++ [netOf' put0, netOf' putA, netOf' putB] ++ [opA0, opB0, opC0, opA1, opB1].flatMap (fun n => (List.range 6).flatMap fun k => (List.range 4).map (netOf' (high (n + 3720)) + 4 * k + ·))) (Fast.lines.filter (fun l => !isTable l)) ++ guesses.filter (·.key = 0) ++ banks ++ fresh.drop values.length
+  values ++ old (gone ++ news ++ [got, got + 1, 4800 + 108] ++ [netOf' put0, netOf' putA, netOf' putB] ++ [opA0, opB0, opC0, opA1, opB1].flatMap (fun n => (List.range 6).flatMap fun k => (List.range 4).map (netOf' (high (n + 3720)) + 4 * k + ·))) (Fast.lines.filter (fun l => !isTable l))
+def behind : List Line := banks ++ fresh.drop values.length
+
+/-- **All lines but the tables that guess.**  The proof needs only these: whatever a table answers, a wrong guess is found.  So it holds for each netlist
+that has them (`Has`). -/
+def lines : List Line := before ++ behind
 
 end Quick
 
-def quick : YosysModule := { netlist "rv32i_dual_quick" [] Quick.lines 20000 with ports := rtl.ports }
+def quick : YosysModule := { netlist "rv32i_dual_quick" [] (Quick.before ++ Quick.guesses.filter (·.key = 0) ++ Quick.behind) 20000 with ports := rtl.ports }
 
 
 end Graphiti.AtomicActions.Rv32.Dual

@@ -30,7 +30,17 @@ def BlockRam.parts : BlockRam → List (String × J) × List (String × List Bit
         (List.range 14).map (fun k => (s!"ADA{k}", if k < 2 then at' lanes k else if k < 4 then [.zero] else at' addr (k - 4))) ++
         (List.range 18).map (fun k => (s!"DIA{k}", at' di k)),
       (List.range 18).map fun k => (s!"DOA{k}", at' out k))
-  | .rom init clk ce addr out load =>
+  | .nibble init clk ce we off addr di out load =>
+    let at' := fun (l : List Bit) k => [l.getD k .zero]
+    (width 4 4 load ++ initLines (fun a k => k % 9 < 8 && init (4 * a + 2 * (k / 9) + k % 9 / 4) (k % 9 % 4)),
+      (side "A" clk ce we load).map (fun p => if p.1 = "CSA0" then (p.1, [off]) else p) ++ side "B" .zero .zero .zero none ++
+        (List.range 12).map (fun k => (s!"ADA{k + 2}", at' addr k)) ++ (List.range 4).map (fun k => (s!"DIA{k}", at' di k)),
+      (List.range 4).map fun k => (s!"DOA{k}", at' out k))
+  | .rom init clk ce addr out load => if addr.length = 11 then
+    (width 9 9 load ++ initLines fun a k => init (2 * a + k / 9) (k % 9),
+      side "A" .zero .zero .zero none ++ side "B" clk ce .zero load ++ (List.range 11).map (fun k => (s!"ADB{k + 3}", [addr.getD k .zero])),
+      (List.range out.length).map fun k => (s!"DOB{k}", [out.getD k .zero]))
+  else
     (width 36 36 load ++ initLines fun a k => init (a / 2) (18 * (a % 2) + k),
       side "A" (load.elim .zero fun _ => clk) .zero .zero load ++ side "B" clk ce .zero load ++
         (List.range 14).map (fun k => (s!"ADB{k}", if k < 5 then [.zero] else [addr.getD (k - 5) .zero])),

@@ -354,11 +354,18 @@ def blockFits (m : Memory) : AtomicActions.Ecp5.BlockRam → Bool
   | .rom _ clk ce addr out load => match m.form with
     | .fixed => addr.length.beq 9 && out.length.ble 36 && pinsFit T wires [m.b.clk, m.b.enable] [clk, ce] && pinsFit T wires (m.b.addr.drop 5) addr &&
         outsFit wires (m.a.out ++ m.b.out) out && m.a.out.length.beq 18 && m.b.out.length.beq 18 && loadFits T wires m load [m.a.load, m.b.load]
+    | .bytes => addr.length.beq 11 && out.length.ble 9 && pinsFit T wires [m.b.clk, m.b.enable] [clk, ce] && pinsFit T wires (m.b.addr.drop 3) addr &&
+        outsFit wires (m.b.out.take 9) out && m.b.out.length.beq 18 && loadFits T wires m load [m.b.load]
     | _ => false
   | .ram _ clk ce we lanes addr di out load => match m.form with
     | .one => lanes.length.beq 2 && addr.length.beq 10 && di.length.beq 18 && out.length.ble 18 && pinsFit T wires [m.a.clk, m.a.enable, m.a.write] [clk, ce, we] &&
         pinsFit T wires (m.a.addr.take 2) lanes && pinsFit T wires (m.a.addr.drop 4) addr && pinsFit T wires m.a.data di && outsFit wires m.a.out out &&
         m.a.out.length.beq 18 && loadFits T wires m load [m.a.load]
+    | _ => false
+  | .nibble _ clk ce we off addr di out load => match m.form with
+    | .nibbles => addr.length.beq 12 && di.length.beq 4 && out.length.ble 4 && pinsFit T wires [m.a.clk, m.a.enable, m.a.write, m.a.select.getD 0 0] [clk, ce, we, off] &&
+        pinsFit T wires (m.a.addr.drop 2) addr && pinsFit T wires (m.a.data.take 4) di && outsFit wires (m.a.out.take 4) out && m.a.out.length.beq 18 &&
+        loadFits T wires m load [m.a.load]
     | _ => false
 
 end

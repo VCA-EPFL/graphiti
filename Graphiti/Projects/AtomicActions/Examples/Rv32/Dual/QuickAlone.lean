@@ -62,13 +62,22 @@ def layersOf (cells : List Cell) : List Nat := Id.run do
         if out[i]! ≤ out[j]! then out := out.set! i (out[j]! + 1); change := true
   return out.toList
 
+/-- The cells of `layer k` for `n` numbers `k`. -/
+def layersAt (layers : List Nat) (cells : List Cell) (k n : Nat) : List Cell := (List.range n).flatMap fun i => layer (k + i) layers cells
+
+/-- Each cell has a layer below `n`. -/
+def fitsIn (layers : List Nat) (cells : List Cell) (n : Nat) : Bool := layers.length.beq cells.length && layers.all (Nat.blt · n)
+
+theorem mem_layers {layers : List Nat} {cells : List Cell} {n : Nat} (fit : fitsIn layers cells n = true) {c : Cell} (h : c ∈ cells) :
+    ∃ k < n, ∀ a m, a ≤ k → k < a + m → c ∈ layersAt layers cells a m := by
+  simp only [fitsIn, Bool.and_eq_true, Nat.beq_eq, List.all_eq_true, Nat.blt_eq] at fit
+  obtain ⟨k, hk, m⟩ := mem_layer fit.1 h
+  exact ⟨k, fit.2 k hk, fun a m _ _ => List.mem_flatMap.mpr ⟨k - a, by grind, by grind⟩⟩
+
 /-! ## The netlist -/
 
 /-- The layer of each cell. -/
 def layers : List Nat := computed% layersOf looseNet.cells
-
-/-- The cells of `layer k` for `n` numbers `k`. -/
-def layersAt (k n : Nat) : List Cell := (List.range n).flatMap fun i => layer (k + i) layers looseNet.cells
 
 /-- `unused` has the outputs of the data memory that nothing reads.  The chip has other values than `quick` in one register, and `ghost` brings them in. -/
 def aloneInputs : List Port :=
@@ -90,23 +99,26 @@ def alonePorts : List Port :=
       ⟨"ram_enable", .output, [.net (spare + 2)]⟩, ⟨"ram_write", .output, wiresOf dreqW⟩, ⟨"ram_lanes", .output, wiresOf dreqS⟩,
       ⟨"ram_address", .output, ((wiresOf dreqA).drop 2).take 10⟩, ⟨"ram_data", .output, wiresOf dreqD⟩, ⟨"ram_load", .output, wiresOf moves⟩]
 
+/-- Some layers of `alone`. -/
+def partOf (k n : Nat) : List Cell := layersAt layers looseNet.cells k n
+
 /-- What `alone` is.  In `alone`, all is computed. -/
 def ordered : YosysModule where
   name := "quick_alone"
   ports := alonePorts
-  cells := layersAt 0 1 ++ layersAt 1 1 ++ layersAt 2 2 ++ layersAt 4 10
+  cells := partOf 0 1 ++ partOf 1 1 ++ partOf 2 2 ++ partOf 4 10
   inits := looseNet.inits
 
 -- the kernel compares these lists with the ones above; one list alone would be too long
-noncomputable def cells0 : List Cell := computed% layersAt 0 1
-noncomputable def cells1 : List Cell := computed% layersAt 1 1
-noncomputable def cells2 : List Cell := computed% layersAt 2 2
-noncomputable def cells4 : List Cell := computed% layersAt 4 10
+noncomputable def cells0 : List Cell := computed% partOf 0 1
+noncomputable def cells1 : List Cell := computed% partOf 1 1
+noncomputable def cells2 : List Cell := computed% partOf 2 2
+noncomputable def cells4 : List Cell := computed% partOf 4 10
 
-theorem cells0_eq : cells0 = layersAt 0 1 := by decide +kernel
-theorem cells1_eq : cells1 = layersAt 1 1 := by decide +kernel
-theorem cells2_eq : cells2 = layersAt 2 2 := by decide +kernel
-theorem cells4_eq : cells4 = layersAt 4 10 := by decide +kernel
+theorem cells0_eq : cells0 = partOf 0 1 := by decide +kernel
+theorem cells1_eq : cells1 = partOf 1 1 := by decide +kernel
+theorem cells2_eq : cells2 = partOf 2 2 := by decide +kernel
+theorem cells4_eq : cells4 = partOf 4 10 := by decide +kernel
 
 @[implemented_by ordered]
 noncomputable def alone : YosysModule where
@@ -115,18 +127,15 @@ noncomputable def alone : YosysModule where
   cells := cells0 ++ cells1 ++ cells2 ++ cells4
   inits := looseNet.inits
 
-theorem alone_cells : alone.cells = layersAt 0 1 ++ layersAt 1 1 ++ layersAt 2 2 ++ layersAt 4 10 := by
+theorem alone_cells : alone.cells = partOf 0 1 ++ partOf 1 1 ++ partOf 2 2 ++ partOf 4 10 := by
   rw [← cells0_eq, ← cells1_eq, ← cells2_eq, ← cells4_eq]
   rfl
 
-theorem layers_fit : (layers.length.beq looseNet.cells.length && layers.all (Nat.blt · 14)) = true := by decide +kernel
+theorem layers_fit : fitsIn layers looseNet.cells 14 = true := by decide +kernel
 
-theorem mem_alone {c : Cell} (h : c ∈ unordered) : c ∈ alone.cells := by
-  have fit := layers_fit
-  simp only [Bool.and_eq_true, Nat.beq_eq, List.all_eq_true, Nat.blt_eq] at fit
-  obtain ⟨k, hk, m⟩ := mem_layer fit.1 (unordered_eq ▸ h)
-  have small := fit.2 k hk
-  have at_ : ∀ a n, a ≤ k → k < a + n → c ∈ layersAt a n := fun a n _ _ => List.mem_flatMap.mpr ⟨k - a, by grind, by grind⟩
+theorem mem_alone {c : Cell} (h : c ∈ unordered shakes quickNet) : c ∈ alone.cells := by
+  obtain ⟨k, small, m⟩ := mem_layers layers_fit (unordered_eq ▸ h)
+  have m : ∀ a n, a ≤ k → k < a + n → c ∈ partOf a n := m
   simp only [alone_cells, List.mem_append]
   grind
 

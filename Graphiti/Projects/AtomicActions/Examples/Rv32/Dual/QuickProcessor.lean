@@ -31,11 +31,11 @@ theorem first_wire {env : NetEnv} {t : Nat} {l : List Bit} : evalBitsW env t 1 [
 
 /-- **The memories of the chip are quick, and they do what memories do.** -/
 theorem OnMemories.quick {rom : Nat → Word} {data : Mem} {env : NetEnv} (m : OnMemories rom data env) :
-    (Quick.withQuick (repeated rom) data (fun _ => true) around).init_state env := by
+    (Quick.withQuick Dual.quick (repeated rom) data (fun _ => true) around).init_state env := by
   have imem : Serves (repeated rom) (fun t => (traffic (pins.view Dual.quick env t)).fetches) fun t => (traffic (pins.view Dual.quick env t)).insns := by
     simp only [traffic, Pinout.view, pins, YosysModule.portSig, moves_bits, apply_ite (List.flatMap _), List.flatMap_cons, List.flatMap_nil,
       List.append_nil, List.cons_append, List.nil_append]
-    exact program_serves m.fetches m.program (Quick.aligned' m.logic)
+    exact program_serves m.fetches m.program (Quick.aligned' Quick.quick_has m.logic)
   have dmem : Serves data (fun t => (traffic (pins.view Dual.quick env t)).asks) (fun t => (traffic (pins.view Dual.quick env t)).words) (cut := around) := by
     simp only [traffic, Pinout.view, pins, YosysModule.portSig, moves_bits, readReq, String.reduceAppend, wire_on, Bool.decide_eq_true]
     exact dataMemory_repeats m.loads m.memory
@@ -48,7 +48,7 @@ theorem OnMemories.quick {rom : Nat → Word} {data : Mem} {env : NetEnv} (m : O
 theorem on_memories_correct (rom : Nat → Word) (data : Mem) : { circuit Dual.quick board with init_state := OnMemories rom data } ⊑_sync
     downliftRV (system (simple dev) (repeated rom) data (fun _ => true) around).toModule := by
   rw [board_devices]
-  exact syncRefines_trans (circuit_refines fun env m => ⟨env, m.quick, rfl⟩) (Quick.quick_repeats rom data)
+  exact syncRefines_trans (circuit_refines fun env m => ⟨env, m.quick, rfl⟩) (Quick.quick_repeats Quick.quick_has rom data)
 
 end Graphiti.AtomicActions.Rv32.Dual
 

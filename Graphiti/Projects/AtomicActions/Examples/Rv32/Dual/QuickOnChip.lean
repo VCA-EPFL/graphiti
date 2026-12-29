@@ -45,23 +45,27 @@ structure OnMemories (rom : Nat → Word) (data : Mem) (env : NetEnv) : Prop whe
 /-- The ports that the mapped netlist has. -/
 def shared : List String := pads ++ ["rom_enable", "rom_address", "rom_load", "words", "ram_enable", "ram_write", "ram_lanes", "ram_address", "ram_data", "ram_load", "loaded"]
 
-/-- The mapped netlist has the values of `alone` at its ports, whatever is inside the memories. -/
-def Logic (core : Netlist) : Prop := ∀ env, core.valid env → ∀ free : String → (w : Nat) → BVSignal w, ∃ env', alone.valid env' ∧
-  (∀ s ∈ shared, ∀ t w, evalBitsW env' t w (alone.portBits s) = evalBitsW env t w (core.shell.portBits s)) ∧
-  ∀ s ∈ insides, ∀ t, evalBitsW env' t (alone.portBits s).length (alone.portBits s) = free s _ t
+/-- The mapped netlist `core` has the values of `gold` at the ports `shared`, whatever comes in at `insides`. -/
+def Logic (gold : YosysModule) (shared insides : List String) (core : Netlist) : Prop := ∀ env, core.valid env → ∀ free : String → (w : Nat) → BVSignal w,
+  ∃ env', gold.valid env' ∧
+  (∀ s ∈ shared, ∀ t w, evalBitsW env' t w (gold.portBits s) = evalBitsW env t w (core.shell.portBits s)) ∧
+  ∀ s ∈ insides, ∀ t, evalBitsW env' t (gold.portBits s).length (gold.portBits s) = free s _ t
 
-theorem Logic.of {core : Netlist} {orders more PG PM A G Q R₀ R links guards ties masks rams}
-    (c : Realized alone (core.turn orders) more PG PM A G Q R₀ R links guards ties masks rams)
+/-- `insides` are ports. -/
+def arePorts (gold : YosysModule) (insides : List String) : Bool := insides.all fun s => gold.ports.any fun p => p.name == s && decide (gold.portBits s = p.bits)
+
+theorem Logic.of {gold : YosysModule} {shared insides : List String} {core : Netlist} {orders more PG PM A G Q R₀ R links guards ties masks rams}
+    (c : Realized gold (core.turn orders) more PG PM A G Q R₀ R links guards ties masks rams) (once : gold.onePass = true) (ports : arePorts gold insides = true)
     (has : (shared.all fun s => core.ports.any fun p => p.name == s) = true) (not : (insides.all fun s => core.ports.all fun p => p.name != s) = true)
-    (apart : (insides.all fun s => !(ties.map Prod.fst).contains s) = true) : Logic core := by
+    (apart : (insides.all fun s => !(ties.map Prod.fst).contains s) = true) : Logic gold shared insides core := by
   intro env h free
-  obtain ⟨env', valid, same, given⟩ := realized c (wellFormed_of_onePass onePass) (Netlist.turn_valid orders h) free
+  obtain ⟨env', valid, same, given⟩ := realized c (wellFormed_of_onePass once) (Netlist.turn_valid orders h) free
   refine ⟨env', valid, fun s hs => ?_, fun s hs => ?_⟩
   · have := List.all_eq_true.mp has s hs
     simp only [List.any_eq_true, beq_iff_eq] at this
     obtain ⟨p, hp, rfl⟩ := this
     exact same p hp
-  · have := List.all_eq_true.mp insides_ports s hs
+  · have := List.all_eq_true.mp ports s hs
     have a := List.all_eq_true.mp apart s hs
     have n := List.all_eq_true.mp not s hs
     simp only [List.any_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, List.all_eq_true, bne_iff_ne] at this n
@@ -164,7 +168,7 @@ theorem bits_of_word {l l' : List Bit} (h : ∀ t w, evalBitsW env' t w l' = eva
 end
 
 /-- **The chip runs `quick` with its memories**, with the same values at the pins. -/
-theorem Logic.runs_on_chip {core : Netlist} (h : Logic core) {rom : Nat → Word} {data : Mem} {idle : List Bit} {env : NetEnv}
+theorem Logic.runs_on_chip {core : Netlist} (h : Logic alone shared insides core) {rom : Nat → Word} {data : Mem} {idle : List Bit} {env : NetEnv}
     (v : (quickChip core rom data idle).valid env) :
     ∃ env', OnMemories rom data env' ∧ ∀ s ∈ pads, ∀ t w, evalBitsW env' t w (quick.portBits s) = evalBitsW env t w (core.shell.portBits s) := by
   obtain ⟨c, b⟩ := v
@@ -310,18 +314,24 @@ theorem pads_ports {l : List Port} {s : String} (h : s ∈ pads) : (l.filter fun
   funext p
   by_cases e : p.name = s <;> simp_all
 
-/-- The same, as a refinement: what happens at the pins of the chip happens at the ports of `quick` with its memories. -/
-theorem Logic.chip_refines {core : Netlist} (h : Logic core) (rom : Nat → Word) (data : Mem) (idle : List Bit) :
-    { circuit (quickChip core rom data idle).logic.shell board with init_state := (quickChip core rom data idle).valid } ⊑_sync
-      { circuit quick board with init_state := OnMemories rom data } := by
+/-- If each execution of the chip has one of `net` with the same values at the pins, the chip refines `net`. -/
+theorem pads_refine {net : YosysModule} {chip : Chip} {core : Netlist} {ok : NetEnv → Prop} (ports : chip.logic.ports = core.ports.filter fun p => p.name ∈ pads)
+    (h : ∀ env, chip.valid env → ∃ env', ok env' ∧ ∀ s ∈ pads, ∀ t w, evalBitsW env' t w (net.portBits s) = evalBitsW env t w (core.shell.portBits s)) :
+    { circuit chip.logic.shell board with init_state := chip.valid } ⊑_sync { circuit net board with init_state := ok } := by
   refine circuit_refines fun env v => ?_
-  obtain ⟨env', m, e⟩ := h.runs_on_chip v
+  obtain ⟨env', m, e⟩ := h env v
   refine ⟨env', m, funext fun t => ?_⟩
-  have same : ∀ s ∈ pads, ∀ w, (quickChip core rom data idle).logic.shell.portSig env s w t = quick.portSig env' s w t := fun s hs w => by
+  have same : ∀ s ∈ pads, ∀ w, chip.logic.shell.portSig env s w t = net.portSig env' s w t := fun s hs w => by
     rw [YosysModule.portSig, YosysModule.portSig, e s hs]
-    simp only [YosysModule.portBits, YosysModule.findPort?, Netlist.shell, quickChip, pads_ports hs]
+    simp only [YosysModule.portBits, YosysModule.findPort?, Netlist.shell, ports, pads_ports hs]
   simp only [pads, List.forall_mem_cons] at same
   simp only [Pinout.view, board, readReq, String.reduceAppend, same]
+
+/-- The same, as a refinement: what happens at the pins of the chip happens at the ports of `quick` with its memories. -/
+theorem Logic.chip_refines {core : Netlist} (h : Logic alone shared insides core) (rom : Nat → Word) (data : Mem) (idle : List Bit) :
+    { circuit (quickChip core rom data idle).logic.shell board with init_state := (quickChip core rom data idle).valid } ⊑_sync
+      { circuit quick board with init_state := OnMemories rom data } :=
+  pads_refine rfl fun _ => h.runs_on_chip
 
 end Graphiti.AtomicActions.Rv32.Dual
 
