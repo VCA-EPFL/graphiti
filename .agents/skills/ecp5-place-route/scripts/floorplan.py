@@ -142,13 +142,18 @@ def place(chip, plan, tiles, out):
     print(f'{moved / len(at):.2f} tiles from the plan, on average')
     open(out, 'w').writelines('%d %d %d %d\n' % tuple(c[:4]) for c in C)
 
-def slow(chip, wires, best, many):
+def fastest(chip, wires, best):
+    "the time of the best wire for each input, for these places"
     f = open(best, 'rb'); m = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ); nt = struct.unpack_from('i', m)[0]; table = {m[8 + 8 * i:16 + 8 * i].rstrip(b'\0').decode(): i for i in range(nt)}; wid = {w: i for i, w in enumerate(wires)}
     def low(i):
         if chip.inside(i): return 0
         _, o, _, _, x, y, _, t, _ = chip.ins[i]; _, _, ox, oy, w = chip.outs[o]; dx, dy = ox - x, oy - y; far = 300 + 40 * (abs(dx) + abs(dy))
         if t not in table or max(abs(dx), abs(dy)) > 20: return far
         v = struct.unpack_from('f', m, 8 + 8 * nt + 4 * (((table[t] * len(wires) + wid[w]) * 41 + dy + 20) * 41 + dx + 20))[0]; return 1.08 * v + 4 * min(12, len(chip.sinks[o])) if v < 9000 else far
+    return low
+
+def slow(chip, wires, best, many):
+    low = fastest(chip, wires, best)
     T = chip.times([low(i) for i in range(len(chip.ins))]); words = collections.defaultdict(list); print(f'{T:.0f} ps')
     for i, p in enumerate(chip.ins):
         if p[2] >= 0: words[chip.register.get(p[0], ('memory' if chip.cells[p[0]][0] == BLOCK else 'write',))[0]].append((chip.arrive[p[1]] + chip.d[i] + p[2], i))

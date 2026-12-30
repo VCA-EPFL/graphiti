@@ -24,6 +24,7 @@ def honest(js,sdf,as_np=False,show=False,full=False):
                 w=f"X{g[0][0]}/Y{g[0][1]}/{g[0][2]}"
                 if w not in up: w=[k for k in up if k.startswith(f"X{g[0][0]}/Y{g[0][1]}/")][0] if g[3] else None
                 if w is None: raise Exception((n,p,g))
+                if n in N.mult: w=max([w]+[u for u,_ in g[3] if u in up],key=D)      # up to the pin itself
                 d[n,p]=D(w)
     # longest path
     sys.setrecursionlimit(100000); arr={}; rev=collections.defaultdict(list)

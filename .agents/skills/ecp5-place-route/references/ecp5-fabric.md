@@ -88,7 +88,10 @@ From a register to a table, in ps: best / middle over all pins.
 | 32 to 63 readers | 724 | 958 | 1088 | 1272 | 1624 | 2097 |
 | more | 750 | 970 | 1063 | 1322 | 1636 | 1866 |
 
-There are wires of 1, 2 and 6 tiles, and no diagonal ones. So 6 tiles along a row cost little more than 3: data goes along rows. Rows of block memories and multipliers are 12 rows apart.
+There are wires of 1, 2 and 6 tiles, and no diagonal ones. So 6 tiles along a row cost little more than 3: data goes along rows. Every 12 rows there is a row of block memories or multipliers.
+
+**Full wiring costs more than distance.** In the processor at 197 MHz, up to 89 % of the wires of 2 and 6 tiles were used in the middle of the datapath, and the slowest
+paths were detours there.
 
 ## Fan-out
 
@@ -113,12 +116,30 @@ There is no step at which a wire becomes slow by itself: each input adds about 2
 | without the output register | 4.10 to 4.26 ns | 192 to 202 MHz: one wire, no gate, the register at most 3 tiles away |
 | with it | 0.72 to 0.74 ns (a register of a slice: 0.40) | 439 to 623 MHz, before the ceiling above |
 
-- They stand only in some rows (10, 22, 34, 46, ...), and these rows have no slices: **11 rows of logic between two rows of memories** is the height of a block of a floorplan.
+- On the 85F they stand only in the rows 22, 46, 70 and 82; the multipliers are in 10, 34 and 58. None of these rows has slices, so **11 rows of logic between two of them** is the height of a
+  block of a floorplan. Two rows of memories are 24 rows apart: a word that must arrive in one cycle needs all its memories in one row.
+- **Sizes**: 512 x 36, 1024 x 18, 2048 x 9, 4096 x 4. The narrow ones make a larger memory without a multiplexer behind it.
+- **The narrow ones have no enable for each byte.** Put only bits of one byte into a block, and use its write enable. One more condition that comes late,
+  such as "the address is not a device" (bit 31), goes to a pin that selects the memory (`CS`), without a gate.
+- **`CSDECODE` and `WID` are reversed in the text of the chip**: the lowest digit first. All zeros and all ones hide a mistake here.
 - `OCE` is the enable of the output register. The guide (FPGA-TN-02204) calls it the "clock enable for the output clock", but does not say that it works while `CE` is 0. **Not tested on a chip.**
   A design that takes a word without a new request depends on it: simulate both readings.
 - A port without a clock keeps `OCE` at 0; otherwise nextpnr writes a timing check for the wrong edge.
 - A bypass that Yosys puts behind a memory, for a word that is read and written at once, is a gate on the slowest wire of the chip. `(* no_rw_check *)` removes it if this never happens.
 - Two memories at one place are not refused by `floorplan.py`. The router then ends with the same few conflicts for ever.
+
+## Multipliers (`MULT18X18D`)
+
+- Grade 8, only the middle register used (`REG_PIPELINE_CLK CLK0`, the others `NONE`): operands must be there 1,985 ps before the edge, the enable 210 ps, and the product comes 1,113 ps after it.
+  So half a cycle is left before the block and most of one after it: enough for a 32 x 32 product from four blocks at 200 MHz, with the sums in the second cycle.
+- **nextpnr has no times for this form.** It counts the block as if it had no register (3,066 ps from operand to product). `netlist.py` takes the times from the database, so trust `crit` and `slow`, not nextpnr's report.
+- Each pin has one fixed way to the ordinary wires. They are in `scripts/multiplier_pins.json`, read off a small design that nextpnr routed.
+- For signed and unsigned operands in one block, put the operand at the top pins and switch `SIGNEDA` and `SIGNEDB`. The top bit of the product is a sign bit only if an operand is signed.
+
+## Carry chains
+
+- nextpnr adds a cell in front of a chain whose carry comes from a register, and one behind it if the last carry is read. Leave two places free there, or the drawing collides with them.
+- Write a last carry that nobody reads as `"COUT": ["x"]`. With `"COUT": []` nextpnr crashes while it packs, without a message.
 
 # Design for a clock
 

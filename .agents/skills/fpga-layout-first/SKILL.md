@@ -49,6 +49,7 @@ each output the time that the neighbour still needs. Say what is inside when you
 | too slow with 450 ps for each wire | the netlist of the unit: a level less, a late signal on the last gate |
 | the logic allows it, the routed unit does not reach it, one path is worst | that path: its cells, its readers, its place |
 | the same, but many unrelated paths are equally slow | the architecture. The unit is at its limit; more placing gives 1 to 3 % |
+| the routed wires are much slower than the best ones for the same places | full wiring: move single cells of the slow paths a few tiles and route only their wires again. That gave 4.7 % after the router alone had stopped |
 | several starts of the search end at the same number | a path, not the placement |
 | the search moves cells far from your plan | the plan: it forgot what these cells are connected to |
 | the units are fast, together they are not | the contracts: add up, for each signal that crosses, the time before the border and the time after it. More than a cycle: move the border |

@@ -1,8 +1,11 @@
 // route FABRIC BEST NETLIST OUT [GROWTH] [REPAIRS]
 // route FABRIC BEST NETLIST OUT from ROUTES GOAL SECONDS SEED
+// route FABRIC BEST NETLIST OUT mix ROUTES GOAL SECONDS SEED [GROWTH]
 // Routes a placed design.  First all nets, each on the best wires for it, even if another net has them; then the nets that share a wire find another way, while shared wires cost more
 // and more (negotiated congestion).  A net on a long path looks for the fastest way, another one for wires that are not rare.  At the end, slow connections take wires from nets that
 // have time (`repair`).  The second form goes on from finished routes (`polish`), also if some cells were moved since.
+// The third form (`mix`) is for a finished chip with a new part: the old wires stay, the new nets get their best ones, and only nets that share a wire look for others.  SHARE (environment):
+// the price of a shared wire at the start; too low, and the old nets pile up on busy wires.
 // GOAL (environment): the time in ps to aim at, one that can be reached; TOP: how sharply paths near it are preferred.
 #include <array>
 #include <cstring>
@@ -137,6 +140,16 @@ struct Router {
       goal = max((float)floor, min(goal, t)); judge(goal, min(top, 2 + 0.3 * k * top / 8)); sharing = min(sharing * growth, 200.0); todo.clear(); for (int o : nets) if (k < 2 || bad[o] || slow(o, 0.9, 40)) todo.push_back(o); }
     contested(); return false;
   }
+  // `mix`: the wires of a finished routing stay; the new nets go on the best ones for them; then only the nets that share a wire look for others
+  bool mix(double growth, int rounds, float want) {
+    vector<int> todo; vector<char> bad, fresh(trees.size()); for (int o : nets) { auto &t = trees[o]; bool ok = !t.empty() && t[0].wire == start(o), any = false; for (size_t j = 0; j < t.size(); j++) place[t[j].wire] = j;
+      for (int i : d.sinks[o]) if (!d.ins[i].fixed) any = true, ok = ok && place[end(d.ins[i])] >= 0; for (auto &q : t) place[q.wire] = -1; if (!ok && any) todo.push_back(o), fresh[o] = 1; }
+    printf("%zu new nets\n", todo.size()); d.longest(); judge(want, 3); sharing = getenv("SHARE") ? atof(getenv("SHARE")) : 3;
+    for (int k = 0; k < rounds; k++) { failed = 0; routeAll(todo); float t = d.longest(); long n = shared(bad, 0.4); if (k < 6 || k % 5 == 0 || !n) printf("%2d: %.0f ps, %zu nets routed, %ld conflicts, %d fail, %.0f s\n", k, t, todo.size(), n, failed, seconds()), fflush(stdout);
+      if (!n && !failed) return true;
+      judge(want, min(top, 2 + 0.3 * k * top / 8)); sharing = min(sharing * growth, 200.0); todo.clear(); for (int o : nets) if (bad[o] || (fresh[o] && k < 30 && slow(o, 0.9, 40))) todo.push_back(o); }
+    contested(); return false;
+  }
   void contested() const {      // each wire that several nets still want
     map<int, vector<int>> w; for (int o : nets) for (auto &t : trees[o]) if (wires[t.wire].users > 1) w[t.wire].push_back(o);
     for (auto &[k, l] : w) { printf("contested X%d/Y%d/%s:", k / kinds % W, k / kinds / W, d.names[k % kinds].c_str()); for (int o : l) printf(" net %d from (%d,%d)", o, d.cells[d.outs[o].cell].x, d.cells[d.outs[o].cell].y); puts(""); }
@@ -234,6 +247,8 @@ int main(int argc, char **argv) {
   if (argc < 5) { puts("route FABRIC BEST NETLIST OUT [GROWTH] [REPAIRS]\nroute FABRIC BEST NETLIST OUT from ROUTES GOAL SECONDS SEED"); return 1; }
   static Design d(argv[1], argv[2], argv[3]); static Router r(d);
   if (argc > 9 && !strcmp(argv[5], "from")) { if (!r.read(argv[6])) return 2; r.polish(atof(argv[7]), atof(argv[8]), atoi(argv[9])); }
+  else if (argc > 9 && !strcmp(argv[5], "mix")) {      // mix ROUTES GOAL SECONDS SEED [GROWTH]
+    if (!r.read(argv[6])) return 2; if (!r.mix(argc > 10 ? atof(argv[10]) : 1.25, 120, atof(argv[7]))) { puts("not routed"); return 2; } r.polish(atof(argv[7]), seconds() + atof(argv[8]), atoi(argv[9])); }
   else { if (!r.negotiate(argc > 5 ? atof(argv[5]) : 1.3, 90)) { puts("not routed"); return 2; } r.repair(argc > 6 ? atoi(argv[6]) : 12); }
   float t = d.longest(); printf("routed: %.0f ps, %.1f MHz, %.0f s\n", t, 1e6 / t, seconds()); r.show(); r.write(argv[4]);
 }

@@ -22,6 +22,9 @@ The clock is decided there. Place and route then win 10 to 20 %.
    `measure/cycles.py`. Compare it with a known design first.
 4. After `finish`: `run.sh missed DIR NAME 5000 NAMES.json` says how much of the slow paths is gates, distance and detour, and which words they connect.
    `run.sh trace DIR NAME NAMES.json START END` prints the slowest route from one word to another gate by gate, with tiles and readers. Say in words what it does before you change it.
+   `run.sh crit DIR NAME NAMES.json` shows the slowest paths with three times: as routed, with the best wires for these places (an estimate, up to about 100 ps too high), and the gates alone.
+   Far from the best: detours, so step 7 below. The best is too slow: move the cells. Gates are most of it: change the logic.
+   `run.sh crowd DIR NAME X0 X1 Y0 Y1` shows where the wiring is full. Above 80 % of the wires of 2 and 6 tiles, expect detours.
 5. Compare by time (cycles / clock), not by clock.
 
 An example, for the processor with two instructions per cycle at 150.6 MHz: for 200 MHz, 63 of 1476 pairs of registers are too slow. They are five loops:
@@ -51,6 +54,17 @@ win nothing.
    Then `run.sh polish DIR BETTER BETTER 4900 60 SEED`: the slowest paths take better wires (5,058 to 5,011 ps in a minute). Try some seeds. After you moved a few cells, polish from
    the old routes instead of routing again: the rest of the chip keeps its times.
 6. `run.sh finish DIR BETTER`, then `run.sh check`, then the proof (below).
+7. If `crit` shows detours: `run.sh eco DIR BETTER BEST GOAL 45 12 6`, then `finish` again. `eco.cc` takes a cell of a slow path, moves it a few tiles, routes only its wires again, and keeps the
+   change if the *routed* times get better. 12 rounds, each from the best of 6 runs (one core each). GOAL is a time in ps, a little below what you have.
+   The processor with 16 + 16 KB went from 5,076 to 4,850 ps (197.0 to 206.2 MHz by `audit.py`) in about 26 such rounds, where more rounds of the router alone gave nothing. 549 of its 8,422 cells
+   moved. The netlist stays the same, so tests and proofs of the netlist stay valid; only the places and wires are checked again.
+   Stop when many different paths are equally slow (there, 344 ends within 200 ps of the slowest).
+
+**A new part in a finished chip** (a multiplier, for example): draw it, `prepare`, give the old cells their old places, then `run.sh extend DIR NAME OLDDIR OLDNAME GOAL`, then `eco`. The old wires stay, and only
+the 650 new nets and those that they disturb are routed. For the multiplier that gave 5,309 ps in two minutes, against 5,649 ps for the whole chip from nothing in five, and 5,834 ps for
+better wires one path at a time. `eco` then brought it below 5,000. Two things to know:
+- **Put a result register behind its last table**, in the same slot. A register that takes the result over its other input (`M`) costs a wire of about 550 ps, which was the whole margin here.
+- If packing fails, the old packed files stay, and the times look fine but belong to the old netlist. Look for `Program finished normally` in `first.log`.
 
 Also run steps 4 and 5 from nextpnr's own placement (`improve DIR first BETTER`) and keep the faster chip. For the processor that was 150.6 MHz, against 146.2 MHz from the
 floorplan and 120 to 132 MHz from nextpnr alone. A floorplan without step 4 gave 118.4 MHz. What the plan gives for sure is understanding: which loop limits the clock, and what to
@@ -77,8 +91,8 @@ processor would reach 191 MHz, but its slow wires take about 740 ps: shorten the
 
 ## Table by table
 
-A whole processor went from 177 to 200.3 MHz (routed, not proved): some logic changed, and each table and register got its exact slot in a small drawing program per unit. The router chose
-only the wires.
+A whole processor went from 177 to 200.3 MHz by `audit.py`, and is now proved up to the official Sail model. Some logic changed, and each table and register got its exact slot in a
+small drawing program per unit. The router chose only the wires.
 Check each drawing against the netlist (same registers, same function) before you look at its clock.
 
 - **List what a gate reads and what reads it, with places and times, before you place it.** A gate off the straight line between them costs its whole detour. If something is read in two
@@ -88,7 +102,10 @@ Check each drawing against the netlist (same registers, same function) before yo
   cells: there you choose. If two neighbours both want pin D, use the other half of the tile: the same wires reach C and D there. `best.bin` says so in advance.
 - **A table and the multiplexer in the same place leave over the same wire** (F0 to F7), so only one of them can be read elsewhere. The router never gets such a tile free of conflicts.
 - **Rows 10, 22, 34, ... have no slices.** Move or mirror a drawing by 12 rows, or its rows change their distances.
-- **Fix the pads** and take their connections from a small routed design with the same pads. nextpnr went in circles for ever on the whole chip.
+- **Fix the pads** and take their connections from a small routed design with the same pads: `PADS=/path/routed.json` for each step of `run.sh`. nextpnr went in circles for ever on the whole chip.
+  It has to be the routed design for exactly these pads. With another one nextpnr routes wires again without a word, and the clock is wrong (5.5 instead of 5.0 ns).
+- **More memory without multiplexers**: narrower and deeper block memories, each with a few bits of all words. For 16 + 16 KB: 8 blocks of 2048 x 9 for the program, 8 of 4096 x 4 for the data. Which
+  bits share a block is free, so choose it for short wires. See "Block memories" in `references/ecp5-fabric.md`.
 - Say what a program did. A plan that a program finishes is not placement by hand.
 
 ## Routes
@@ -129,8 +146,28 @@ What `check` says, and where to go:
 
 If a check fails for a design that works in simulation, believe the check. So far it was right each time.
 
+**What no check finds: a part that only guesses.** A wrong value in a jump table costs time and never changes a result. In one chip the enable of the output register (`OCEA`) of the large table was
+tied to 0: the table did nothing, and all tests passed. The proof would have passed too, because it allows any value there. So count the cycles of a real program on the *gates* and compare
+them with the design before it was drawn (Dhrystone, 500 runs: 238,735 in both). Do it after every change of such a part, before the chip is placed.
+It happened again with the multiplier: one new table had its choice the wrong way round, all 184 programs were right, and Dhrystone took 286,845 cycles instead of 250,506. To find such a fault, write
+all registers that both versions have to a file in each cycle, and look for the first difference. It was there in cycle 4.
+
 ## The proof
 
 For the processor: copy `NAME.config` and `NAME.wires` to `mapped/chip.config` and `mapped/chip.wires`. Lake does not see that they changed, so also change `Dual/Placed/Text.lean`: the
 number of parts in `sizes` (300 tiles each; the build tells if it is wrong). Then divide `tiles 0 n` and `clocks 0 n` over the files `Part*.lean`, about 2 minutes for each,
 give the numbers to `kernel_all` in `Dual/Placed.lean`, and build that. If a check is false, `run.sh check` says which wire it is about.
+
+### A second chip next to a proved one
+
+The chip with prefetched jumps (`Dual/Prefetch*.lean`) was proved next to `quick` in this way. The old chip stays, and its proofs are built again at the end.
+
+1. **State the proofs about a cycle for any netlist that has the unchanged part** (`Quick.Has`). Then they hold for both, and what the new table answers is an input with any value.
+2. **Share the general lemmas, copy only what computes.** Shared, in the `Quick*` files: `looseOf`, `copyOf`, `layersAt`, `mem_layers`, `pads_refine`.
+   Also `Columns.lean`, for memories of any size, one bit of the words at a time.
+   New for each chip: `PrefetchNet`, `Loose`, `Alone`, `Shape`, `Chip`, `OnChip`, `Mapped/`, `Placed/`, `Live/`, `Routed`, and `sail/proof/SailTop/PrefetchChip.lean`.
+3. **The certificate** (`mapped/prefetch.proof`): `cells.py` writes the drawn parts, `question.lean` the question, `hints.py` what `find.py` cannot see alone: which register is which, which one is a
+   copy, and what holds in each cycle. For this chip they are in `~/.cache/graphiti-ecp5-prototype/q/prove16`, not in the repository; the general `cells.py`, `question.lean` and `find.py` are in
+   `Graphiti/Projects/AtomicActions/Ecp5`. Then compare the routed chip with the netlist (`place.lean` there, like `run.sh check`) before you build anything in Lean.
+4. **Build the heavy files 2 or 3 at a time.** Each `Mapped/Part*.lean` takes about a minute and up to 17 GB.
+5. A form of block memory that the model does not know gives any value. For a table that only guesses that is enough. For anything else the model has to be extended first.

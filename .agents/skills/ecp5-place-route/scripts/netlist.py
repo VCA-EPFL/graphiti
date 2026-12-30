@@ -1,6 +1,6 @@
 """netlist.py PLACED.json ROUTED.json SDF OUT: a placed netlist for place.cc and route.cc.  ROUTED is any routed version with the same pads: from it come the
 connections of the pads that have no choice.  The delays of the cells are the ones that nextpnr writes into an SDF file."""
-import json,re,sys,collections,pickle
+import json,os,re,sys,collections,pickle
 import chipdb
 from chipdb import split,read,DB
 un=lambda s:s.replace('\\','')
@@ -33,6 +33,7 @@ class Netlist:
                 else: s.arcs[cur].append((w[1],w[2],0 if (w[1],w[2])==('FCI','FCO') and cur.endswith('1') else d))
             elif w[0]=='(SETUPHOLD':
                 q=re.search(r"edge (\S+)\) \(posedge \S+\) \((\d+):(\d+):(\d+)\)",l); s.setup[cur,q[1]]=max(int(q[4]),s.setup.get((cur,q[1]),0))
+        s.multipliers()
         # pads: the switches without choice, from a routed version
         r=next(iter(json.load(open(routed))['modules'].values())); s.padin={}; s.padout={}
         io={}
@@ -69,9 +70,32 @@ class Netlist:
             for a,b,f in read(f'MIB_EBR{i}'):
                 if f: s.ebr[i,split(a)]=split(b); s.ebr[i,'to',split(b)]=split(a)
         s.nets=[b for b in s.drv if s.snk[b]]
+    def multipliers(s):
+        """MULT18X18D: nextpnr knows no block that uses only the middle register (it times it as if it had none), so the delays come from the database; the way from
+        each pin to the ordinary wires is always the same, for each of the four places in a group: multiplier_pins.json, read off a small design that nextpnr has routed"""
+        s.mult={}
+        for n,c in s.cells.items():
+            if c['type']!='MULT18X18D': continue
+            on=[w for w in('INPUTA','PIPELINE','OUTPUT') if c['parameters'].get(f'REG_{w}_CLK','NONE')!='NONE']; mode={(): 'NONE',('INPUTA',):'INPUT',('PIPELINE',):'PIPELINE',('OUTPUT',):'OUTPUT',('INPUTA','PIPELINE','OUTPUT'):'ALL'}[tuple(on)]
+            if not s.mult: DELAYS=json.load(open(f"{DB}/timing/speed_8/cells.json")); PINS=json.load(open(os.path.join(os.path.dirname(os.path.abspath(chipdb.__file__)),'multiplier_pins.json')))
+            for k in [k for k in s.launch if k[0]==n]: del s.launch[k]
+            for k in [k for k in s.setup if k[0]==n]: del s.setup[k]
+            s.arcs[n]=[]; s.mult[n]=PINS[belof(c)[3]]; con={p for p,b in c['connections'].items() if b}; bus=lambda p: [q for q in con if q==p or q.rstrip('0123456789')==p]
+            for e in DELAYS['MULT18X18D:REGS='+mode]:
+                if e['type']=='SetupHold': s.setup.update({(n,q):e['setup'][2] for q in bus(e['pin'])})
+                elif e['from_pin'][:3]=='CLK': s.launch.update({(n,q):max(e['rising'][2],e['falling'][2]) for q in bus(e['to_pin'])})
+                else: s.arcs[n]+=[(a,b,max(e['rising'][2],e['falling'][2])) for a in bus(e['from_pin']) for b in bus(e['to_pin'])]
+    def hops(s,n,p):
+        """the ordinary wire of a pin of a multiplier, and the wires and switches between them"""
+        x,y,_,_=belof(s.cells[n]); (a,b,w),l=s.mult[n][p]; at=lambda q: f"X{x+q[0]}/Y{y+q[1]}/"+'/'.join(q[2:])
+        return (x+a,y+b,w),[(at(u),at(v) if v else '') for u,v in l]
+    def inside(s,n,p):
+        "the time of these switches, for the router, which starts and ends at the ordinary wire (audit.py counts them itself)"
+        if n not in s.mult or p not in s.mult[n]: return 0
+        side=lambda q: (int(q[0]),int(q[1]),q[2]); return sum(chipdb.delay(*(side(q.split('_',2)) for q in v[2].split('->')))[1] for _,v in s.mult[n][p][1] if v)
     def dedicated(s,n,p):
         t=s.cells[n]['type']; mode=s.cells[n]['parameters'].get('MODE')
-        return t=='DCCA' or p in('FCO','FCI','F1','WCK','CLK','CLKA','CLKB','LSR','CLKI','CLKO') or p[:3] in('WAD','WDO') or p=='WD' or p[:4]=='WADO'
+        return t=='DCCA' or p in('FCO','FCI','F1','WCK','CLK','CLKA','CLKB','LSR','CLKI','CLKO') or p[:3] in('WAD','WDO') or p=='CLK0' or p=='WD' or p[:4]=='WADO'
     def source(s,n,p):
         """the wire where a net starts, for route.cc, and what comes before"""
         c=s.cells[n]; x,y,z,b=belof(c); k=kind.get(c['type'],4)
@@ -81,6 +105,7 @@ class Netlist:
         if k==3:
             a=(0,0,f"J{p}_EBR"); d=s.ebr[2*z,'from',a] if (2*z,'from',a) in s.ebr else s.ebr[2*z,'to',a] if (2*z,'to',a) in s.ebr else s.ebr[2*z,a]
             return (x+d[0],y+d[1],d[2]),[(f"X{x}/Y{y}/{a[2]}",''),(f"X{x+d[0]}/Y{y+d[1]}/{d[2]}",f"X{x}/Y{y}/0_0_{a[2]}->{d[0]}_{d[1]}_{d[2]}")]
+        if n in s.mult: return s.hops(n,p)
         return s.padout.get((n,p))
     def target(s,n,p):
         """the wire where a connection ends, the table of best.cc, whether the inputs of the table may be exchanged, and what comes after"""
@@ -96,6 +121,7 @@ class Netlist:
         if k==3:
             a=(0,0,f"J{p}_EBR"); d=s.ebr[2*z,'to',a] if (2*z,'to',a) in s.ebr else s.ebr[2*z,a]
             return (x+d[0],y+d[1],d[2]),'-',False,[(f"X{x}/Y{y}/{a[2]}",f"X{x}/Y{y}/{d[0]}_{d[1]}_{d[2]}->0_0_{a[2]}")]
+        if n in s.mult: w,l=s.hops(n,p); return w,'-',False,l
         r=s.padin.get((n,p)); return r and (r[0],'-',False,r[1])
 if __name__=='__main__':
     placed,routed,sdf,out=sys.argv[1:5]; N=Netlist(placed,sdf,routed); f=open(out,'w'); W=lambda *a:print(*a,file=f)
@@ -110,11 +136,11 @@ if __name__=='__main__':
         W(k,x,y,z,((con.get('CE') or [-1])[0] if pr.get('CEMUX')!='1 ' else -2) if k==1 else 0,1 if con.get('M') else 0,{'CCU2':1,'DPRAM':2,'RAMW_BLOCK':3}.get(pr.get('MODE'),0) if k==0 else 0)
     opin={};O=[];ipin={};I=[]
     for b in N.nets:
-        n,p=N.drv[b]; t=N.source(n,p); opin[n,p]=len(O); O.append((N.ids[n],N.launch.get((n,p),-1),*(t[0] if t else (-1,-1,'-'))))
+        n,p=N.drv[b]; t=N.source(n,p); opin[n,p]=len(O); O.append((N.ids[n],N.launch[n,p]+N.inside(n,p) if (n,p) in N.launch else -1,*(t[0] if t else (-1,-1,'-'))))
         for q,r in N.snk[b]:
-            if r in('CLK','CLKA','CLKB','WCK','LSR','CLKI'): continue
+            if r in('CLK','CLKA','CLKB','WCK','LSR','CLKI','CLK0'): continue
             t=N.target(q,r); d=N.dedicated(q,r)
-            ipin[q,r]=len(I); I.append((N.ids[q],opin[n,p],N.setup.get((q,r),0 if N.cells[q]['type']=='TRELLIS_FF' else -1),1 if d or t is None else 0,*(t[0] if t and not d else (-1,-1,'-')),t[1] if t and not d else '-',int(t[2]) if t and not d else 0))
+            ipin[q,r]=len(I); I.append((N.ids[q],opin[n,p],N.setup[q,r]+N.inside(q,r) if (q,r) in N.setup else 0 if N.cells[q]['type']=='TRELLIS_FF' else -1,1 if d or t is None else 0,*(t[0] if t and not d else (-1,-1,'-')),t[1] if t and not d else '-',int(t[2]) if t and not d else 0))
     W('O',len(O)); [W(*o) for o in O]; W('I',len(I)); [W(*i) for i in I]
     A=[(ipin[n,a],opin[n,b],d) for n,l in N.arcs.items() for a,b,d in l if (n,a) in ipin and (n,b) in opin]
     W('A',len(A)); [W(*a) for a in A]
