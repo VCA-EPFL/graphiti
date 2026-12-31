@@ -863,15 +863,63 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
               · rw [h10, hg_eq]
               · rw [← hg_eq]; exact h13
               · exact hd_eq
-          · -- 2.2: stalled token changed
-            let almost_mid : h2t_t2h_buf_m_t := ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩
-            --let mid : h2t_t2h_buf_m_t :=  ⟨⟨ token_valid (token_to_stalled_token (to_tokens s_h_d mi_v s_h_r) s_t_ro), s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ to_tokens s_h_d mi_v s_h_r, s_t_ro, s_t_do_new ⟩⟩
-            -- steps :
-            -- 1.update tail D (h2t output D + t2h input D)
-            -- 2.update bvi valid buffer (T2h output v and buffer input)
-            -- 3.update do (T2h output do )
-            -- 4. bdi input
-            sorry
+          · -- 2.2: stalled token changed -- unlike 2.1, the stalled token itself (hence t2h's
+            -- "do"/"vo" outputs, hence both buffers) must actually move. The circuit has exactly
+            -- three internal connects (`h2t_t2h_buf_s`, in declaration order):
+            --   (1) h2t.Do  -> t2h.Di   : advances t_Di  (s_t_Di     -> Di_new)
+            --   (2) t2h.do  -> buf_d.in : advances t_do and bd_in together (s_t_do -> s_t_do_new)
+            --   (3) t2h.vo  -> buf_v.in : advances bv_in (s_bv_in -> s_bv_in_new)
+            -- chained via one `existSR` proof from `almost_mid` to `mid3`.
+            let almost_mid : h2t_t2h_buf_m_t :=
+              ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩
+            -- after step (1): only t_Di has advanced so far
+            let mid1 : h2t_t2h_buf_m_t :=
+              ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩
+            -- the new buffered tail released by t2h's `do`, once Di_new is in place: must satisfy
+            -- `s_t_do <<: s_t_do_new` and `token_data (token_to_stalled_token Di_new s_t_ro) s_t_do_new`
+            -- -- the natural candidate (mirroring `hd_eq`'s shape from case 2.1) is
+            --   mi_d.take minLen_new ++ replicate (... - minLen_new) ((mi_d.take minLen_new).getLastD default)
+            -- but pinning down its exact length needs the same tail-shape bookkeeping as `hd_eq`
+            let s_t_do_new : DV := sorry
+            -- after step (2): t_do/bd_in have advanced too
+            let mid2 : h2t_t2h_buf_m_t :=
+              ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩
+            -- the new buffered valid bits: fully determined by t2h's `vo` output relation
+            let s_bv_in_new : D := token_valid (token_to_stalled_token Di_new s_t_ro)
+            -- after step (3) = final mid state: everything has caught up
+            let mid3 : h2t_t2h_buf_m_t :=
+              ⟨⟨ s_bv_in_new, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩
+            refine ⟨almost_mid, mid3, ?_⟩
+            dsimp [reducePortMapgetIO, almost_mid, mid3]
+            refine ⟨?_, ?_, ?_⟩
+            · -- init -> almost_mid : "vi" port update (same shape as case 2.1's)
+              dsimp [Module.liftL, Module.liftR]
+              have ha' : s_h_v <<: v := by rw [h3]; exact ha
+              have hdvr : dvr_stable' s_h_d v s_h_r 0#32 := by rw [h2, h4]; exact he
+              exact ⟨⟨⟨⟨ha', hb, rfl, rfl, hdvr⟩, rfl⟩, rfl⟩, rfl⟩
+            · -- almost_mid -> mid3 : chain the three internal connects via existSR.step; the
+              -- membership proofs below pick out internals[0]/[1]/[2] by position (declaration
+              -- order in `h2t_t2h_buf_s`), mirroring case 2.1's single-step use of
+              -- `List.mem_cons_self` -- if the macro-generated `internals` list order doesn't
+              -- actually match declaration order, these three membership terms (and hence which
+              -- `?_` goal below corresponds to which connect) need reordering accordingly
+              refine existSR.step _ mid1 _ _ List.mem_cons_self ?_
+                (existSR.step _ mid2 _ _ (List.mem_cons_of_mem _ List.mem_cons_self) ?_
+                  (existSR.step _ mid3 _ _
+                    (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)) ?_
+                    (existSR.done _)))
+              · sorry -- (1): almost_mid -> mid1 satisfies the h2t.Do -> t2h.Di connect's relation
+              · sorry -- (2): mid1 -> mid2 satisfies the t2h.do -> buf_d.in connect's relation
+                       -- (needs `s_t_do_new`'s defining properties, i.e. the `hd_eq`-style
+                       -- tail-shape argument)
+              · sorry -- (3): mid2 -> mid3 satisfies the t2h.vo -> buf_v.in connect's relation
+                       -- (should be immediate from `s_bv_in_new`'s definition)
+            · -- final state matches φ: same conjuncts as case 2.1's, but now with `hg_eq` replaced
+              -- by its negation -- every place 2.1 used `hg_eq`/`hd_eq`/`hv_eq` to show the buffered
+              -- outputs/invariants are unchanged, this case instead needs the *new* stalled-token
+              -- value (`Di_new`, `s_t_do_new`, `s_bv_in_new`) to satisfy the same shape facts
+              simp only [φ]
+              sorry
       · -- ro input: growing r always needs h2t's "ri" internal step (to resync s_h_r),
         -- then 3 levels depending on how far the growth propagates:
         --   0. to_tokens(d,v,r) unchanged AND the stalled token (token_to_stalled_token Di r)
