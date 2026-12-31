@@ -680,8 +680,112 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
               set minLen_old0 := min mi_d.length (min i_v.length mi_r.length) with hminLen_old0_def
               have hvlen0 : i_v.length ≤ mi_v.length := (strict_prefix_is_prefix _ _ hvv).length_le
               by_cases hbneck : i_v.length ≤ min mi_d.length mi_r.length
-              · -- hard case: v was the bottleneck -- not yet closed
-                sorry
+              · -- hard case: v was the bottleneck -- close via the tail-shape lemma applied
+                -- at both the old (i_v.length) and new (minLen_new) anchors, bridged by hg_eq
+                have hdvr' : dvr_stable' mi_d mi_v mi_r := by rw [hb]; exact he
+                have hold0_eq : minLen_old0 = i_v.length := by rw [hminLen_old0_def]; omega
+                have hnew_mono : minLen_old0 ≤ minLen_new := by
+                  rw [hminLen_old0_def, hminLen_new_def]; omega
+                have hiv_eq_take : mi_v.take i_v.length = i_v := by
+                  rw [← take_eq_of_prefix_of_le i_v mi_v (strict_prefix_is_prefix _ _ hvv)
+                    i_v.length (le_refl _)]
+                  exact List.take_of_length_le (le_refl _)
+                have hminLen_new_gt : i_v.length < minLen_new := by
+                  by_contra hcon
+                  push Not at hcon
+                  have heq_lens : minLen_new = i_v.length := by omega
+                  refine heq ?_
+                  rw [h12, h4, hDi_new_def, h4, to_tokens_take_min mi_d mi_v mi_r false false,
+                      ← hminLen_new_def, heq_lens, hiv_eq_take]
+                obtain ⟨tailLen1, heq1, hcond1⟩ :=
+                  to_tokens_stalled_tail_shape_aux i_v.length i_v mi_r mi_d rfl (by omega) h1
+                have hvtake_len : (mi_v.take minLen_new).length = minLen_new := by
+                  rw [List.length_take]; omega
+                obtain ⟨tailLen2, heq2, hcond2⟩ :=
+                  to_tokens_stalled_tail_shape_aux minLen_new (mi_v.take minLen_new) mi_r mi_d
+                    hvtake_len (by omega)
+                    (dvr_stable'_take_v mi_d mi_v mi_r 0 false false minLen_new hdvr')
+                have hlen1 : (to_tokens_filled mi_d i_v mi_r false false none).length = i_v.length := by
+                  rw [to_tokens_filled_length]; omega
+                have hlen2 : (to_tokens_filled mi_d (mi_v.take minLen_new) mi_r false false none).length
+                    = minLen_new := by
+                  rw [to_tokens_filled_length, List.length_take]; omega
+                have hOLDlen : (token_to_stalled_token (to_tokens mi_d i_v mi_r) mi_r).length
+                    = i_v.length + tailLen1 := by
+                  rw [heq1, List.length_append, List.length_replicate, hlen1]
+                have hNEWlen : (token_to_stalled_token (to_tokens mi_d (mi_v.take minLen_new) mi_r) mi_r).length
+                    = minLen_new + tailLen2 := by
+                  rw [heq2, List.length_append, List.length_replicate, hlen2]
+                have hs_t_Di_eq : to_tokens mi_d i_v mi_r = s_t_Di := by rw [h12, h4]
+                have hDi_new_eq2 : to_tokens mi_d (mi_v.take minLen_new) mi_r = Di_new := by
+                  rw [hDi_new_def, h4, to_tokens_take_min mi_d mi_v mi_r false false, hminLen_new_def]
+                have hs_t_ro_eq : s_t_ro = mi_r := by rw [h7, h4]
+                rw [hs_t_Di_eq, ← hs_t_ro_eq] at hOLDlen
+                rw [hDi_new_eq2, ← hs_t_ro_eq] at hNEWlen
+                have hg_len : (token_to_stalled_token s_t_Di s_t_ro).length
+                    = (token_to_stalled_token Di_new s_t_ro).length := congrArg List.length hg_eq
+                have hcombine : i_v.length + tailLen1 = minLen_new + tailLen2 := by
+                  rw [← hOLDlen, ← hNEWlen]; exact hg_len
+                have htail1_pos : tailLen1 ≠ 0 := by omega
+                obtain ⟨hvgl, hrgl, hrtail, -, -⟩ := hcond1 htail1_pos
+                have hnpos : 1 ≤ i_v.length := by
+                  rcases i_v with _ | ⟨x, xs⟩
+                  · simp at hvgl
+                  · simp
+                have hvgl' : (mi_v.take i_v.length).getLastD false = true := by
+                  rw [hiv_eq_take]; exact hvgl
+                have hpeel := dvr_stable'_peel mi_d mi_v mi_r i_v.length (by omega) hvlen0 (by omega)
+                  hnpos hvgl' hrgl hdvr'
+                have hj_le : minLen_new - i_v.length - 1 ≤ tailLen1 - 1 := by omega
+                have hrtail' : (mi_r.drop i_v.length).take (minLen_new - i_v.length - 1)
+                    = List.replicate (minLen_new - i_v.length - 1) false :=
+                  take_prefix_of_replicate_false (mi_r.drop i_v.length) (tailLen1 - 1)
+                    (minLen_new - i_v.length - 1) hj_le hrtail
+                have hhold := dvr_stable'_hold_weak (mi_d.drop i_v.length) (mi_v.drop i_v.length)
+                  (mi_r.drop i_v.length) ((mi_d.take i_v.length).getLastD default)
+                  (minLen_new - i_v.length)
+                  (by rw [List.length_drop]; omega) (by rw [List.length_drop]; omega)
+                  (Or.inr ⟨by rw [List.length_drop]; omega, hrtail'⟩) hpeel
+                have hdtake : (mi_d.drop i_v.length).take (minLen_new - i_v.length)
+                    = List.replicate (minLen_new - i_v.length)
+                        ((mi_d.take i_v.length).getLastD default) := hhold.1
+                have hsplit : mi_d.take minLen_new
+                    = mi_d.take i_v.length ++ (mi_d.drop i_v.length).take (minLen_new - i_v.length) := by
+                  conv_lhs => rw [← List.take_append_drop i_v.length mi_d]
+                  rw [List.take_append, List.length_take,
+                      show min i_v.length mi_d.length = i_v.length by omega,
+                      List.take_of_length_le (show (mi_d.take i_v.length).length ≤ minLen_new by
+                        rw [List.length_take]; omega)]
+                have hgen : mi_d.take minLen_new = mi_d.take i_v.length ++
+                    List.replicate (minLen_new - i_v.length) ((mi_d.take i_v.length).getLastD default) := by
+                  rw [hsplit, hdtake]
+                have hlastval_eq : (mi_d.take minLen_new).getLastD default
+                    = (mi_d.take i_v.length).getLastD default := by
+                  rw [hgen, getLastD_append_right_dv _ _ (by
+                    intro hcontra
+                    have hlc := congrArg List.length hcontra
+                    simp at hlc
+                    omega)]
+                  have hsucc : minLen_new - i_v.length = (minLen_new - i_v.length - 1) + 1 := by omega
+                  rw [hsucc, getLastD_replicate_succ_dv]
+                have htdlen13 : (token_to_stalled_token s_t_Di s_t_ro).length = s_t_do.length :=
+                  token_data_length _ _ h13
+                have hL_eq : s_t_do.length = i_v.length + tailLen1 := by
+                  rw [← htdlen13]; exact hOLDlen
+                rw [hold0_eq] at h14
+                have hreplicate_split :
+                    List.replicate (s_t_do.length - i_v.length) ((mi_d.take i_v.length).getLastD default)
+                      = List.replicate (minLen_new - i_v.length) ((mi_d.take i_v.length).getLastD default) ++
+                        List.replicate (tailLen1 - (minLen_new - i_v.length))
+                          ((mi_d.take i_v.length).getLastD default) := by
+                  have hexp : s_t_do.length - i_v.length
+                      = (minLen_new - i_v.length) + (tailLen1 - (minLen_new - i_v.length)) := by omega
+                  rw [hexp, List.replicate_add]
+                rw [hlastval_eq]
+                conv_lhs => rw [h14]
+                rw [hreplicate_split, ← List.append_assoc, ← hgen]
+                have hfin : tailLen1 - (minLen_new - i_v.length) = s_t_do.length - minLen_new := by omega
+                rw [hfin]
               · -- v was NOT the bottleneck: growing v doesn't change minLen
                 have hn_eq : minLen_new = minLen_old0 := by
                   rw [hminLen_new_def, hminLen_old0_def]; omega
