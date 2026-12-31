@@ -876,11 +876,16 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
             let mid1 : h2t_t2h_buf_m_t :=
               ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩
             -- the new buffered tail released by t2h's `do`, once Di_new is in place: must satisfy
-            -- `s_t_do <<: s_t_do_new` and `token_data (token_to_stalled_token Di_new s_t_ro) s_t_do_new`
-            -- -- the natural candidate (mirroring `hd_eq`'s shape from case 2.1) is
-            --   mi_d.take minLen_new ++ replicate (... - minLen_new) ((mi_d.take minLen_new).getLastD default)
-            -- but pinning down its exact length needs the same tail-shape bookkeeping as `hd_eq`
-            let s_t_do_new : DV := sorry
+            -- `s_t_do <<: s_t_do_new` and `token_data (token_to_stalled_token Di_new s_t_ro) s_t_do_new`.
+            -- Built as `s_t_do` plus a canonical witness (`token_data_map_getD`) for the new
+            -- token's extra tail beyond `s_t_do` -- this makes both requirements immediate from
+            -- `h13`/`token_data_append`, without needing to know the new token's tail is an
+            -- *active stall* (unlike `hd_eq`, which needed exactly that). Whether this witness
+            -- also matches the canonical `mi_d.take minLen_new ++ ...`-shape φ ultimately wants
+            -- is a separate question, deferred to the "final state matches φ" bullet.
+            let s_t_do_new : DV :=
+              s_t_do ++ ((token_to_stalled_token Di_new s_t_ro).drop s_t_do.length).map
+                (·.getD ((mi_d.take minLen_new).getLastD default))
             -- after step (2): t_do/bd_in have advanced too
             let mid2 : h2t_t2h_buf_m_t :=
               ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩
@@ -908,11 +913,80 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
                   (existSR.step _ mid3 _ _
                     (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)) ?_
                     (existSR.done _)))
-              · sorry -- (1): almost_mid -> mid1 satisfies the h2t.Do -> t2h.Di connect's relation
-              · sorry -- (2): mid1 -> mid2 satisfies the t2h.do -> buf_d.in connect's relation
+              · -- (1): almost_mid -> mid1 satisfies the h2t.Do -> t2h.Di connect's relation --
+                -- identical reasoning to case 2.1's analogous step (Di strictly grows to Di_new,
+                -- h2t's own state is untouched by this connect)
+                dsimp [mid1, Module.liftL, Module.liftR]
+                have hDi_eq : Di_new = to_tokens s_h_d mi_v s_h_r := by rw [hDi_new_def, h2]
+                have hstrict : s_t_Di <<: Di_new :=
+                  (strict_prefix_iff_prefix_neq _ _).mpr ⟨hDi_mono, by rw [hDi_new_def]; exact heq⟩
+                refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
+                refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_bd_in,s_bd_out⟩,⟨s_h_d,mi_v,s_h_r⟩,⟨s_t_Di,s_t_ro,s_t_do⟩⟩, Di_new, ?_, ?_⟩
+                · exact ⟨⟨⟨⟨rfl, hDi_eq⟩, rfl⟩, rfl⟩, rfl⟩
+                · exact ⟨⟨⟨⟨hstrict, rfl, rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩
+              · -- (2): mid1 -> mid2 satisfies the t2h.do -> buf_d.in connect's relation --
+                -- strict growth is by construction (`s_t_do` plus a witness tail, nonempty
+                -- because `hg_eq`'s negation + monotonicity force the new token strictly past
+                -- `s_t_do`'s own token's length); `token_data` w.r.t. the new token follows from
+                -- `h13` + `token_data_append` + the witness's own defining property
+                dsimp [mid1, mid2, s_t_do_new, Module.liftL, Module.liftR]
+                have hmono_tok : token_to_stalled_token s_t_Di s_t_ro
+                    <+: token_to_stalled_token Di_new s_t_ro :=
+                  token_to_stalled_token_mono_data s_t_Di s_t_ro 0 Di_new hDi_mono
+                have hstrict_tok : token_to_stalled_token s_t_Di s_t_ro
+                    <<: token_to_stalled_token Di_new s_t_ro :=
+                  (strict_prefix_iff_prefix_neq _ _).mpr ⟨hmono_tok, hg_eq⟩
+                have hlen_eq : (token_to_stalled_token s_t_Di s_t_ro).length = s_t_do.length :=
+                  token_data_length _ _ h13
+                have hlen_lt : s_t_do.length < (token_to_stalled_token Di_new s_t_ro).length := by
+                  rw [← hlen_eq]
+                  exact ((strict_prefix_iff_prefix_length _ _).mp hstrict_tok).2
+                obtain ⟨t, ht⟩ := hmono_tok
+                have hdrop_eq : (token_to_stalled_token Di_new s_t_ro).drop s_t_do.length = t := by
+                  rw [← ht]; exact List.drop_left' hlen_eq
+                have hgrow : s_t_do <<: s_t_do ++
+                    ((token_to_stalled_token Di_new s_t_ro).drop s_t_do.length).map
+                      (·.getD ((mi_d.take minLen_new).getLastD default)) := by
+                  refine (strict_prefix_iff_prefix_length _ _).mpr ⟨List.prefix_append _ _, ?_⟩
+                  rw [List.length_append, List.length_map, List.length_drop]
+                  omega
+                have htd : token_data (token_to_stalled_token Di_new s_t_ro)
+                    (s_t_do ++ ((token_to_stalled_token Di_new s_t_ro).drop s_t_do.length).map
+                      (·.getD ((mi_d.take minLen_new).getLastD default))) := by
+                  rw [hdrop_eq, ← ht]
+                  exact token_data_append _ _ _ _ hlen_eq h13 (token_data_map_getD t _)
+                refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
+                refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_bd_in,s_bd_out⟩,⟨s_h_d,mi_v,s_h_r⟩,⟨Di_new,s_t_ro,s_t_do_new⟩⟩,
+                  s_t_do_new, ?_, ?_⟩
+                · exact ⟨⟨⟨⟨rfl, rfl, hgrow, htd, rfl⟩, rfl⟩, rfl⟩, rfl⟩
+                · exact ⟨⟨⟨(by rw [h8]; exact hgrow), rfl, rfl⟩, rfl⟩, rfl⟩
                        -- (needs `s_t_do_new`'s defining properties, i.e. the `hd_eq`-style
                        -- tail-shape argument)
-              · sorry -- (3): mid2 -> mid3 satisfies the t2h.vo -> buf_v.in connect's relation
+              · -- (3): mid2 -> mid3 satisfies the t2h.vo -> buf_v.in connect's relation --
+                -- t2h's `vo` output is pure combinational (reads the state, doesn't change it),
+                -- so the only real content is `s_bv_in <<: s_bv_in_new`, which follows from
+                -- `token_to_stalled_token`'s monotonicity in its data argument (`hDi_mono`) plus
+                -- `hg_eq`'s negation forcing strictness
+                dsimp [mid2, mid3, Module.liftL, Module.liftR]
+                have hmono_tok : token_to_stalled_token s_t_Di s_t_ro
+                    <+: token_to_stalled_token Di_new s_t_ro :=
+                  token_to_stalled_token_mono_data s_t_Di s_t_ro 0 Di_new hDi_mono
+                have hstrict_tok : token_to_stalled_token s_t_Di s_t_ro
+                    <<: token_to_stalled_token Di_new s_t_ro :=
+                  (strict_prefix_iff_prefix_neq _ _).mpr ⟨hmono_tok, hg_eq⟩
+                have hlen_lt : (token_to_stalled_token s_t_Di s_t_ro).length
+                    < (token_to_stalled_token Di_new s_t_ro).length :=
+                  ((strict_prefix_iff_prefix_length _ _).mp hstrict_tok).2
+                have hstrict_bv : s_bv_in <<: s_bv_in_new := by
+                  dsimp only [s_bv_in_new]
+                  rw [h10]
+                  simp only [token_valid]
+                  exact (strict_prefix_iff_prefix_length _ _).mpr
+                    ⟨List.IsPrefix.map Option.isSome hmono_tok, by simpa using hlen_lt⟩
+                refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
+                refine ⟨mid2, s_bv_in_new, ?_, ?_⟩
+                · exact ⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩
+                · exact ⟨⟨hstrict_bv, rfl, rfl⟩, rfl⟩
                        -- (should be immediate from `s_bv_in_new`'s definition)
             · -- final state matches φ: same conjuncts as case 2.1's, but now with `hg_eq` replaced
               -- by its negation -- every place 2.1 used `hg_eq`/`hd_eq`/`hv_eq` to show the buffered
