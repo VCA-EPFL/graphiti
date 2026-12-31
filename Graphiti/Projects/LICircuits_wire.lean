@@ -293,7 +293,10 @@ def vr_stable' (v r: D) (vstay : Bool := false ) (rstay: Bool := false): Prop:=
       else vr_stable' vs rs true false  -- r0 = false ∧ v0 = true
       )
 example : vr_stable [true,false] [false] false false := by trivial
-example : vr_stable' [true,false] [false] false false := by trivial
+-- unlike `vr_stable` (which trivializes to `True` the moment `r` runs out), `vr_stable'`
+-- correctly catches this as a violation: `v` drops back to `false` after a `(true,false)`
+-- hold began, without `r` ever having gone `true` to resolve it
+example : ¬ vr_stable' [true,false] [false] false false := by simp [vr_stable']
 
 -- `vr_stable v r` only ever inspects `r` up to `v`'s own length (the recursion stops as soon
 -- as either list runs out), so extending `r` further (while `r` stays long enough for `v`)
@@ -349,7 +352,10 @@ def dvr_stable' (d : DV) (v r: D) (d0 : BitVec 32:= 0) (vstay : Bool := false ) 
       )
 
 example : dvr_stable [5,6] [true] [false] 0 false false := by simp [dvr_stable, vr_stable]
-example : dvr_stable' [5,5,6] [true] [false, false] 0 false false := by simp [dvr_stable', vr_stable']
+-- similarly, `dvr_stable'` catches `d` breaking its pinned value (6 ≠ 5) even though the
+-- recorded `v`-trace ran out after one element: `r` staying `false` throughout still implies
+-- the hold is ongoing, so `d` is still required to stay pinned
+example : ¬ dvr_stable' [5,5,6] [true] [false, false] 0 false false := by simp [dvr_stable', vr_stable']
 
 theorem dvr_stable'_imp_vr_stable' :
     ∀ (d : DV) (v r : D) (d0 : BitVec 32) (vstay rstay : Bool),
@@ -3074,12 +3080,10 @@ def φ (i : wire_top_m_t) (s : h2t_t2h_buf_m_t) : Prop :=
   s_t_Di = to_tokens i_d i_v s_h_r ∧
   token_data (token_to_stalled_token s_t_Di s_t_ro) s_t_do ∧
   s_t_do = i_d.take minLen ++ List.replicate (s_t_do.length - minLen) ((i_d.take minLen).getLastD default) ∧
-  s_bv_in = i_v.take minLen ++ List.replicate (s_bv_in.length - minLen) (true) ∧
+  s_bv_in = i_v.take minLen ++ List.replicate (s_bv_in.length - minLen) (true) --∧
 
-  -- handshake-level v/r hold-state, independent of how short d currently is
-  vr_stable' i_v i_r ∧
   -- token-level valid/ready hold-state, independent of how short s_t_do currently is
-  vr_stable' (token_valid (token_to_stalled_token s_t_Di s_t_ro)) s_t_ro
+  --vr_stable' (token_valid (token_to_stalled_token s_t_Di s_t_ro)) s_t_ro
 
 
 
@@ -3092,7 +3096,7 @@ theorem refines_init : Module.refines_initial wire_top_m h2t_t2h_buf_m φ := by
   <;> obtain ⟨ rfl, rfl, rfl⟩ := hi
   · simp [h2t_t2h_buf_m, handshake_to_token_m, token_to_handshake_m, buffer_D_m, buffer_DV_m, default]
   · simp only [φ, show (default : DV) = [] from rfl, show (default : D) = [] from rfl,
-      dvr_stable, vr_stable, to_tokens, token_to_stalled_token, token_valid, List.nil_prefix, and_true,
+      dvr_stable', vr_stable', to_tokens, token_to_stalled_token, token_valid, List.nil_prefix, and_true,
       true_and, List.map_nil, token_data, List.length_nil, Nat.min_self, Nat.sub_self,
       List.replicate_zero, List.append_nil, List.take_nil]
 
@@ -3107,7 +3111,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
     · obtain ⟨ i_d , i_v , i_r⟩ := init_i
       obtain ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, s_h_v, s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩ := init_s
       simp [wire_top_m] at HContains
-      obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩ := Hφ
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩ := Hφ
       obtain ⟨ mi_d , mi_v , mi_r⟩ := mid_i
       rcases HContains with rfl | rfl | rfl
       · -- di input
@@ -3135,13 +3139,13 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
           refine ⟨?_, existSR.done _, ?_⟩
           · dsimp [Module.liftL, Module.liftR]
             have ha' : s_h_d <<: v := by rw [h2]; exact ha
-            have hdvr : dvr_stable v s_h_v s_h_r 0#32 := by rw [h3, h4]; exact he
+            have hdvr : dvr_stable' v s_h_v s_h_r 0#32 := by rw [h3, h4]; exact he
             exact ⟨⟨⟨⟨ha', hb, rfl, hdvr⟩, rfl⟩, rfl⟩, rfl⟩
           · simp only [φ]
             rw [hminEq] at h5 h6 h14 h15
             rw [htake] at h5 h14
-            exact ⟨(show dvr_stable mi_d mi_v mi_r by rw [hb]; exact he),
-                   True.intro, h3, h4, h5, h6, h7, h8, h9, h10, h11, heq, h13, h14, h15, h16, h17⟩
+            exact ⟨(show dvr_stable' mi_d mi_v mi_r by rw [hb]; exact he),
+                   True.intro, h3, h4, h5, h6, h7, h8, h9, h10, h11, heq, h13, h14, h15⟩
         · -- di input, genuinely grows: mirrors "vi" case's split on hcap, with d/v roles swapped
           by_cases hcap : (token_to_stalled_token s_t_Di s_t_ro).length = s_t_ro.length
           · -- 2.1: ready already capped -> stalled token unchanged; buffers just release more
@@ -3174,14 +3178,13 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
           refine ⟨?_, existSR.done _, ?_⟩
           · dsimp [Module.liftL, Module.liftR]
             have ha' : s_h_v <<: v := by rw [h3]; exact ha
-            have hdvr : dvr_stable s_h_d v s_h_r 0#32 := by rw [h2, h4]; exact he
-            exact ⟨⟨⟨⟨ha', hb, rfl, rfl, hdvr, (by rw [h4]; exact hevr)⟩, rfl⟩, rfl⟩, rfl⟩
+            have hdvr : dvr_stable' s_h_d v s_h_r 0#32 := by rw [h2, h4]; exact he
+            exact ⟨⟨⟨⟨ha', hb, rfl, rfl, hdvr⟩, rfl⟩, rfl⟩, rfl⟩
           · simp only [φ]
             rw [hminEq] at h5 h6 h14 h15
             rw [htake] at h6 h15
-            exact ⟨(show dvr_stable mi_d mi_v mi_r by rw [hb]; exact he),
-                   h2, True.intro, h4, h5, h6, h7, h8, h9, h10, h11, heq, h13, h14, h15,
-                   (show vr_stable mi_v mi_r by rw [hb]; exact hevr), h17⟩
+            exact ⟨(show dvr_stable' mi_d mi_v mi_r by rw [hb]; exact he),
+                   h2, True.intro, h4, h5, h6, h7, h8, h9, h10, h11, heq, h13, h14, h15⟩
         · -- to_tokens changed: connect Do->Di to get Di_new, split directly on whether the
           -- stalled token itself changed (not on the length-based "capped" proxy)
           have hvv : i_v <<: mi_v := by rw [hb]; exact ha
@@ -3248,8 +3251,8 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
             · -- init -> almost_mid : "vi" port update
               dsimp [Module.liftL, Module.liftR]
               have ha' : s_h_v <<: v := by rw [h3]; exact ha
-              have hdvr : dvr_stable s_h_d v s_h_r 0#32 := by rw [h2, h4]; exact he
-              exact ⟨⟨⟨⟨ha', hb, rfl, rfl, hdvr, (by rw [h4]; exact hevr)⟩, rfl⟩, rfl⟩, rfl⟩
+              have hdvr : dvr_stable' s_h_d v s_h_r 0#32 := by rw [h2, h4]; exact he
+              exact ⟨⟨⟨⟨ha', hb, rfl, rfl, hdvr⟩, rfl⟩, rfl⟩, rfl⟩
             · -- almost_mid -> mid1 : Di connect only (no buffer release: buffers no longer
               -- advance on input, they catch up lazily at output time)
               have hDi_eq : Di_new = to_tokens s_h_d mi_v s_h_r := by rw [hDi_new_def, h2]
@@ -3278,13 +3281,11 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
                 have h6' := h6
                 rw [hitake_eq] at h6'
                 exact h6'.trans (List.take_prefix_take_left hminLen_mono)
-              refine ⟨(show dvr_stable mi_d mi_v mi_r by rw [hb]; exact he),
-                h2, trivial, h4, hbd_out_le, hbv_out_le, h7, h8, h9, ?_, h11, rfl, ?_, ?_, hv_eq,
-                (show vr_stable mi_v mi_r by rw [hb]; exact hevr), ?_⟩
+              refine ⟨(show dvr_stable' mi_d mi_v mi_r by rw [hb]; exact he),
+                h2, trivial, h4, hbd_out_le, hbv_out_le, h7, h8, h9, ?_, h11, rfl, ?_, ?_, hv_eq⟩
               · rw [h10, hg_eq]
               · rw [← hg_eq]; exact h13
-              . sorry
-              · rw [← hg_eq]; exact h17
+              · exact hd_eq
           · -- 2.2: stalled token changed
             let almost_mid : h2t_t2h_buf_m_t := ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩
             --let mid : h2t_t2h_buf_m_t :=  ⟨⟨ token_valid (token_to_stalled_token (to_tokens s_h_d mi_v s_h_r) s_t_ro), s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ to_tokens s_h_d mi_v s_h_r, s_t_ro, s_t_do_new ⟩⟩
@@ -3311,7 +3312,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
     · obtain ⟨ i_d , i_v , i_r⟩ := init_i
       obtain ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, s_h_v, s_h_r ⟩, ⟨ s_t_Di, s_t_ro, s_t_do ⟩⟩ := init_s
       simp [wire_top_m] at HContains
-      obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩ := Hφ
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩ := Hφ
       rcases HContains with rfl | rfl | rfl
       · -- dto output
         rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
@@ -3328,7 +3329,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
           rw [hv]
           repeat' first | exact h5 | exact htake_pre | rfl | constructor
         · simp only [φ]
-          exact ⟨h1, h2, h3, h4, List.prefix_refl _, h6, h7, h8, htake_pre, h10, h11, h12, h13, h14, h15, h16, h17⟩
+          exact ⟨h1, h2, h3, h4, List.prefix_refl _, h6, h7, h8, htake_pre, h10, h11, h12, h13, h14, h15⟩
       · -- vo output
         rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
         dsimp [reducePortMapgetIO] at v hi
@@ -3344,7 +3345,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
           rw [hv]
           repeat' first | exact h6 | exact htake_pre_v | rfl | constructor
         · simp only [φ]
-          exact ⟨h1, h2, h3, h4, h5, List.prefix_refl _, h7, h8, h9, h10, htake_pre_v, h12, h13, h14, h15, h16, h17⟩
+          exact ⟨h1, h2, h3, h4, h5, List.prefix_refl _, h7, h8, h9, h10, htake_pre_v, h12, h13, h14, h15⟩
       · -- ri output
         rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
         dsimp [reducePortMapgetIO] at v hi
@@ -3357,10 +3358,12 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
           rw [hv, h4]
           and_intros <;> rfl
         · simp only [φ]
-          exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩
+          exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩
     · exfalso; exact PortMap.getIO_not_contained_false hi HContains
   · -- Internal
     intro rule mid_i hr hstep
     simp [wire_top_m, wire_m] at hr
+
+theorem refines : wire_top_m ⊑ h2t_t2h_buf_m := ⟨inferInstance, φ, refines', refines_init⟩
 
 end Graphiti.LICircuits.Wire
