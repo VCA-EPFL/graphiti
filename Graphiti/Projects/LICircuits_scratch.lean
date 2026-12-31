@@ -26,6 +26,40 @@ def vr_stable (v r: D) (vstay : Bool := false ) (rstay: Bool := false): Prop:=
       else if (r0 = true ∧ v0 = false) then vr_stable vs rs false true
       else vr_stable vs rs true false)
 
+-- strengthened version of `vr_stable`: instead of trivializing to `True` the moment either
+-- list runs out, it keeps checking the one-step consequence of `vstay`/`rstay` against
+-- whichever list is still nonempty
+def vr_stable' (v r: D) (vstay : Bool := false ) (rstay: Bool := false): Prop:=
+  match v, r with
+  | [], []             => True
+  | [], r0 :: rs       => (rstay -> r0 = true)
+  | v0 :: vs, []       => (vstay -> v0 = true)
+  | v0 :: vs, r0 :: rs =>
+      (vstay -> v0 = true) ∧  (rstay -> r0 = true) ∧
+      (if (r0 == v0) then vr_stable' vs rs false false
+      else if (r0 = true ∧ v0 = false) then vr_stable' vs rs false true
+      else vr_stable' vs rs true false)
+
+-- `vr_stable'` implies `vr_stable`: it's a strictly stronger predicate, agreeing everywhere
+-- both lists are nonempty and only ever adding extra constraints where one list runs out
+theorem vr_stable'_imp_vr_stable (v r : D) (vstay rstay : Bool) :
+    vr_stable' v r vstay rstay → vr_stable v r vstay rstay := by
+  induction v generalizing r vstay rstay with
+  | nil => intro _; simp [vr_stable]
+  | cons v0 vs ih =>
+    cases r with
+    | nil => intro _; simp [vr_stable]
+    | cons r0 rs =>
+      intro h
+      simp only [vr_stable'] at h
+      obtain ⟨hv0, hr0, hrest⟩ := h
+      simp only [vr_stable]
+      refine ⟨hv0, hr0, ?_⟩
+      split_ifs at hrest ⊢
+      · exact ih rs false false hrest
+      · exact ih rs false true hrest
+      · exact ih rs true false hrest
+
 def token_to_stalled_token (data : Tok) (ready : D) (c : Nat := 0) : Tok :=
   match data, ready with
   | [], _ => []
@@ -1441,6 +1475,86 @@ def dvr_stable (d : DV) (v r: D) (d0 : BitVec 32:= 0) (vstay : Bool := false ) (
       else dvr_stable ds vs rs d1 true false  -- r0 = false ∧ v0 = true
       )
 
+-- strengthened version of `dvr_stable`, mirroring `vr_stable'`: it never trivializes to `True`
+-- just because `d` outlasts `v`/`r` (or `v` outlasts `r`, or `r` outlasts `v`) -- whichever of
+-- `v`/`r` is still visible keeps constraining `d`'s/the other's hold behaviour, and once `d`
+-- itself runs out it falls back to exactly `vr_stable'`
+def dvr_stable' (d : DV) (v r: D) (d0 : BitVec 32:= 0) (vstay : Bool := false ) (rstay: Bool := false) : Prop:=
+  match d, v, r with
+  | [], _, _                     => vr_stable' v r vstay rstay
+  | d1 :: ds, [], []             => (vstay -> d0 = d1)
+  | d1 :: ds, [], r0 :: rs       => (vstay -> d0 = d1) ∧ (rstay -> r0 = true) ∧
+                                    (if (vstay ∧ ¬r0) then dvr_stable' ds v rs d1 true false
+                                    else True)
+  | d1 :: ds, v0 :: vs, []       => (vstay -> d0 = d1) ∧ (vstay -> v0 = true)
+  | d1 :: ds, v0 :: vs, r0 :: rs =>
+      (vstay -> d0 = d1) ∧ (vstay -> v0 = true) ∧  (rstay -> r0 = true) ∧
+      (if (r0 == v0) then dvr_stable' ds vs rs d1 false false  -- if there were any data it is transfered
+      else if (r0 = true ∧ v0 = false) then dvr_stable' ds vs rs d1 false true
+      else dvr_stable' ds vs rs d1 true false  -- r0 = false ∧ v0 = true
+      )
+
+-- `dvr_stable'` implies `vr_stable'` (dropping the `d`-pinning content entirely): unlike the
+-- unprimed `dvr_stable`, this holds unconditionally -- `d` running out early no longer lets
+-- the implication collapse vacuously, since the `d = []` case defers to `vr_stable'` itself
+theorem dvr_stable'_imp_vr_stable' (d : DV) (v r : D) (d0 : BitVec 32) (vstay rstay : Bool) :
+    dvr_stable' d v r d0 vstay rstay → vr_stable' v r vstay rstay := by
+  induction d generalizing v r d0 vstay rstay with
+  | nil => intro h; exact h
+  | cons d1 ds ih =>
+    intro h
+    cases v with
+    | nil =>
+      cases r with
+      | nil => simp [vr_stable']
+      | cons r0 rs =>
+        simp only [dvr_stable'] at h
+        exact h.2.1
+    | cons v0 vs =>
+      cases r with
+      | nil =>
+        simp only [dvr_stable'] at h
+        exact h.2
+      | cons r0 rs =>
+        simp only [dvr_stable'] at h
+        obtain ⟨hv0, hr0, hrest⟩ := h.2
+        simp only [vr_stable']
+        refine ⟨hv0, hr0, ?_⟩
+        split_ifs at hrest ⊢
+        · exact ih vs rs d1 false false hrest
+        · exact ih vs rs d1 false true hrest
+        · exact ih vs rs d1 true false hrest
+
+-- `dvr_stable'` implies plain `vr_stable`, by composing the two implications above
+theorem dvr_stable'_imp_vr_stable (d : DV) (v r : D) (d0 : BitVec 32) (vstay rstay : Bool) :
+    dvr_stable' d v r d0 vstay rstay → vr_stable v r vstay rstay :=
+  fun h => vr_stable'_imp_vr_stable v r vstay rstay (dvr_stable'_imp_vr_stable' d v r d0 vstay rstay h)
+
+-- `dvr_stable'` also implies the unprimed `dvr_stable`: it's purely a strengthening, never a
+-- different/incomparable predicate -- every place `d`/`v`/`r` runs out early, `dvr_stable`
+-- trivializes to `True` anyway, so the implication holds vacuously there, and the recursive
+-- (`cons, cons, cons`) case matches term-for-term
+theorem dvr_stable'_imp_dvr_stable (d : DV) (v r : D) (d0 : BitVec 32) (vstay rstay : Bool) :
+    dvr_stable' d v r d0 vstay rstay → dvr_stable d v r d0 vstay rstay := by
+  induction d generalizing v r d0 vstay rstay with
+  | nil => intro _; simp [dvr_stable]
+  | cons d1 ds ih =>
+    intro h
+    cases v with
+    | nil => simp [dvr_stable]
+    | cons v0 vs =>
+      cases r with
+      | nil => simp [dvr_stable]
+      | cons r0 rs =>
+        simp only [dvr_stable'] at h
+        obtain ⟨hd0, hv0, hr0, hrest⟩ := h
+        simp only [dvr_stable]
+        refine ⟨hd0, hv0, hr0, ?_⟩
+        split_ifs at hrest ⊢
+        · exact ih vs rs d1 false false hrest
+        · exact ih vs rs d1 false true hrest
+        · exact ih vs rs d1 true false hrest
+
 -- `token_data D d`: `D` (a `Tok`) and `d` (a `DV`) have equal length, and wherever `D` carries
 -- a real value (`some x`), it agrees with `d`'s value at that position; `none` positions are
 -- "don't care" about the real data value. Ported from `LICircuits_wire.lean`.
@@ -2349,6 +2463,7 @@ theorem to_tokens_stalled_eq_filled_aux : ∀ n : Nat, ∀ (v r : D) (d : DV),
 
 -- the fully general wrapper: no relationship between `v`'s and `d`'s lengths is needed,
 -- mirrors `vr_stable_round_trip_free`'s own wrapper over its `_aux` version
+-- important
 theorem to_tokens_stalled_eq_filled (d : DV) (v r : D) (hstable : vr_stable v r) :
     ∃ tailLen : Nat, token_to_stalled_token (to_tokens d v r) r
       = to_tokens_filled d v r false false none ++
@@ -2531,35 +2646,53 @@ theorem token_data_getLastD (A : Tok) (C : DV) (hlen : A.length = C.length)
           simp only [token_data] at hAC
           rw [hgetA, hgetC]
           exact ih ys (by omega) hAC.2
-
-theorem token_data_stalled_token_filled (d : DV) (v r : D)
-    (hdvr : dvr_stable d v r) (hvr : vr_stable v r) :
+-- important
+theorem token_data_stalled_token_filled (d : DV) (v r : D) (minLen : Nat)
+    (hminLen_def : minLen = min d.length (min v.length r.length))
+    (hdvr' : dvr_stable' d v r) :
     token_data (token_to_stalled_token (to_tokens d v r) r)
-      (d.take (min d.length (min v.length r.length)) ++
-        List.replicate ((token_to_stalled_token (to_tokens d v r) r).length
-            - min d.length (min v.length r.length))
-          ((d.take (min d.length (min v.length r.length))).getLastD default)) := by
-  set n := min d.length (min v.length r.length) with hn_def
+      (d.take minLen ++
+        List.replicate ((token_to_stalled_token (to_tokens d v r) r).length - minLen)
+          ((d.take minLen).getLastD default)) := by
+  have hdvr : dvr_stable d v r := dvr_stable'_imp_dvr_stable d v r 0 false false hdvr'
+  have hvr : vr_stable v r := dvr_stable'_imp_vr_stable d v r 0 false false hdvr'
   set T' := token_to_stalled_token (to_tokens d v r) r with hT'_def
   obtain ⟨tailLen, hT'⟩ := to_tokens_stalled_eq_filled d v r hvr
-  have hfilled_data : token_data (to_tokens_filled d v r false false none) (d.take n) :=
-    to_tokens_filled_token_data d v r hdvr hvr
-  have hfilled_len : (to_tokens_filled d v r false false none).length = n :=
-    to_tokens_filled_length d v r false false none
-  have hdtake_len : (d.take n).length = n := by
+  have hfilled_data : token_data (to_tokens_filled d v r false false none) (d.take minLen) := by
+    rw [hminLen_def]; exact to_tokens_filled_token_data d v r hdvr hvr
+  have hfilled_len : (to_tokens_filled d v r false false none).length = minLen := by
+    rw [hminLen_def]; exact to_tokens_filled_length d v r false false none
+  have hdtake_len : (d.take minLen).length = minLen := by
     rw [List.length_take]; omega
   have hkey : ∀ (N TL NT : Nat), NT = N + TL → NT - N = TL := by
     intro N TL NT h; omega
-  have htailLen_eq : T'.length - n = tailLen := by
-    have hTlen : T'.length = n + tailLen := by
+  have htailLen_eq : T'.length - minLen = tailLen := by
+    have hTlen : T'.length = minLen + tailLen := by
       rw [hT'_def, hT', List.length_append, List.length_replicate, hfilled_len]
-    exact hkey n tailLen T'.length hTlen
+    exact hkey minLen tailLen T'.length hTlen
   rw [htailLen_eq, hT'_def, hT']
   apply token_data_append _ _ _ _ (by rw [hfilled_len, hdtake_len]) hfilled_data
   rcases token_data_getLastD _ _ (by rw [hfilled_len, hdtake_len]) hfilled_data with h | h
-  · rw [h]; exact token_data_replicate tailLen none ((d.take n).getLastD default) (Or.inl rfl)
-  · rw [h]; exact token_data_replicate tailLen (some ((d.take n).getLastD default))
-      ((d.take n).getLastD default) (Or.inr rfl)
+  · rw [h]; exact token_data_replicate tailLen none ((d.take minLen).getLastD default) (Or.inl rfl)
+  · rw [h]; exact token_data_replicate tailLen (some ((d.take minLen).getLastD default))
+      ((d.take minLen).getLastD default) (Or.inr rfl)
+
+-- TODO: t2h's output (do, vo, ro) is itself `dvr_stable'`, given the input triple is.
+-- Not reducible to the `dvr_stable'_imp_*` bridge lemmas: `token_data`'s "don't care at
+-- `none`" freedom is harmless (`dvr_stable'` only ever constrains `d_out` where `v_out` is
+-- true, and `token_data` already pins `d_out` exactly there), but `token_to_stalled_token`'s
+-- recursion doesn't consume `d`/`v`/`r` one-for-one with `d_out`/`v_out` (it can skip/stall),
+-- so there's no direct induction peeling matching heads off both sides. Needs a genuinely new
+-- induction over `to_tokens`/`token_to_stalled_token`'s own recursion, bundling
+-- `dvr_stable'`-preservation as an extra conjunct the same way `to_tokens_filled_token_data_aux`
+-- bundles `token_data` -- see the "bundle, don't separate" discussion for `to_tokens_stalled_eq_filled`.
+theorem t2h_output_dvr_stable'
+    (d : DV) (v r : D) (d_out : DV) (v_out : D)
+    (hdvr : dvr_stable' d v r)
+    (hv_out : v_out = token_valid (token_to_stalled_token (to_tokens d v r) r))
+    (hd_out : token_data (token_to_stalled_token (to_tokens d v r) r) d_out) :
+    dvr_stable' d_out v_out r := by
+  sorry
 
 ----------------------------------------------------------------------------
 -- plus1_s delay-cut investigation
