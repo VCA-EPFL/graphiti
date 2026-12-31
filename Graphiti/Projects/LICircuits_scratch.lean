@@ -319,6 +319,26 @@ theorem vr_stable_hold_resolve (n : Nat) (v' r' : D)
     simp only [if_neg (by decide : ¬ (false = true ∧ true = false))] at hrest
     exact ih hrest
 
+-- `vr_stable'` sibling of `vr_stable_hold_resolve`: same clean-resolution conclusion, but under
+-- the strengthened hypothesis
+theorem vr_stable'_hold_resolve (m : Nat) (v' r' : D)
+    (hstable : vr_stable' (List.replicate m true ++ true :: v')
+        (List.replicate m false ++ true :: r') true false) :
+    vr_stable' v' r' false false := by
+  induction m with
+  | zero =>
+    simp only [List.replicate_zero, List.nil_append, vr_stable'] at hstable
+    obtain ⟨-, -, hrest⟩ := hstable
+    simpa using hrest
+  | succ m ih =>
+    rw [List.replicate_succ, List.replicate_succ, List.cons_append, List.cons_append] at hstable
+    simp only [vr_stable'] at hstable
+    obtain ⟨-, -, hrest⟩ := hstable
+    have heq : (false == true) = false := by decide
+    rw [heq] at hrest
+    simp only [if_neg (by decide : ¬ (false = true ∧ true = false))] at hrest
+    exact ih hrest
+
 -- the full "hold assembly" for `to_tokens`: a run of `n` extra `(true,false)` pairs after the
 -- entry step, resolved by a `(true,true)` pair, produces `n+1` leading `none`s and then
 -- continues completely fresh (carry `(false,false)`) on `v'`, `r'`
@@ -1607,6 +1627,416 @@ theorem dvr_stable_hold (d : DV) (v r : D) (d0 : BitVec 32) (n : Nat) :
       · rw [List.take_succ_cons, List.replicate_succ, ← hd0', ihd]
       · rw [List.take_succ_cons, List.replicate_succ, ihv]
 
+-- weakened sibling of `dvr_stable_hold`, built on `dvr_stable'` (not `dvr_stable`, which would
+-- trivialize to `True` the moment `r` runs out) and mirroring `vr_stable'_hold`'s own weakening:
+-- only needs `r` false through position `n - 1`, so it also pins `d`/`v` at the boundary
+-- position where a hold finally resolves (there, `r`'s own entry is `true` or altogether absent,
+-- not `false`, but `d`/`v` are still forced by `vstay` carrying into that position)
+theorem dvr_stable'_hold_weak (d : DV) (v r : D) (d0 : BitVec 32) (n : Nat) (hd : n ≤ d.length)
+    (hv : n ≤ v.length)
+    (hr : n = 0 ∨ (n - 1 ≤ r.length ∧ r.take (n - 1) = List.replicate (n - 1) false))
+    (hstable : dvr_stable' d v r d0 true false) :
+    d.take n = List.replicate n d0 ∧ v.take n = List.replicate n true := by
+  induction n generalizing d v r d0 with
+  | zero => simp
+  | succ m ih =>
+    cases d with
+    | nil => simp at hd
+    | cons d1 ds =>
+    cases v with
+    | nil => simp at hv
+    | cons v0 vs =>
+      by_cases hm0 : m = 0
+      · subst hm0
+        cases r with
+        | nil =>
+          simp only [dvr_stable'] at hstable
+          obtain ⟨hd0, hv0⟩ := hstable
+          have hd0' : d0 = d1 := hd0 trivial
+          have hv0' : v0 = true := hv0 trivial
+          simp [hd0', hv0']
+        | cons r0 rs =>
+          simp only [dvr_stable'] at hstable
+          obtain ⟨hd0, hv0, -, -⟩ := hstable
+          have hd0' : d0 = d1 := hd0 trivial
+          have hv0' : v0 = true := hv0 trivial
+          simp [hd0', hv0']
+      · have hmpos : 1 ≤ m := Nat.one_le_iff_ne_zero.mpr hm0
+        obtain ⟨h1, h2⟩ : m ≤ r.length ∧ r.take m = List.replicate m false := by
+          rcases hr with h | ⟨h1, h2⟩
+          · omega
+          · exact ⟨h1, h2⟩
+        cases r with
+        | nil => simp only [List.length_nil] at h1; omega
+        | cons r0 rs =>
+          have hmeq : m = (m - 1) + 1 := by omega
+          have htake_eq : (r0 :: rs).take m = r0 :: rs.take (m - 1) := by
+            conv_lhs => rw [hmeq]
+            rw [List.take_succ_cons]
+          have hreplicate_eq : List.replicate m false = false :: List.replicate (m - 1) false := by
+            conv_lhs => rw [hmeq]
+            rw [List.replicate_succ]
+          rw [htake_eq, hreplicate_eq, List.cons.injEq] at h2
+          obtain ⟨hr0, htail⟩ := h2
+          have hrs_len : m - 1 ≤ rs.length := by simp only [List.length_cons] at h1; omega
+          simp only [dvr_stable'] at hstable
+          obtain ⟨hd0, hv0, -, hrest⟩ := hstable
+          have hd0' : d0 = d1 := hd0 trivial
+          have hv0' : v0 = true := hv0 trivial
+          rw [hv0', hr0] at hrest
+          have hrest' : dvr_stable' ds vs rs d1 true false := by
+            rw [if_neg (show ¬((false:Bool) == true) = true by decide),
+                if_neg (show ¬((false = true) ∧ (true = false)) by decide)] at hrest
+            exact hrest
+          have hd' : m ≤ ds.length := by simp only [List.length_cons] at hd; omega
+          have hv' : m ≤ vs.length := by simp only [List.length_cons] at hv; omega
+          obtain ⟨ihd, ihv⟩ := ih ds vs rs d1 hd' hv' (Or.inr ⟨hrs_len, htail⟩) hrest'
+          rw [← hd0'] at ihd
+          refine ⟨?_, ?_⟩
+          · rw [List.take_succ_cons, List.replicate_succ, ← hd0', ihd]
+          · rw [List.take_succ_cons, List.replicate_succ, hv0', ihv]
+
+-- `vr_stable'` sibling of `dvr_stable_hold`'s `v`-content: while `r` stays `false` (active
+-- hold), `v` stays pinned `true` -- needed where `dvr_stable'` has already deferred to
+-- `vr_stable'` (its `d = []` case) and the hold continues purely at the `v`/`r` level.
+-- Deliberately only needs `r` false through position `n - 1` (not `n` itself): the very last
+-- position's `v = true` is forced directly by `vstay` carrying into it, regardless of what `r`
+-- does exactly there (it may be the position where the hold finally resolves)
+theorem vr_stable'_hold (v r : D) (n : Nat) (hv : n ≤ v.length)
+    (hr : n = 0 ∨ (n - 1 ≤ r.length ∧ r.take (n - 1) = List.replicate (n - 1) false))
+    (hstable : vr_stable' v r true false) :
+    v.take n = List.replicate n true := by
+  induction n generalizing v r with
+  | zero => simp
+  | succ m ih =>
+    cases v with
+    | nil => simp at hv
+    | cons v0 vs =>
+      have hm : m ≤ vs.length := by simp only [List.length_cons] at hv; omega
+      by_cases hm0 : m = 0
+      · subst hm0
+        cases r with
+        | nil =>
+          simp only [vr_stable'] at hstable
+          have hv0 : v0 = true := hstable trivial
+          simp [hv0]
+        | cons r0 rs =>
+          simp only [vr_stable'] at hstable
+          have hv0 : v0 = true := hstable.1 trivial
+          simp [hv0]
+      · have hmpos : 1 ≤ m := Nat.one_le_iff_ne_zero.mpr hm0
+        obtain ⟨h1, h2⟩ : m ≤ r.length ∧ r.take m = List.replicate m false := by
+          rcases hr with h | ⟨h1, h2⟩
+          · omega
+          · exact ⟨h1, h2⟩
+        cases r with
+        | nil => simp only [List.length_nil] at h1; omega
+        | cons r0 rs =>
+          have hmeq : m = (m - 1) + 1 := by omega
+          have htake_eq : (r0 :: rs).take m = r0 :: rs.take (m - 1) := by
+            conv_lhs => rw [hmeq]
+            rw [List.take_succ_cons]
+          have hreplicate_eq : List.replicate m false = false :: List.replicate (m - 1) false := by
+            conv_lhs => rw [hmeq]
+            rw [List.replicate_succ]
+          rw [htake_eq, hreplicate_eq, List.cons.injEq] at h2
+          obtain ⟨hr0, htail⟩ := h2
+          have hrs_len : m - 1 ≤ rs.length := by
+            simp only [List.length_cons] at h1; omega
+          simp only [vr_stable'] at hstable
+          obtain ⟨hv0, -, hrest⟩ := hstable
+          have hv0' : v0 = true := hv0 trivial
+          rw [hv0', hr0] at hrest
+          have hrest' : vr_stable' vs rs true false := by
+            rw [if_neg (show ¬((false:Bool) == true) = true by decide),
+                if_neg (show ¬((false = true) ∧ (true = false)) by decide)] at hrest
+            exact hrest
+          have ihres := ih vs rs hm (Or.inr ⟨hrs_len, htail⟩) hrest'
+          rw [List.take_succ_cons, List.replicate_succ, hv0', ihres]
+
+-- `dvr_stable'`'s "`v` already exhausted, `r` keeps the hold going" branch, mirroring
+-- `dvr_stable_hold`'s `d`-content: once `v` has run out but `r` stays `false`, `d` stays pinned
+-- at the held value -- this is the content that's genuinely NEW in `dvr_stable'` vs. the
+-- unprimed `dvr_stable` (which would trivialize to `True` the instant `v` runs out). Same
+-- boundary relaxation as `vr_stable'_hold`: only needs `r` false through position `n - 1`
+theorem dvr_stable'_vnil_hold (d : DV) (r : D) (d0 : BitVec 32) (n : Nat) (hd : n ≤ d.length)
+    (hr : n = 0 ∨ (n - 1 ≤ r.length ∧ r.take (n - 1) = List.replicate (n - 1) false))
+    (hstable : dvr_stable' d [] r d0 true false) :
+    d.take n = List.replicate n d0 := by
+  induction n generalizing d r d0 with
+  | zero => simp
+  | succ m ih =>
+    cases d with
+    | nil => simp at hd
+    | cons d1 ds =>
+      have hm : m ≤ ds.length := by simp only [List.length_cons] at hd; omega
+      by_cases hm0 : m = 0
+      · subst hm0
+        cases r with
+        | nil =>
+          simp only [dvr_stable'] at hstable
+          have hd0 : d0 = d1 := hstable trivial
+          simp [hd0]
+        | cons r0 rs =>
+          simp only [dvr_stable'] at hstable
+          have hd0 : d0 = d1 := hstable.1 trivial
+          simp [hd0]
+      · have hmpos : 1 ≤ m := Nat.one_le_iff_ne_zero.mpr hm0
+        obtain ⟨h1, h2⟩ : m ≤ r.length ∧ r.take m = List.replicate m false := by
+          rcases hr with h | ⟨h1, h2⟩
+          · omega
+          · exact ⟨h1, h2⟩
+        cases r with
+        | nil => simp only [List.length_nil] at h1; omega
+        | cons r0 rs =>
+          have hmeq : m = (m - 1) + 1 := by omega
+          have htake_eq : (r0 :: rs).take m = r0 :: rs.take (m - 1) := by
+            conv_lhs => rw [hmeq]
+            rw [List.take_succ_cons]
+          have hreplicate_eq : List.replicate m false = false :: List.replicate (m - 1) false := by
+            conv_lhs => rw [hmeq]
+            rw [List.replicate_succ]
+          rw [htake_eq, hreplicate_eq, List.cons.injEq] at h2
+          obtain ⟨hr0, htail⟩ := h2
+          have hrs_len : m - 1 ≤ rs.length := by
+            simp only [List.length_cons] at h1; omega
+          simp only [dvr_stable'] at hstable
+          obtain ⟨hd0, -, hrest⟩ := hstable
+          have hd0' : d0 = d1 := hd0 trivial
+          rw [hr0] at hrest
+          have hrest' : dvr_stable' ds [] rs d1 true false := by simpa using hrest
+          have ihres := ih ds rs d1 hm (Or.inr ⟨hrs_len, htail⟩) hrest'
+          rw [← hd0'] at ihres
+          rw [List.take_succ_cons, List.replicate_succ, ← hd0', ihres]
+
+-- `Bool`-list sibling of `getLastD_cons_right`/`getLastD_append_right` (those two are typed
+-- specifically for `Tok`): dropping a cons from the front doesn't change `getLastD` as long as
+-- the tail is nonempty
+theorem getLastD_append_right_bool (A B : D) (hB : B ≠ []) (d : Bool) :
+    (A ++ B).getLastD d = B.getLastD d := by
+  simp only [List.getLastD_eq_getLast?, List.getLast?_append, List.getLast?_eq_some_getLast hB,
+    Option.some_or]
+
+theorem getLastD_cons_right_bool (x : Bool) (B : D) (hB : B ≠ []) (d : Bool) :
+    (x :: B).getLastD d = B.getLastD d := by
+  rw [show (x :: B : D) = [x] ++ B from rfl]
+  exact getLastD_append_right_bool [x] B hB d
+
+-- a shorter prefix of an all-`false` prefix is itself all-`false` -- repeatedly useful for
+-- deriving the weaker `vr_stable'_hold`/`dvr_stable'_vnil_hold` boundary hypothesis from a
+-- longer "entirely false" fact already in hand
+theorem take_prefix_of_replicate_false (X : D) (K j : Nat) (hj : j ≤ K)
+    (hX : X.take K = List.replicate K false) :
+    X.take j = List.replicate j false := by
+  have h := congrArg (List.take j) hX
+  rwa [List.take_take, min_eq_left hj, List.take_replicate, min_eq_left hj] at h
+
+-- `Bool`-list sibling of `getLastD_replicate_succ`
+theorem getLastD_replicate_succ_bool (m : Nat) (x d : Bool) :
+    (List.replicate (m + 1) x : D).getLastD d = x := by
+  rw [List.replicate_succ']
+  exact List.getLastD_concat
+
+-- `DV` (`BitVec 32` list) sibling of `getLastD_replicate_succ`
+theorem getLastD_replicate_succ_dv (m : Nat) (x d : BitVec 32) :
+    (List.replicate (m + 1) x : DV).getLastD d = x := by
+  rw [List.replicate_succ']
+  exact List.getLastD_concat
+
+-- taking exactly the length of the left summand of an append recovers that summand -- a
+-- polymorphic sibling of `List.take_left` that avoids its awkward fully-implicit-argument form
+theorem take_append_eq_left {α : Type*} (A B : List α) (n : Nat) (hA : A.length = n) :
+    (A ++ B).take n = A := by
+  rw [List.take_append, List.take_of_length_le (le_of_eq hA), hA, Nat.sub_self, List.take_zero,
+    List.append_nil]
+
+-- drop-sibling of `take_append_eq_left`
+theorem drop_append_eq_right {α : Type*} (A B : List α) (n : Nat) (hA : A.length = n) :
+    (A ++ B).drop n = B := by
+  subst hA
+  induction A with
+  | nil => simp
+  | cons a as ih => simp [ih]
+
+-- bridges `dvr_stable'`'s own `d = []`-deferral into a usable `vr_stable'` hold fact on
+-- whatever's left of `v`/`r` once `d` runs out: provided we're exactly mid-hold at that
+-- boundary (`v`'s and `r`'s own last elements through `d.length` were `(true,false)`),
+-- `dvr_stable'` guarantees the hold continues (`vstay = true`) into the remainder
+theorem dvr_stable'_drop_hold (d : DV) (v r : D) (d0 : BitVec 32) (vstay rstay : Bool)
+    (hd : d ≠ [])
+    (hv : d.length ≤ v.length) (hr : d.length ≤ r.length)
+    (hvlast : (v.take d.length).getLastD false = true)
+    (hrlast : (r.take d.length).getLastD false = false)
+    (hstable : dvr_stable' d v r d0 vstay rstay) :
+    vr_stable' (v.drop d.length) (r.drop d.length) true false := by
+  induction d generalizing v r d0 vstay rstay with
+  | nil => exact absurd rfl hd
+  | cons d1 ds ih =>
+    cases v with
+    | nil => simp at hv
+    | cons v0 vs =>
+    cases r with
+    | nil => simp at hr
+    | cons r0 rs =>
+      simp only [dvr_stable'] at hstable
+      obtain ⟨-, -, -, hrest⟩ := hstable
+      by_cases hds : ds = []
+      · subst hds
+        have hv0 : v0 = true := by simpa using hvlast
+        have hr0 : r0 = false := by simpa using hrlast
+        rw [hv0, hr0] at hrest
+        have hrest' : dvr_stable' ([] : DV) vs rs d1 true false := by simpa using hrest
+        simpa [dvr_stable'] using hrest'
+      · have hlen_eq : (d1 :: ds).length = ds.length + 1 := rfl
+        have hdslen0 : ds.length ≠ 0 := fun h => hds (List.length_eq_zero_iff.mp h)
+        have hvs : ds.length ≤ vs.length := by simp only [List.length_cons] at hv; omega
+        have hrs : ds.length ≤ rs.length := by simp only [List.length_cons] at hr; omega
+        have hvstakene : vs.take ds.length ≠ [] := by
+          intro hcontra
+          rw [List.take_eq_nil_iff] at hcontra
+          rcases hcontra with h | h
+          · exact hdslen0 h
+          · rw [h] at hvs; simp only [List.length_nil] at hvs; omega
+        have hrstakene : rs.take ds.length ≠ [] := by
+          intro hcontra
+          rw [List.take_eq_nil_iff] at hcontra
+          rcases hcontra with h | h
+          · exact hdslen0 h
+          · rw [h] at hrs; simp only [List.length_nil] at hrs; omega
+        have hvlast' : (vs.take ds.length).getLastD false = true := by
+          rw [hlen_eq] at hvlast
+          have htake : (v0 :: vs).take (ds.length + 1) = v0 :: vs.take ds.length := by
+            rw [List.take_succ_cons]
+          rw [htake] at hvlast
+          rwa [getLastD_cons_right_bool v0 (vs.take ds.length) hvstakene false] at hvlast
+        have hrlast' : (rs.take ds.length).getLastD false = false := by
+          rw [hlen_eq] at hrlast
+          have htake : (r0 :: rs).take (ds.length + 1) = r0 :: rs.take ds.length := by
+            rw [List.take_succ_cons]
+          rw [htake] at hrlast
+          rwa [getLastD_cons_right_bool r0 (rs.take ds.length) hrstakene false] at hrlast
+        have hveq : (v0 :: vs).drop (d1 :: ds).length = vs.drop ds.length := by
+          rw [hlen_eq, List.drop_succ_cons]
+        have hreq : (r0 :: rs).drop (d1 :: ds).length = rs.drop ds.length := by
+          rw [hlen_eq, List.drop_succ_cons]
+        rw [hveq, hreq]
+        split_ifs at hrest with hcond1 hcond2
+        · exact ih vs rs d1 false false hds hvs hrs hvlast' hrlast' hrest
+        · exact ih vs rs d1 false true hds hvs hrs hvlast' hrlast' hrest
+        · exact ih vs rs d1 true false hds hvs hrs hvlast' hrlast' hrest
+
+-- mirror image of `dvr_stable'_drop_hold`: here it is `v` (not `d`) that is entirely
+-- consumed by the hold (every position of `v` is `true`, matched by `r` false over the same
+-- window) -- peels `v.length` steps and lands with `v = []`, still carrying the `d`-pinning
+-- forward (unlike `dvr_stable'_drop_hold`'s conclusion, which drops to `vr_stable'` since there
+-- `d` is the one exhausted)
+theorem dvr_stable'_drop_vheld (d : DV) (v r : D) (d0 : BitVec 32)
+    (hd : v.length ≤ d.length) (hr : v.length ≤ r.length)
+    (hvall : v = List.replicate v.length true)
+    (hrall : r.take v.length = List.replicate v.length false)
+    (hstable : dvr_stable' d v r d0 true false) :
+    dvr_stable' (d.drop v.length) ([] : D) (r.drop v.length) d0 true false := by
+  induction v generalizing d r d0 with
+  | nil => simpa using hstable
+  | cons v0 vs ih =>
+    cases d with
+    | nil => simp at hd
+    | cons d1 ds =>
+    cases r with
+    | nil => simp at hr
+    | cons r0 rs =>
+      have hlen : (v0 :: vs : D).length = vs.length + 1 := rfl
+      have hv0vs : v0 = true ∧ vs = List.replicate vs.length true := by
+        rw [hlen, List.replicate_succ, List.cons.injEq] at hvall
+        exact hvall
+      obtain ⟨hv0, hvs⟩ := hv0vs
+      have hr0rs : r0 = false ∧ rs.take vs.length = List.replicate vs.length false := by
+        rw [hlen] at hrall
+        have htake : (r0 :: rs : D).take (vs.length + 1) = r0 :: rs.take vs.length := by
+          rw [List.take_succ_cons]
+        rw [htake, List.replicate_succ, List.cons.injEq] at hrall
+        exact hrall
+      obtain ⟨hr0, hrstake⟩ := hr0rs
+      subst hv0; subst hr0
+      simp only [dvr_stable'] at hstable
+      obtain ⟨hd0, -, -, hrest⟩ := hstable
+      have hd0' : d0 = d1 := hd0 trivial
+      have hrest' : dvr_stable' ds vs rs d1 true false := by
+        rw [if_neg (show ¬((false:Bool) == true) = true by decide),
+            if_neg (show ¬((false = true) ∧ (true = false)) by decide)] at hrest
+        exact hrest
+      have hd' : vs.length ≤ ds.length := by simp only [List.length_cons] at hd; omega
+      have hr' : vs.length ≤ rs.length := by simp only [List.length_cons] at hr; omega
+      have hdeq : (d1 :: ds : DV).drop (vs.length + 1) = ds.drop vs.length := by
+        rw [List.drop_succ_cons]
+      have hreq : (false :: rs : D).drop (vs.length + 1) = rs.drop vs.length := by
+        rw [List.drop_succ_cons]
+      rw [hlen, hdeq, hreq, hd0']
+      exact ih ds rs d1 hd' hr' hvs hrstake hrest'
+
+-- when `vstay = false`, the `vstay -> d0 = d1`-style conjuncts in `dvr_stable'` are vacuous at
+-- every level of its recursion, so the predicate doesn't actually depend on the carried `d0`
+-- value at all
+theorem dvr_stable'_d0_irrelevant (d : DV) (v r : D) (d0 d0' : BitVec 32) (rstay : Bool) :
+    dvr_stable' d v r d0 false rstay ↔ dvr_stable' d v r d0' false rstay := by
+  cases d with
+  | nil => rfl
+  | cons d1 ds =>
+    cases v with
+    | nil =>
+      cases r with
+      | nil => simp [dvr_stable']
+      | cons r0 rs => simp [dvr_stable']
+    | cons v0 vs =>
+      cases r with
+      | nil => simp [dvr_stable']
+      | cons r0 rs => simp [dvr_stable']
+
+-- `dvr_stable'` sibling of `vr_stable_hold_resolve`/`vr_stable'_hold_resolve`: once a hold
+-- cleanly resolves (the `(true,true)` pair at depth `m`), the pinning content on `d` is spent
+-- too -- what's left is completely fresh `dvr_stable'` on `dt.drop (m+1)`, `v'`, `r'`
+theorem dvr_stable'_hold_resolve (m : Nat) (d0 : BitVec 32) (dt : DV) (v' r' : D)
+    (hstable : dvr_stable' dt (List.replicate m true ++ true :: v')
+        (List.replicate m false ++ true :: r') d0 true false) :
+    dvr_stable' (dt.drop (m + 1)) v' r' := by
+  induction m generalizing dt d0 with
+  | zero =>
+    simp only [List.replicate_zero, List.nil_append] at hstable
+    cases dt with
+    | nil =>
+      simp only [dvr_stable'] at hstable
+      have hv' : vr_stable' v' r' false false :=
+        vr_stable'_hold_resolve 0 v' r' (by simpa using hstable)
+      show vr_stable' v' r' false false
+      exact hv'
+    | cons d1 ds =>
+      simp only [dvr_stable'] at hstable
+      obtain ⟨-, -, -, hrest⟩ := hstable
+      have heq : (true == true) = true := by decide
+      rw [heq] at hrest
+      show dvr_stable' ds v' r'
+      exact (dvr_stable'_d0_irrelevant ds v' r' d1 0 false).mp hrest
+  | succ m ih =>
+    rw [List.replicate_succ, List.replicate_succ, List.cons_append, List.cons_append] at hstable
+    cases dt with
+    | nil =>
+      simp only [dvr_stable'] at hstable
+      have hp' : vr_stable' (List.replicate (m + 1) true ++ true :: v')
+          (List.replicate (m + 1) false ++ true :: r') true false := by
+        rw [List.replicate_succ, List.replicate_succ, List.cons_append, List.cons_append]
+        exact hstable
+      have hv' : vr_stable' v' r' false false := vr_stable'_hold_resolve (m + 1) v' r' hp'
+      show vr_stable' v' r' false false
+      exact hv'
+    | cons d1 ds =>
+      simp only [dvr_stable'] at hstable
+      obtain ⟨-, -, -, hrest⟩ := hstable
+      have heq : (false == true) = false := by decide
+      rw [heq] at hrest
+      simp only [if_neg (by decide : ¬ (false = true ∧ true = false))] at hrest
+      rw [List.drop_succ_cons]
+      exact ih d1 ds hrest
+
 -- single step of the recurse branch, independent of the incoming (d0,vstay,rstay)
 theorem dvr_stable_step (d1 : BitVec 32) (ds : DV) (v0 r0 : Bool) (vs rs : D)
     (d0 : BitVec 32) (vstay rstay : Bool)
@@ -2230,6 +2660,17 @@ theorem getLastD_cons_right (x : Option (BitVec 32)) (B : Tok) (hB : B ≠ []) (
   rw [show (x :: B : Tok) = [x] ++ B from rfl]
   exact getLastD_append_right [x] B hB d
 
+-- `DV` (`BitVec 32` list) siblings of `getLastD_append_right`/`getLastD_cons_right`
+theorem getLastD_append_right_dv (A B : DV) (hB : B ≠ []) (d : BitVec 32) :
+    (A ++ B).getLastD d = B.getLastD d := by
+  simp only [List.getLastD_eq_getLast?, List.getLast?_append, List.getLast?_eq_some_getLast hB,
+    Option.some_or]
+
+theorem getLastD_cons_right_dv (x : BitVec 32) (B : DV) (hB : B ≠ []) (d : BitVec 32) :
+    (x :: B).getLastD d = B.getLastD d := by
+  rw [show (x :: B : DV) = [x] ++ B from rfl]
+  exact getLastD_append_right_dv [x] B hB d
+
 theorem getLastD_replicate_succ (m : Nat) (x d : Option (BitVec 32)) :
     (List.replicate (m+1) x).getLastD d = x := by
   rw [List.replicate_succ']
@@ -2477,6 +2918,1133 @@ theorem to_tokens_stalled_eq_filled (d : DV) (v r : D) (hstable : vr_stable v r)
       rw [List.length_take]; exact Nat.min_le_left _ _
     have hv'stable : vr_stable (v.take d.length) r := vr_stable_take_v v r d.length false false hstable
     exact to_tokens_stalled_eq_filled_aux (v.take d.length).length (v.take d.length) r d rfl hv'len hv'stable
+
+----------------------------------------------------------------------------
+-- strengthened (`dvr_stable'`-based) dichotomy + the "sizes" family: either the stalled
+-- token matches the filled/no-stutter model exactly, or the excess is a stutter of the last
+-- filled value, and in that case `v`/`r`/`d` must each have a specific shape across the
+-- stutter window -- TODO: proofs
+----------------------------------------------------------------------------
+
+theorem to_tokens_stalled_eq_filled_dichotomy
+    (d : DV) (v r : D) (hdvr' : dvr_stable' d v r) :
+    token_to_stalled_token (to_tokens d v r) r = to_tokens_filled d v r false false none
+    ∨
+    ∃ tailLen : Nat, tailLen ≠ 0 ∧
+      token_to_stalled_token (to_tokens d v r) r
+        = to_tokens_filled d v r false false none ++
+          List.replicate tailLen ((to_tokens_filled d v r false false none).getLastD none) := by
+  have hvr : vr_stable v r := dvr_stable'_imp_vr_stable d v r 0 false false hdvr'
+  obtain ⟨tailLen, htail⟩ := to_tokens_stalled_eq_filled d v r hvr
+  rcases Nat.eq_zero_or_pos tailLen with h0 | hpos
+  · left
+    rw [htail, h0, List.replicate_zero, List.append_nil]
+  · right
+    exact ⟨tailLen, hpos.ne', htail⟩
+
+-- `vr_stable'` sibling of `vr_stable_weaken`: dropping to the default `(false,false)` flags
+-- always weakens a `vr_stable'` fact, same proof shape since the recursive branch choice in
+-- `vr_stable'`'s `cons,cons` case never depends on `vstay`/`rstay`
+theorem vr_stable'_weaken (v r : D) (vstay rstay : Bool) (h : vr_stable' v r vstay rstay) :
+    vr_stable' v r false false := by
+  cases v with
+  | nil =>
+    cases r with
+    | nil => trivial
+    | cons r0 rs => simp [vr_stable']
+  | cons v0 vs =>
+    cases r with
+    | nil => simp [vr_stable']
+    | cons r0 rs =>
+      simp only [vr_stable'] at h ⊢
+      obtain ⟨_, _, h3⟩ := h
+      exact ⟨by simp, by simp, h3⟩
+
+-- `dvr_stable'` sibling of `vr_stable_weaken`/`vr_stable'_weaken`: same reasoning -- the
+-- recursive branch choice in `dvr_stable'`'s `cons,cons,cons` case never depends on `vstay`/
+-- `rstay` either, so weakening to the default flags just discards the three head-pinning
+-- conjuncts and keeps the recursive call as-is
+theorem dvr_stable'_weaken (d : DV) (v r : D) (d0 : BitVec 32) (vstay rstay : Bool)
+    (h : dvr_stable' d v r d0 vstay rstay) :
+    dvr_stable' d v r d0 false false := by
+  cases d with
+  | nil => exact vr_stable'_weaken v r vstay rstay h
+  | cons d1 ds =>
+    cases v with
+    | nil =>
+      cases r with
+      | nil => simp [dvr_stable']
+      | cons r0 rs => simp [dvr_stable']
+    | cons v0 vs =>
+      cases r with
+      | nil => simp [dvr_stable']
+      | cons r0 rs =>
+        simp only [dvr_stable'] at h ⊢
+        obtain ⟨_, _, _, h4⟩ := h
+        exact ⟨by simp, by simp, by simp, h4⟩
+
+-- strengthened sibling of `to_tokens_stalled_eq_filled_aux`: same existence result, but under
+-- `dvr_stable'` (not just `vr_stable`), additionally bundling the raw shape facts about
+-- `v`/`r`/`d` during the stutter tail (phrased via `drop n`/`take n`, `n := v.length`, so that
+-- recursive steps translate for free -- no reindexing needed, since dropping `n` elements from
+-- `r` already equals dropping `n - 1` from `r`'s own tail once one cons is peeled)
+theorem to_tokens_stalled_tail_shape_aux : ∀ n : Nat, ∀ (v r : D) (d : DV),
+    v.length = n → v.length ≤ d.length → dvr_stable' d v r →
+    ∃ tailLen : Nat,
+      token_to_stalled_token (to_tokens d v r) r
+        = to_tokens_filled d v r false false none ++
+          List.replicate tailLen ((to_tokens_filled d v r false false none).getLastD none)
+      ∧ (tailLen ≠ 0 →
+          v.getLastD false = true ∧
+          (r.take n).getLastD false = false ∧
+          (r.drop n).take (tailLen - 1) = List.replicate (tailLen - 1) false ∧
+          ((token_to_stalled_token (to_tokens d v r) r).length = r.length ∨
+            ((r.drop n).take tailLen).getLastD false = true) ∧
+          (d.drop n).take (min tailLen (d.length - n)) =
+            List.replicate (min tailLen (d.length - n)) ((d.take n).getLastD default)) := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    intro v r d hvn hvd hstable
+    cases v with
+    | nil =>
+      have h1 : to_tokens d ([] : D) r = [] := by cases d <;> rfl
+      refine ⟨0, ?_, fun h => absurd rfl h⟩
+      rw [h1, to_tokens_filled_nil_v d r false false none]
+      simp [token_to_stalled_token_eq_nil_of_data_nil]
+    | cons v0 vs =>
+      cases r with
+      | nil =>
+        have h1 : to_tokens d (v0 :: vs) ([] : D) = [] := by cases d <;> rfl
+        refine ⟨0, ?_, fun h => absurd rfl h⟩
+        rw [h1, to_tokens_filled_nil_r d (v0 :: vs) false false none]
+        simp [token_to_stalled_token_eq_nil_of_ready_nil]
+      | cons r0 rs =>
+        cases d with
+        | nil =>
+          simp only [List.length_cons, List.length_nil] at hvd
+          omega
+        | cons d0 dt =>
+          by_cases hhold : v0 = true ∧ r0 = false
+          · obtain ⟨hv0, hr0⟩ := hhold
+            subst hv0; subst hr0
+            by_cases hvs : vs = []
+            · subst hvs
+              have hn1 : n = 1 := by simpa using hvn.symm
+              subst hn1
+              simp only [dvr_stable'] at hstable
+              obtain ⟨-, -, -, hrest⟩ := hstable
+              have hrest' : dvr_stable' dt [] rs d0 true false := by
+                rw [if_neg (show ¬((false:Bool) == true) = true by decide),
+                    if_neg (show ¬((false = true) ∧ (true = false)) by decide)] at hrest
+                exact hrest
+              rw [to_tokens_filled_single]
+              rcases hold_single_exact d0 dt (false :: rs) with ⟨hshape, heqtok⟩ | ⟨k, tail, hr, heqtok⟩
+              · -- capped: r entirely false, tailLen = rs.length
+                have hlen : (false :: rs : D).length = rs.length + 1 := by simp
+                refine ⟨rs.length, ?_, ?_⟩
+                · rw [heqtok, hlen, show rs.length + 1 = 1 + rs.length from by omega,
+                    List.replicate_add]
+                  rfl
+                · intro _
+                  have hrsfalse : rs = List.replicate rs.length false := by
+                    rw [hlen, List.replicate_succ, List.cons.injEq] at hshape
+                    exact hshape.2
+                  have hXfull : rs.take rs.length = List.replicate rs.length false := by
+                    rw [List.take_length]; exact hrsfalse
+                  have hm_le : min rs.length dt.length ≤ rs.length := Nat.min_le_left _ _
+                  refine ⟨rfl, rfl, ?_, Or.inl ?_, ?_⟩
+                  · show rs.take (rs.length - 1) = List.replicate (rs.length - 1) false
+                    exact take_prefix_of_replicate_false rs rs.length (rs.length - 1) (by omega) hXfull
+                  · rw [heqtok, hlen, List.length_replicate]
+                  · show dt.take (min rs.length dt.length) = List.replicate (min rs.length dt.length) d0
+                    apply dvr_stable'_vnil_hold dt rs d0 (min rs.length dt.length)
+                      (Nat.min_le_right _ _)
+                    · rcases Nat.eq_zero_or_pos (min rs.length dt.length) with h0 | hpos
+                      · exact Or.inl h0
+                      · exact Or.inr ⟨by omega,
+                          take_prefix_of_replicate_false rs rs.length (min rs.length dt.length - 1)
+                            (by omega) hXfull⟩
+                    · exact hrest'
+              · -- resolved: r = replicate k false ++ true :: tail, tailLen = k
+                have hk1 : 1 ≤ k := by
+                  rcases Nat.eq_zero_or_pos k with h0 | hpos
+                  · subst h0; simp at hr
+                  · exact hpos
+                have hrs_eq : rs = List.replicate (k - 1) false ++ true :: tail := by
+                  have hrcons : (false :: rs : D)
+                      = false :: (List.replicate (k - 1) false ++ true :: tail) := by
+                    rw [hr]
+                    conv_lhs => rw [show k = (k - 1) + 1 from by omega]
+                    rw [List.replicate_succ, List.cons_append]
+                  simpa using hrcons
+                have hXfull : rs.take (k - 1) = List.replicate (k - 1) false := by
+                  rw [hrs_eq, List.take_append,
+                    List.take_of_length_le (by simp : (List.replicate (k - 1) false : D).length ≤ k - 1)]
+                  simp
+                have hm_le : min k dt.length ≤ k := Nat.min_le_left _ _
+                have hrs_len : k ≤ rs.length := by
+                  rw [hrs_eq]; simp; omega
+                refine ⟨k, ?_, ?_⟩
+                · rw [heqtok, show k + 1 = 1 + k from by omega, List.replicate_add]
+                  rfl
+                · intro hkne
+                  refine ⟨rfl, rfl, ?_, ?_, ?_⟩
+                  · show rs.take (k - 1) = List.replicate (k - 1) false
+                    exact hXfull
+                  · right
+                    show (rs.take k).getLastD false = true
+                    have htk : rs.take k = List.replicate (k - 1) false ++ [true] := by
+                      rw [hrs_eq, List.take_append]
+                      have h1 : (List.replicate (k - 1) false : D).take k
+                          = List.replicate (k - 1) false :=
+                        List.take_of_length_le (by simp)
+                      have h2 : (true :: tail : D).take (k - (List.replicate (k - 1) false : D).length)
+                          = [true] := by
+                        simp only [List.length_replicate]
+                        rw [show k - (k - 1) = 1 from by omega]
+                        rfl
+                      rw [h1, h2]
+                    rw [htk]
+                    exact getLastD_append_right_bool (List.replicate (k - 1) false) [true]
+                      (by simp) false
+                  · show dt.take (min k dt.length) = List.replicate (min k dt.length) d0
+                    apply dvr_stable'_vnil_hold dt rs d0 (min k dt.length)
+                      (Nat.min_le_right _ _)
+                    · rcases Nat.eq_zero_or_pos (min k dt.length) with h0 | hpos
+                      · exact Or.inl h0
+                      · exact Or.inr ⟨by omega,
+                          take_prefix_of_replicate_false rs (k - 1) (min k dt.length - 1)
+                            (by omega) hXfull⟩
+                    · exact hrest'
+            · by_cases hrs : rs = []
+              · subst hrs
+                have htok_eq : to_tokens (d0 :: dt) (true :: vs) (false :: ([] : D))
+                    = to_tokens (d0 :: dt) ([true] : D) (false :: ([] : D)) := by
+                  show (if (¬ true ∨ (false ∧ ¬ false)) then (none : Option (BitVec 32)) else some d0) ::
+                      to_tokens dt vs ([] : D) true false
+                    = (if (¬ true ∨ (false ∧ ¬ false)) then (none : Option (BitVec 32)) else some d0) ::
+                      to_tokens dt ([] : D) ([] : D) true false
+                  congr 1
+                  rw [show to_tokens dt vs ([] : D) true false = [] from
+                    by cases dt <;> cases vs <;> rfl]
+                  rw [show to_tokens dt ([] : D) ([] : D) true false = [] from
+                    by cases dt <;> rfl]
+                have hfilled_eq : to_tokens_filled (d0 :: dt) (true :: vs) (false :: ([] : D)) false false none
+                    = to_tokens_filled (d0 :: dt) ([true] : D) (false :: ([] : D)) false false none := by
+                  simp only [to_tokens_filled, to_tokens_filled_nil_r]
+                rw [htok_eq, hfilled_eq, to_tokens_filled_single]
+                refine ⟨0, ?_, fun h => absurd rfl h⟩
+                have := hold_single_exact d0 dt (false :: ([] : D))
+                rcases this with ⟨_, heqtok⟩ | ⟨k, tail, hr, heqtok⟩
+                · simpa using heqtok
+                · exfalso
+                  have hc := congrArg List.length hr
+                  simp only [List.length_cons, List.length_nil, List.length_append,
+                    List.length_replicate] at hc
+                  have hk0 : k = 0 := by omega
+                  have htail0 : tail.length = 0 := by omega
+                  have htailnil : tail = [] := List.length_eq_zero_iff.mp htail0
+                  rw [hk0, htailnil] at hr
+                  simp at hr
+              · simp only [dvr_stable'] at hstable
+                obtain ⟨-, -, -, hrest⟩ := hstable
+                have hrest' : dvr_stable' dt vs rs d0 true false := by
+                  rw [if_neg (show ¬((false:Bool) == true) = true by decide),
+                      if_neg (show ¬((false = true) ∧ (true = false)) by decide)] at hrest
+                  exact hrest
+                have hlend : vs.length ≤ dt.length := by
+                  simp only [List.length_cons] at hvd
+                  omega
+                have hn_eq : n = vs.length + 1 := by simpa using hvn.symm
+                subst hn_eq
+                have hvrstable : vr_stable vs rs true false :=
+                  dvr_stable'_imp_vr_stable dt vs rs d0 true false hrest'
+                obtain hA | ⟨hB1, hB2⟩ | ⟨v', r', hveq, hreq⟩ := hold_run_spec vs rs hvs hrs hvrstable
+                · -- case A: `vs` exhausted entirely within the hold, `rs` possibly longer
+                  have hle : hold_run vs rs ≤ vs.length := hold_run_le_left vs rs
+                  have heqlen : hold_run vs rs = vs.length := le_antisymm hle hA
+                  obtain ⟨hvseq, hrpre⟩ := hold_run_eq_length_forces_prefix vs rs heqlen
+                  have hrslen : vs.length ≤ rs.length := by
+                    rw [← heqlen]; exact hold_run_le_right vs rs
+                  have hrseq : rs = List.replicate vs.length false ++ rs.drop vs.length := by
+                    conv_lhs => rw [← List.take_append_drop vs.length rs]
+                    rw [hrpre]
+                  have hv_eq : (true :: vs : D) = List.replicate (vs.length + 1) true := by
+                    rw [List.replicate_succ]
+                    exact congrArg (true :: ·) hvseq
+                  have hr_eq : (false :: rs : D)
+                      = List.replicate (vs.length + 1) false ++ rs.drop vs.length := by
+                    conv_lhs => rw [hrseq]
+                    rw [List.replicate_succ, List.cons_append]
+                  have hdvr : dvr_stable dt vs rs d0 true false :=
+                    dvr_stable'_imp_dvr_stable dt vs rs d0 true false hrest'
+                  have hdtfull : dt.take vs.length = List.replicate vs.length d0 :=
+                    (dvr_stable_hold dt vs rs d0 vs.length hlend (le_refl _) hrslen hrpre hdvr).1
+                  have hrest'' : dvr_stable' (dt.drop vs.length) ([] : D) (rs.drop vs.length) d0 true false :=
+                    dvr_stable'_drop_vheld dt vs rs d0 hlend hrslen hvseq hrpre hrest'
+                  have hvgl : (true :: vs : D).getLastD false = true := by
+                    rw [hv_eq]; exact getLastD_replicate_succ_bool vs.length true false
+                  have hrntake : (false :: rs : D).take (vs.length + 1)
+                      = List.replicate (vs.length + 1) false := by
+                    rw [hr_eq]; exact take_append_eq_left _ _ _ List.length_replicate
+                  have hrdrop : (false :: rs : D).drop (vs.length + 1) = rs.drop vs.length := by
+                    rw [List.drop_succ_cons]
+                  have hdtake : (d0 :: dt : DV).take (vs.length + 1) = List.replicate (vs.length + 1) d0 := by
+                    rw [List.take_succ_cons, hdtfull, List.replicate_succ]
+                  have hddrop : (d0 :: dt : DV).drop (vs.length + 1) = dt.drop vs.length := by
+                    rw [List.drop_succ_cons]
+                  have hdm : (d0 :: dt : DV).length - (vs.length + 1) = dt.length - vs.length := by
+                    simp only [List.length_cons]; omega
+                  have hdtdroplen : (dt.drop vs.length).length = dt.length - vs.length := by
+                    rw [List.length_drop]
+                  rcases hold_full_exact vs.length d0 dt (rs.drop vs.length) hlend with
+                      ⟨hshape, heqtok⟩ | ⟨j, tail, hrres, heqtok⟩
+                  · -- capped
+                    have hXfull : (rs.drop vs.length).take (rs.drop vs.length).length
+                        = List.replicate (rs.drop vs.length).length false := by
+                      rw [List.take_length]; exact hshape
+                    refine ⟨(rs.drop vs.length).length, ?_, ?_⟩
+                    · rw [hv_eq, hr_eq, to_tokens_filled_hold_full vs.length d0 dt (rs.drop vs.length) hlend,
+                        heqtok, getLastD_replicate_succ vs.length (some d0) none, List.replicate_add]
+                    · intro _
+                      refine ⟨hvgl, ?_, ?_, Or.inl ?_, ?_⟩
+                      · rw [hrntake]; exact getLastD_replicate_succ_bool vs.length false false
+                      · rw [hrdrop]
+                        exact take_prefix_of_replicate_false (rs.drop vs.length) (rs.drop vs.length).length
+                          ((rs.drop vs.length).length - 1) (by omega) hXfull
+                      · rw [hv_eq, hr_eq, heqtok]
+                        simp [List.length_replicate, List.length_append]
+                      · rw [hdtake, getLastD_replicate_succ_dv vs.length d0 default, hddrop, hdm]
+                        apply dvr_stable'_vnil_hold (dt.drop vs.length) (rs.drop vs.length) d0
+                          (min (rs.drop vs.length).length (dt.length - vs.length))
+                          (by rw [hdtdroplen]; exact Nat.min_le_right _ _)
+                        · rcases Nat.eq_zero_or_pos
+                              (min (rs.drop vs.length).length (dt.length - vs.length)) with h0 | hpos
+                          · exact Or.inl h0
+                          · exact Or.inr ⟨by omega,
+                              take_prefix_of_replicate_false (rs.drop vs.length) (rs.drop vs.length).length
+                                (min (rs.drop vs.length).length (dt.length - vs.length) - 1)
+                                (by omega) hXfull⟩
+                        · exact hrest''
+                  · -- resolved
+                    have hXfull : (rs.drop vs.length).take j = List.replicate j false := by
+                      rw [hrres]
+                      exact take_append_eq_left _ _ _ List.length_replicate
+                    have hrdlen : j + 1 ≤ (rs.drop vs.length).length := by
+                      rw [hrres]
+                      simp only [List.length_append, List.length_replicate, List.length_cons]
+                      omega
+                    refine ⟨j + 1, ?_, ?_⟩
+                    · rw [hv_eq, hr_eq, to_tokens_filled_hold_full vs.length d0 dt (rs.drop vs.length) hlend,
+                        heqtok, getLastD_replicate_succ vs.length (some d0) none, List.replicate_add]
+                    · intro hjne
+                      refine ⟨hvgl, ?_, ?_, ?_, ?_⟩
+                      · rw [hrntake]; exact getLastD_replicate_succ_bool vs.length false false
+                      · rw [hrdrop]
+                        simpa using hXfull
+                      · right
+                        rw [hrdrop]
+                        have htk : (rs.drop vs.length).take (j + 1) = List.replicate j false ++ [true] := by
+                          rw [hrres, List.take_append]
+                          have h1 : (List.replicate j false : D).take (j + 1) = List.replicate j false :=
+                            List.take_of_length_le (by simp)
+                          have h2 : (true :: tail : D).take (j + 1 - (List.replicate j false : D).length)
+                              = [true] := by
+                            simp only [List.length_replicate]
+                            rw [show j + 1 - j = 1 from by omega]
+                            rfl
+                          rw [h1, h2]
+                        rw [htk]
+                        exact getLastD_append_right_bool (List.replicate j false) [true] (by simp) false
+                      · rw [hdtake, getLastD_replicate_succ_dv vs.length d0 default, hddrop, hdm]
+                        apply dvr_stable'_vnil_hold (dt.drop vs.length) (rs.drop vs.length) d0
+                          (min (j + 1) (dt.length - vs.length))
+                          (by rw [hdtdroplen]; exact Nat.min_le_right _ _)
+                        · rcases Nat.eq_zero_or_pos (min (j + 1) (dt.length - vs.length)) with h0 | hpos
+                          · exact Or.inl h0
+                          · exact Or.inr ⟨by omega,
+                              take_prefix_of_replicate_false (rs.drop vs.length) j
+                                (min (j + 1) (dt.length - vs.length) - 1) (by omega) hXfull⟩
+                        · exact hrest''
+                · -- case B: `rs` exhausted mid-hold, `vs` continues beyond -- tailLen = 0
+                  have hm_le : hold_run vs rs ≤ vs.length := hold_run_le_left vs rs
+                  have heqlen : hold_run vs rs = rs.length := by
+                    conv_rhs => rw [hB2]
+                    rw [List.length_replicate]
+                  rw [heqlen] at hB2
+                  obtain ⟨_, hvpre⟩ := hold_run_eq_rlength_forces_prefix vs rs heqlen
+                  have hvseq : vs = List.replicate rs.length true ++ vs.drop rs.length := by
+                    conv_lhs => rw [← List.take_append_drop rs.length vs]
+                    rw [hvpre]
+                  have hmdt : rs.length ≤ dt.length := by omega
+                  have hv_eq : (true :: vs : D)
+                      = List.replicate (rs.length + 1) true ++ vs.drop rs.length := by
+                    conv_lhs => rw [hvseq]
+                    rw [List.replicate_succ, List.cons_append]
+                  have hr_eq : (false :: rs : D) = List.replicate (rs.length + 1) false := by
+                    conv_lhs => rw [hB2]
+                    rw [List.replicate_succ]
+                  rw [hv_eq, hr_eq, to_tokens_filled_hold_full_capped rs.length d0 dt (vs.drop rs.length) hmdt]
+                  refine ⟨0, ?_, fun h => absurd rfl h⟩
+                  simpa using hold_full_capped_exact rs.length d0 dt (vs.drop rs.length) hmdt
+                · -- case C: the hold cleanly resolves -- recurse via `ih`
+                  have hvlen : vs.length = hold_run vs rs + 1 + v'.length := by
+                    conv_lhs => rw [hveq]
+                    simp only [List.length_append, List.length_replicate, List.length_cons]
+                    omega
+                  have hdm : hold_run vs rs + 1 ≤ dt.length := by omega
+                  have hv_eq : (true :: vs : D)
+                      = true :: (List.replicate (hold_run vs rs) true ++ true :: v') :=
+                    congrArg (true :: ·) hveq
+                  have hr_eq : (false :: rs : D)
+                      = false :: (List.replicate (hold_run vs rs) false ++ true :: r') :=
+                    congrArg (false :: ·) hreq
+                  have hstable' : dvr_stable' (dt.drop (hold_run vs rs + 1)) v' r' := by
+                    apply dvr_stable'_hold_resolve (hold_run vs rs) d0 dt v' r'
+                    rw [← hveq, ← hreq]
+                    exact hrest'
+                  have hdroplen : v'.length ≤ (dt.drop (hold_run vs rs + 1)).length := by
+                    rw [List.length_drop]
+                    omega
+                  have hihlt : v'.length < vs.length + 1 := by omega
+                  obtain ⟨tailLen', htail', hbundle'⟩ := ih v'.length hihlt v' r'
+                    (dt.drop (hold_run vs rs + 1)) rfl hdroplen hstable'
+                  rw [hv_eq, hr_eq, hold_resolve_exact (hold_run vs rs) d0 dt v' r' hdm,
+                    to_tokens_filled_hold_resolve (hold_run vs rs) d0 dt v' r' hdm]
+                  refine ⟨tailLen', ?_, ?_⟩
+                  · have hgetlast : List.getLastD
+                          (to_tokens_filled (dt.drop (hold_run vs rs + 1)) v' r' false false none) none
+                        = List.getLastD (List.replicate (hold_run vs rs + 2) (some d0) ++
+                            to_tokens_filled (dt.drop (hold_run vs rs + 1)) v' r' false false none) none
+                        ∨ tailLen' = 0 := by
+                      by_cases hinner : to_tokens_filled (dt.drop (hold_run vs rs + 1)) v' r' false false none = []
+                      · right
+                        have hraw0 := token_to_stalled_token_eq_nil_of_filled_nil
+                          (dt.drop (hold_run vs rs + 1)) v' r' hinner
+                        rw [hraw0, hinner] at htail'
+                        simpa using (congrArg List.length htail').symm
+                      · left
+                        exact (getLastD_append_right (List.replicate (hold_run vs rs + 2) (some d0))
+                          (to_tokens_filled (dt.drop (hold_run vs rs + 1)) v' r' false false none)
+                          hinner none).symm
+                    rcases hgetlast with heqlast | htl0
+                    · rw [htail', List.append_assoc, heqlast]
+                    · subst htl0
+                      simp only [List.replicate_zero, List.append_nil] at htail' ⊢
+                      rw [htail']
+                  · intro hjne
+                    rw [← hv_eq, ← hr_eq]
+                    obtain ⟨hv'gl, hr'2, hr'3, hr'4, hd'5⟩ := hbundle' hjne
+                    set m := hold_run vs rs with hm_def
+                    have hv'ne : v' ≠ [] := by
+                      intro h; rw [h] at hv'gl; simp at hv'gl
+                    have hn'pos : v'.length ≠ 0 := fun h => hv'ne (List.length_eq_zero_iff.mp h)
+                    have hr'ne : r' ≠ [] := by
+                      intro h
+                      rw [h, token_to_stalled_token_eq_nil_of_ready_nil
+                        (to_tokens (dt.drop (m + 1)) v' ([] : D)) 0,
+                        to_tokens_filled_nil_r (dt.drop (m + 1)) v' false false none] at htail'
+                      simp only [List.nil_append] at htail'
+                      have hlen := congrArg List.length htail'
+                      simp only [List.length_nil, List.length_replicate] at hlen
+                      exact hjne hlen.symm
+                    -- comp1: `v.getLastD false = true`
+                    have hvsne : vs ≠ [] := by rw [hveq]; simp
+                    have hvgl : (true :: vs : D).getLastD false = true := by
+                      rw [getLastD_cons_right_bool true vs hvsne false, hveq,
+                        getLastD_append_right_bool _ _ (by simp : (true :: v' : D) ≠ []) false,
+                        getLastD_cons_right_bool true v' hv'ne false]
+                      exact hv'gl
+                    -- shared facts about `dt`/`rs` up through the resolve boundary
+                    have hrstake : rs.take m = List.replicate m false := by
+                      rw [hreq]; exact take_append_eq_left _ _ _ List.length_replicate
+                    have hrslen : m ≤ rs.length := by rw [hreq]; simp
+                    have hvmlen : m + 1 ≤ vs.length := by omega
+                    have hdtfull : dt.take (m + 1) = List.replicate (m + 1) d0 :=
+                      (dvr_stable'_hold_weak dt vs rs d0 (m + 1) hdm hvmlen
+                        (Or.inr ⟨hrslen, hrstake⟩) hrest').1
+                    have hrsdrop : rs.drop m = true :: r' := by
+                      rw [hreq]; exact drop_append_eq_right _ _ _ List.length_replicate
+                    have hn_eq : vs.length + 1 = m + 2 + v'.length := by omega
+                    -- comp2: `(r.take n).getLastD false = false`
+                    have hrntake : (false :: rs : D).take (vs.length + 1)
+                        = List.replicate (m + 1) false ++ true :: r'.take v'.length := by
+                      rw [hn_eq]
+                      show (false :: rs : D).take (m + 2 + v'.length)
+                        = List.replicate (m + 1) false ++ true :: r'.take v'.length
+                      rw [show m + 2 + v'.length = (m + 1 + v'.length) + 1 from by omega,
+                        List.take_succ_cons]
+                      have hsplit0 : rs.take (m + (1 + v'.length))
+                          = rs.take m ++ (rs.drop m).take (1 + v'.length) := List.take_add
+                      have hsplit : rs.take (m + 1 + v'.length)
+                          = rs.take m ++ (rs.drop m).take (1 + v'.length) := by
+                        rw [show m + 1 + v'.length = m + (1 + v'.length) from by omega]
+                        exact hsplit0
+                      rw [hsplit, hrstake, hrsdrop, show 1 + v'.length = v'.length + 1 from by omega,
+                        List.take_succ_cons, List.replicate_succ, List.cons_append]
+                    have hr'takene : r'.take v'.length ≠ [] := by
+                      rw [← List.length_pos_iff, List.length_take]
+                      have hr'pos : 0 < r'.length := List.length_pos_iff.mpr hr'ne
+                      omega
+                    have hrngl : ((false :: rs : D).take (vs.length + 1)).getLastD false = false := by
+                      rw [hrntake,
+                        getLastD_append_right_bool _ _
+                          (show (true :: r'.take v'.length : D) ≠ [] by simp) false,
+                        getLastD_cons_right_bool true (r'.take v'.length) hr'takene false]
+                      exact hr'2
+                    -- comp3/comp4: `(r.drop n)` matches `r'.drop v'.length` exactly (no extra prefix)
+                    have hrdropn : (false :: rs : D).drop (vs.length + 1) = r'.drop v'.length := by
+                      rw [hn_eq]
+                      show (false :: rs : D).drop (m + 2 + v'.length) = r'.drop v'.length
+                      rw [show m + 2 + v'.length = (m + 1 + v'.length) + 1 from by omega,
+                        List.drop_succ_cons]
+                      have hdd : rs.drop (m + 1 + v'.length) = (rs.drop m).drop (1 + v'.length) := by
+                        rw [show m + 1 + v'.length = m + (1 + v'.length) from by omega]
+                        exact List.drop_drop.symm
+                      rw [hdd, hrsdrop, show 1 + v'.length = v'.length + 1 from by omega,
+                        List.drop_succ_cons]
+                    have hrlen : (false :: rs : D).length = m + 2 + r'.length := by
+                      rw [hreq]; simp; omega
+                    -- comp5: `d`-shape
+                    have hddropn : (d0 :: dt : DV).drop (vs.length + 1) = (dt.drop (m + 1)).drop v'.length := by
+                      rw [hn_eq]
+                      show (d0 :: dt : DV).drop (m + 2 + v'.length) = (dt.drop (m + 1)).drop v'.length
+                      rw [show m + 2 + v'.length = (m + 1 + v'.length) + 1 from by omega,
+                        List.drop_succ_cons]
+                      exact List.drop_drop.symm
+                    have hdlenn : (d0 :: dt : DV).length - (vs.length + 1)
+                        = (dt.drop (m + 1)).length - v'.length := by
+                      rw [List.length_drop]
+                      simp only [List.length_cons]
+                      omega
+                    have hdtaken : (d0 :: dt : DV).take (vs.length + 1)
+                        = List.replicate (m + 2) d0 ++ (dt.drop (m + 1)).take v'.length := by
+                      rw [hn_eq]
+                      show (d0 :: dt : DV).take (m + 2 + v'.length)
+                        = List.replicate (m + 2) d0 ++ (dt.drop (m + 1)).take v'.length
+                      rw [show m + 2 + v'.length = (m + 1 + v'.length) + 1 from by omega,
+                        List.take_succ_cons]
+                      have hsplit : dt.take (m + 1 + v'.length)
+                          = dt.take (m + 1) ++ (dt.drop (m + 1)).take v'.length := List.take_add
+                      rw [hsplit, hdtfull, ← List.cons_append, ← List.replicate_succ]
+                    have hdtne : (dt.drop (m + 1)).take v'.length ≠ [] := by
+                      rw [← List.length_pos_iff, List.length_take]
+                      omega
+                    have hdtakegl : ((d0 :: dt : DV).take (vs.length + 1)).getLastD default
+                        = ((dt.drop (m + 1)).take v'.length).getLastD default := by
+                      rw [hdtaken]
+                      exact getLastD_append_right_dv _ _ hdtne default
+                    refine ⟨hvgl, hrngl, ?_, ?_, ?_⟩
+                    · rw [hrdropn]; exact hr'3
+                    · rcases hr'4 with hleft | hright
+                      · left
+                        rw [hrlen]
+                        simp only [List.length_append, List.length_replicate]
+                        omega
+                      · right
+                        rw [hrdropn]; exact hright
+                    · rw [hddropn, hdlenn, hdtakegl]
+                      exact hd'5
+          · -- non-hold branch: idle, data-transfer, or ready-waiting -- recurse via `ih` directly
+            simp only [dvr_stable'] at hstable
+            obtain ⟨-, -, -, hrest⟩ := hstable
+            have hrest' : dvr_stable' dt vs rs d0 false false := by
+              split_ifs at hrest
+              all_goals exact dvr_stable'_weaken dt vs rs d0 _ _ hrest
+            have hrest'' : dvr_stable' dt vs rs :=
+              (dvr_stable'_d0_irrelevant dt vs rs d0 0 false).mp hrest'
+            have hlend : vs.length ≤ dt.length := by
+              simp only [List.length_cons] at hvd
+              omega
+            have hn_eq : n = vs.length + 1 := by simpa using hvn.symm
+            subst hn_eq
+            rw [step_token_eq d0 dt v0 r0 vs rs hhold,
+              to_tokens_filled_step_fresh d0 dt v0 r0 vs rs hhold]
+            have hihlt : vs.length < vs.length + 1 := by omega
+            obtain ⟨tailLen, htail, hbundle⟩ := ih vs.length hihlt vs rs dt rfl hlend hrest''
+            refine ⟨tailLen, ?_, ?_⟩
+            · have hgetlast : List.getLastD (to_tokens_filled dt vs rs false false none) none
+                  = List.getLastD ((if v0 then some d0 else none) ::
+                      to_tokens_filled dt vs rs false false none) none
+                  ∨ tailLen = 0 := by
+                by_cases hinner : to_tokens_filled dt vs rs false false none = []
+                · right
+                  have hraw0 := token_to_stalled_token_eq_nil_of_filled_nil dt vs rs hinner
+                  rw [hraw0, hinner] at htail
+                  simpa using (congrArg List.length htail).symm
+                · left
+                  exact (getLastD_cons_right (if v0 then some d0 else none)
+                    (to_tokens_filled dt vs rs false false none) hinner none).symm
+              rcases hgetlast with heq | htl0
+              · rw [htail, List.cons_append, heq]
+              · subst htl0
+                simp only [List.replicate_zero, List.append_nil] at htail ⊢
+                rw [htail]
+            · intro hjne
+              obtain ⟨hvgl, hrgl, hrtake, hrdisj, hdtake⟩ := hbundle hjne
+              have hvsne : vs ≠ [] := by
+                intro h; rw [h] at hvgl; simp at hvgl
+              have hrsne : rs ≠ [] := by
+                intro h
+                rw [h, token_to_stalled_token_eq_nil_of_ready_nil (to_tokens dt vs ([] : D)) 0,
+                  to_tokens_filled_nil_r dt vs false false none] at htail
+                simp only [List.nil_append] at htail
+                have hlen := congrArg List.length htail
+                simp only [List.length_nil, List.length_replicate] at hlen
+                exact hjne hlen.symm
+              have hrstake_ne : rs.take vs.length ≠ [] := by
+                rw [← List.length_pos_iff, List.length_take]
+                have hvslen_pos : 0 < vs.length := List.length_pos_iff.mpr hvsne
+                have hrslen_pos : 0 < rs.length := List.length_pos_iff.mpr hrsne
+                omega
+              have hvgl' : (v0 :: vs : D).getLastD false = true := by
+                rw [getLastD_cons_right_bool v0 vs hvsne false]; exact hvgl
+              have hrntake : (r0 :: rs : D).take (vs.length + 1) = r0 :: rs.take vs.length := by
+                rw [List.take_succ_cons]
+              have hrngl : ((r0 :: rs : D).take (vs.length + 1)).getLastD false = false := by
+                rw [hrntake, getLastD_cons_right_bool r0 (rs.take vs.length) hrstake_ne false]
+                exact hrgl
+              have hrdropn : (r0 :: rs : D).drop (vs.length + 1) = rs.drop vs.length := by
+                rw [List.drop_succ_cons]
+              have hddropn : (d0 :: dt : DV).drop (vs.length + 1) = dt.drop vs.length := by
+                rw [List.drop_succ_cons]
+              have hdlen_eq : (d0 :: dt : DV).length - (vs.length + 1) = dt.length - vs.length := by
+                simp only [List.length_cons]; omega
+              have hdttake_ne : dt.take vs.length ≠ [] := by
+                rw [← List.length_pos_iff, List.length_take]
+                have hvslen_pos : 0 < vs.length := List.length_pos_iff.mpr hvsne
+                omega
+              have hdtakegl : ((d0 :: dt : DV).take (vs.length + 1)).getLastD default
+                  = (dt.take vs.length).getLastD default := by
+                rw [List.take_succ_cons, getLastD_cons_right_dv d0 (dt.take vs.length) hdttake_ne
+                  default]
+              refine ⟨hvgl', hrngl, ?_, ?_, ?_⟩
+              · rw [hrdropn]; exact hrtake
+              · rcases hrdisj with hleft | hright
+                · left
+                  simp only [List.length_cons, List.length_append]
+                  omega
+                · right
+                  rw [hrdropn]; exact hright
+              · rw [hddropn, hdlen_eq, hdtakegl]
+                exact hdtake
+
+----------------------------------------------------------------------------
+-- truncation toolkit for the general (no length relation assumed) wrapper: collapsing `v` all
+-- the way to `[]`, then the general `v.take n` sibling built on top of it, for both `vr_stable'`
+-- and `dvr_stable'`, plus the matching fact that `to_tokens`/`to_tokens_filled` never actually
+-- see past the shared minimum length of `d`/`v`/`r`
+----------------------------------------------------------------------------
+
+-- collapsing `v` all the way to `[]` still leaves a valid `vr_stable'` fact: the only conjunct
+-- that could reference `v`'s own head is gone along with it, and `rstay`'s conjunct about `r`
+-- survives unchanged
+theorem vr_stable'_v_to_nil (v r : D) (vstay rstay : Bool) (h : vr_stable' v r vstay rstay) :
+    vr_stable' ([] : D) r vstay rstay := by
+  cases v with
+  | nil => exact h
+  | cons v0 vs =>
+    cases r with
+    | nil => trivial
+    | cons r0 rs =>
+      simp only [vr_stable'] at h
+      exact h.2.1
+
+-- `dvr_stable'` sibling of `vr_stable'_v_to_nil`: collapsing `v` to `[]` keeps `d`'s own pinning
+-- conjunct (unaffected by `v`) and `r`'s `rstay` conjunct, and -- when `vstay` and `r`'s head
+-- actually call for it -- recurses one step further via the induction hypothesis to rebuild the
+-- hold-continuation fact `v` being set to `[]` now needs
+theorem dvr_stable'_v_to_nil (d : DV) (v r : D) (d0 : BitVec 32) (vstay rstay : Bool)
+    (h : dvr_stable' d v r d0 vstay rstay) :
+    dvr_stable' d ([] : D) r d0 vstay rstay := by
+  induction d generalizing v r d0 vstay rstay with
+  | nil => exact vr_stable'_v_to_nil v r vstay rstay h
+  | cons d1 ds ih =>
+    cases v with
+    | nil => exact h
+    | cons v0 vs =>
+      cases r with
+      | nil =>
+        simp only [dvr_stable'] at h
+        exact h.1
+      | cons r0 rs =>
+        cases vstay with
+        | false =>
+          simp only [dvr_stable'] at h ⊢
+          exact ⟨h.1, h.2.2.1, by simp⟩
+        | true =>
+          cases r0 with
+          | true =>
+            simp only [dvr_stable'] at h ⊢
+            exact ⟨h.1, h.2.2.1, by simp⟩
+          | false =>
+            simp only [dvr_stable'] at h
+            obtain ⟨hd0, hv0, hr0, hrest⟩ := h
+            have hv0' : v0 = true := hv0 trivial
+            rw [hv0'] at hrest
+            simp only [show ((false : Bool) == true) = false from rfl] at hrest
+            rw [if_neg (show ¬ ((false = true) ∧ (true = false)) by decide)] at hrest
+            have hnil := ih vs rs d1 true false hrest
+            simp only [dvr_stable']
+            exact ⟨hd0, hr0, by simpa using hnil⟩
+
+-- general (unconditional, any `n`) sibling of `vr_stable_take_v`, built on `vr_stable'`: the
+-- `n = 0` boundary falls back to `vr_stable'_v_to_nil`, every further step mirrors
+-- `vr_stable_take_v`'s own recursive structure exactly
+theorem vr_stable'_take_v (v r : D) (n : Nat) (vstay rstay : Bool) (h : vr_stable' v r vstay rstay) :
+    vr_stable' (v.take n) r vstay rstay := by
+  induction v generalizing r n vstay rstay with
+  | nil => simpa using h
+  | cons v0 vs ih =>
+    cases n with
+    | zero =>
+      simp only [List.take_zero]
+      exact vr_stable'_v_to_nil (v0 :: vs) r vstay rstay h
+    | succ m =>
+      rw [List.take_succ_cons]
+      cases r with
+      | nil => exact h
+      | cons r0 rs =>
+        simp only [vr_stable'] at h ⊢
+        obtain ⟨hv0, hr0, hrest⟩ := h
+        refine ⟨hv0, hr0, ?_⟩
+        split_ifs at hrest ⊢
+        · exact ih rs m false false hrest
+        · exact ih rs m false true hrest
+        · exact ih rs m true false hrest
+
+-- `dvr_stable'` sibling of `vr_stable'_take_v`: truncating `v` down to any `n` (keeping `d`/`r`
+-- untouched) still leaves a valid `dvr_stable'` fact -- the `n = 0` boundary falls back to
+-- `dvr_stable'_v_to_nil`, and when `d` itself has already run out, down to `vr_stable'_take_v`
+theorem dvr_stable'_take_v (d : DV) (v r : D) (d0 : BitVec 32) (vstay rstay : Bool) (n : Nat)
+    (h : dvr_stable' d v r d0 vstay rstay) :
+    dvr_stable' d (v.take n) r d0 vstay rstay := by
+  induction v generalizing d r n d0 vstay rstay with
+  | nil => simpa using h
+  | cons v0 vs ih =>
+    cases d with
+    | nil => exact vr_stable'_take_v (v0 :: vs) r n vstay rstay h
+    | cons d1 ds =>
+      cases n with
+      | zero =>
+        simp only [List.take_zero]
+        exact dvr_stable'_v_to_nil (d1 :: ds) (v0 :: vs) r d0 vstay rstay h
+      | succ m =>
+        rw [List.take_succ_cons]
+        cases r with
+        | nil => exact h
+        | cons r0 rs =>
+          simp only [dvr_stable'] at h ⊢
+          obtain ⟨hd0, hv0, hr0, hrest⟩ := h
+          refine ⟨hd0, hv0, hr0, ?_⟩
+          split_ifs at hrest ⊢
+          · exact ih (d := ds) (r := rs) (n := m) (d0 := d1) (vstay := false) (rstay := false) hrest
+          · exact ih (d := ds) (r := rs) (n := m) (d0 := d1) (vstay := false) (rstay := true) hrest
+          · exact ih (d := ds) (r := rs) (n := m) (d0 := d1) (vstay := true) (rstay := false) hrest
+
+-- `r`-sided sibling of `vr_stable'_v_to_nil`: collapsing `r` all the way to `[]` only ever needs
+-- the head conjunct(s) already present in `h` -- unlike collapsing `v`, this never requires
+-- recursing any further, since `vr_stable'`'s `_, [] ` pattern is already a terminal case
+theorem vr_stable'_r_to_nil (v r : D) (vstay rstay : Bool) (h : vr_stable' v r vstay rstay) :
+    vr_stable' v ([] : D) vstay rstay := by
+  cases v with
+  | nil => trivial
+  | cons v0 vs =>
+    cases r with
+    | nil => exact h
+    | cons r0 rs =>
+      simp only [vr_stable'] at h
+      exact h.1
+
+-- `r`-sided sibling of `vr_stable'_take_v`: truncating `r` down to any `n` (keeping `v`
+-- untouched) still leaves a valid `vr_stable'` fact -- same recursive structure as
+-- `vr_stable'_take_v`, just induction on `r` instead of `v`
+theorem vr_stable'_take_r (v r : D) (n : Nat) (vstay rstay : Bool) (h : vr_stable' v r vstay rstay) :
+    vr_stable' v (r.take n) vstay rstay := by
+  induction r generalizing v n vstay rstay with
+  | nil => simpa using h
+  | cons r0 rs ih =>
+    cases n with
+    | zero =>
+      simp only [List.take_zero]
+      exact vr_stable'_r_to_nil v (r0 :: rs) vstay rstay h
+    | succ m =>
+      rw [List.take_succ_cons]
+      cases v with
+      | nil => exact h
+      | cons v0 vs =>
+        simp only [vr_stable'] at h ⊢
+        obtain ⟨hv0, hr0, hrest⟩ := h
+        refine ⟨hv0, hr0, ?_⟩
+        split_ifs at hrest ⊢
+        · exact ih (v := vs) (n := m) (vstay := false) (rstay := false) hrest
+        · exact ih (v := vs) (n := m) (vstay := false) (rstay := true) hrest
+        · exact ih (v := vs) (n := m) (vstay := true) (rstay := false) hrest
+
+-- `r`-sided sibling of `dvr_stable'_v_to_nil`: collapsing `r` to `[]` is the *easy* direction --
+-- unlike `v` running out (which keeps recursing over `d`/`r` while `v` stays pinned at `[]`),
+-- `r` running out always lands directly in one of `dvr_stable'`'s terminal (non-recursive)
+-- patterns, so no induction on `d` is needed at all, just the head conjuncts already in `h`
+theorem dvr_stable'_r_to_nil (d : DV) (v r : D) (d0 : BitVec 32) (vstay rstay : Bool)
+    (h : dvr_stable' d v r d0 vstay rstay) :
+    dvr_stable' d v ([] : D) d0 vstay rstay := by
+  cases d with
+  | nil => exact vr_stable'_r_to_nil v r vstay rstay h
+  | cons d1 ds =>
+    cases v with
+    | nil =>
+      cases r with
+      | nil => exact h
+      | cons r0 rs =>
+        simp only [dvr_stable'] at h ⊢
+        exact h.1
+    | cons v0 vs =>
+      cases r with
+      | nil => exact h
+      | cons r0 rs =>
+        simp only [dvr_stable'] at h ⊢
+        exact ⟨h.1, h.2.1⟩
+
+-- `r`-sided sibling of `dvr_stable'_take_v`: truncating `r` down to any `n` (keeping `d`/`v`
+-- untouched) still leaves a valid `dvr_stable'` fact -- induction on `r` (mirroring
+-- `dvr_stable'_take_v`'s induction on `v`), falling back to `vr_stable'_take_r`/
+-- `dvr_stable'_r_to_nil` at the two boundaries
+theorem dvr_stable'_take_r (d : DV) (v r : D) (d0 : BitVec 32) (vstay rstay : Bool) (n : Nat)
+    (h : dvr_stable' d v r d0 vstay rstay) :
+    dvr_stable' d v (r.take n) d0 vstay rstay := by
+  induction r generalizing d v n d0 vstay rstay with
+  | nil => simpa using h
+  | cons r0 rs ih =>
+    cases d with
+    | nil => exact vr_stable'_take_r v (r0 :: rs) n vstay rstay h
+    | cons d1 ds =>
+      cases n with
+      | zero =>
+        simp only [List.take_zero]
+        exact dvr_stable'_r_to_nil (d1 :: ds) v (r0 :: rs) d0 vstay rstay h
+      | succ m =>
+        rw [List.take_succ_cons]
+        cases v with
+        | nil =>
+          simp only [dvr_stable'] at h ⊢
+          obtain ⟨hd0, hr0, hrest⟩ := h
+          refine ⟨hd0, hr0, ?_⟩
+          split_ifs at hrest ⊢
+          · exact ih (d := ds) (v := ([] : D)) (n := m) (d0 := d1) (vstay := true) (rstay := false) hrest
+        | cons v0 vs =>
+          simp only [dvr_stable'] at h ⊢
+          obtain ⟨hd0, hv0, hr0, hrest⟩ := h
+          refine ⟨hd0, hv0, hr0, ?_⟩
+          split_ifs at hrest ⊢
+          · exact ih (d := ds) (v := vs) (n := m) (d0 := d1) (vstay := false) (rstay := false) hrest
+          · exact ih (d := ds) (v := vs) (n := m) (d0 := d1) (vstay := false) (rstay := true) hrest
+          · exact ih (d := ds) (v := vs) (n := m) (d0 := d1) (vstay := true) (rstay := false) hrest
+
+-- `d`-sided sibling of `dvr_stable'_take_v`/`dvr_stable'_take_r`: truncating `d` down to any `x`
+-- (keeping `v`/`r` untouched, however much longer they may be) still leaves a valid
+-- `dvr_stable'` fact -- the `x = 0` boundary falls back to `dvr_stable'_imp_vr_stable'` (`d`
+-- running out early just means the relation degrades to `vr_stable'`, which is exactly what that
+-- lemma already licenses), and every other case is a direct case split with no extra recursion
+-- beyond what `h` itself already supplies, since truncating `d` never changes which of
+-- `dvr_stable'`'s four match patterns `v`/`r` fall into
+theorem dvr_stable'_take_d (d : DV) (v r : D) (d0 : BitVec 32) (vstay rstay : Bool) (x : Nat)
+    (h : dvr_stable' d v r d0 vstay rstay) :
+    dvr_stable' (d.take x) v r d0 vstay rstay := by
+  induction d generalizing v r x d0 vstay rstay with
+  | nil => simpa using h
+  | cons d1 ds ih =>
+    cases x with
+    | zero =>
+      simp only [List.take_zero]
+      exact dvr_stable'_imp_vr_stable' (d1 :: ds) v r d0 vstay rstay h
+    | succ m =>
+      rw [List.take_succ_cons]
+      cases v with
+      | nil =>
+        cases r with
+        | nil => exact h
+        | cons r0 rs =>
+          simp only [dvr_stable'] at h ⊢
+          obtain ⟨hd0, hr0, hrest⟩ := h
+          refine ⟨hd0, hr0, ?_⟩
+          split_ifs at hrest ⊢
+          · exact ih (v := ([] : D)) (r := rs) (x := m) (d0 := d1) (vstay := true) (rstay := false) hrest
+      | cons v0 vs =>
+        cases r with
+        | nil => exact h
+        | cons r0 rs =>
+          simp only [dvr_stable'] at h ⊢
+          obtain ⟨hd0, hv0, hr0, hrest⟩ := h
+          refine ⟨hd0, hv0, hr0, ?_⟩
+          split_ifs at hrest ⊢
+          · exact ih (v := vs) (r := rs) (x := m) (d0 := d1) (vstay := false) (rstay := false) hrest
+          · exact ih (v := vs) (r := rs) (x := m) (d0 := d1) (vstay := false) (rstay := true) hrest
+          · exact ih (v := vs) (r := rs) (x := m) (d0 := d1) (vstay := true) (rstay := false) hrest
+
+-- fully general truncation-closure lemma for `dvr_stable'`: given a `dvr_stable'` fact on
+-- `(d, v, r)`, truncating *all three* lists independently to any lengths `x, y, z` (unrelated
+-- to each other, and unrelated to the original lengths) preserves `dvr_stable'` with the same
+-- `d0, vstay, rstay` -- a straight composition of the three single-list truncation lemmas above,
+-- each of which is agnostic to the other two lists' lengths
+theorem dvr_stable'_take_dvr (d : DV) (v r : D) (d0 : BitVec 32 := 0) (vstay : Bool := false)
+    (rstay : Bool := false) (x y z : Nat) (h : dvr_stable' d v r d0 vstay rstay) :
+    dvr_stable' (d.take x) (v.take y) (r.take z) d0 vstay rstay :=
+  dvr_stable'_take_d d (v.take y) (r.take z) d0 vstay rstay x
+    (dvr_stable'_take_r d (v.take y) r d0 vstay rstay z
+      (dvr_stable'_take_v d v r d0 vstay rstay y h))
+
+-- `to_tokens` never actually consumes past the shared minimum length of `d`/`v`/`r`: truncating
+-- `v` down to exactly that minimum changes nothing, regardless of which of the three is the
+-- actual bottleneck -- a fully general sibling of `to_tokens_take_v` (which needed `d` to be the
+-- bottleneck specifically)
+theorem to_tokens_take_min (d : DV) (v r : D) (cv cr : Bool) :
+    to_tokens d v r cv cr
+      = to_tokens d (v.take (min d.length (min v.length r.length))) r cv cr := by
+  induction d generalizing v r cv cr with
+  | nil => rfl
+  | cons dh dt ih =>
+    cases v with
+    | nil => rfl
+    | cons vh vt =>
+      cases r with
+      | nil => rfl
+      | cons rh rt =>
+        have hmin : min (dh :: dt : DV).length (min (vh :: vt : D).length (rh :: rt : D).length)
+            = min dt.length (min vt.length rt.length) + 1 := by
+          simp only [List.length_cons]; omega
+        rw [hmin, List.take_succ_cons]
+        simp only [to_tokens]
+        rw [ih vt rt vh rh]
+
+-- `to_tokens_filled` sibling of `to_tokens_take_min`: same lazy stopping behaviour, same proof
+theorem to_tokens_filled_take_min (d : DV) (v r : D) (cv cr : Bool) (last : Option (BitVec 32)) :
+    to_tokens_filled d v r cv cr last
+      = to_tokens_filled d (v.take (min d.length (min v.length r.length))) r cv cr last := by
+  induction d generalizing v r cv cr last with
+  | nil => rfl
+  | cons dh dt ih =>
+    cases v with
+    | nil => rfl
+    | cons vh vt =>
+      cases r with
+      | nil => rfl
+      | cons rh rt =>
+        have hmin : min (dh :: dt : DV).length (min (vh :: vt : D).length (rh :: rt : D).length)
+            = min dt.length (min vt.length rt.length) + 1 := by
+          simp only [List.length_cons]; omega
+        rw [hmin, List.take_succ_cons]
+        simp only [to_tokens_filled]
+        rw [ih vt rt vh rh last, ih vt rt vh rh (some dh)]
+
+-- advancing `dvr_stable'` forward `n` steps lands exactly in the active-hold state, given only
+-- that position `n - 1` itself already has `v` true and `r` false there: the recursive flags
+-- `dvr_stable'` passes down depend only on the *current* head's `(v0, r0)` pair, never on the
+-- incoming flags, so this needs no information about positions before `n - 1` at all
+theorem dvr_stable'_peel (d : DV) (v r : D) (n : Nat)
+    (hd : n ≤ d.length) (hv : n ≤ v.length) (hr : n ≤ r.length) (hnpos : 1 ≤ n)
+    (hvgl : (v.take n).getLastD false = true) (hrgl : (r.take n).getLastD false = false)
+    (h : dvr_stable' d v r) :
+    dvr_stable' (d.drop n) (v.drop n) (r.drop n) ((d.take n).getLastD default) true false := by
+  induction n generalizing d v r with
+  | zero => omega
+  | succ m ih =>
+    cases d with
+    | nil => simp at hd
+    | cons d1 ds =>
+    cases v with
+    | nil => simp at hv
+    | cons v0 vs =>
+    cases r with
+    | nil => simp at hr
+    | cons r0 rs =>
+      by_cases hm0 : m = 0
+      · subst hm0
+        simp only [List.take_succ_cons, List.take_zero] at hvgl hrgl
+        have hv0 : v0 = true := by simpa using hvgl
+        have hr0 : r0 = false := by simpa using hrgl
+        simp only [dvr_stable'] at h
+        obtain ⟨-, -, -, hrest⟩ := h
+        rw [hv0, hr0] at hrest
+        simp only [show ((false : Bool) == true) = false from rfl] at hrest
+        rw [if_neg (show ¬ ((false = true) ∧ (true = false)) by decide)] at hrest
+        simp only [List.drop_succ_cons, List.take_succ_cons, List.take_zero]
+        show dvr_stable' ds vs rs (([d1] : DV).getLastD default) true false
+        simpa using hrest
+      · have hmpos : 1 ≤ m := Nat.one_le_iff_ne_zero.mpr hm0
+        have hvne : (vs.take m) ≠ [] := by
+          rw [← List.length_pos_iff, List.length_take]
+          simp only [List.length_cons] at hv; omega
+        have hrne : (rs.take m) ≠ [] := by
+          rw [← List.length_pos_iff, List.length_take]
+          simp only [List.length_cons] at hr; omega
+        have hvgl' : (vs.take m).getLastD false = true := by
+          rw [List.take_succ_cons] at hvgl
+          rwa [getLastD_cons_right_bool v0 (vs.take m) hvne false] at hvgl
+        have hrgl' : (rs.take m).getLastD false = false := by
+          rw [List.take_succ_cons] at hrgl
+          rwa [getLastD_cons_right_bool r0 (rs.take m) hrne false] at hrgl
+        simp only [dvr_stable'] at h
+        obtain ⟨-, -, -, hrest⟩ := h
+        have hd' : m ≤ ds.length := by simp only [List.length_cons] at hd; omega
+        have hv' : m ≤ vs.length := by simp only [List.length_cons] at hv; omega
+        have hr' : m ≤ rs.length := by simp only [List.length_cons] at hr; omega
+        have hrest' : dvr_stable' ds vs rs := by
+          split_ifs at hrest
+          · exact (dvr_stable'_d0_irrelevant ds vs rs d1 0 false).mp hrest
+          · exact (dvr_stable'_d0_irrelevant ds vs rs d1 0 false).mp
+              (dvr_stable'_weaken ds vs rs d1 false true hrest)
+          · exact (dvr_stable'_d0_irrelevant ds vs rs d1 0 false).mp
+              (dvr_stable'_weaken ds vs rs d1 true false hrest)
+        have hrec := ih ds vs rs hd' hv' hr' hmpos hvgl' hrgl' hrest'
+        have hdne : ds.take m ≠ [] := by
+          rw [← List.length_pos_iff, List.length_take]
+          simp only [List.length_cons] at hd; omega
+        simp only [List.drop_succ_cons, List.take_succ_cons]
+        rwa [getLastD_cons_right_dv d1 (ds.take m) hdne default]
+
+-- bundled shape theorem: all three of v-/r-/d-shape fall out of the *same* case analysis on the
+-- stutter tail (one induction tracking the hold, not three), so they're proved together here and
+-- exposed below as thin one-line projections -- TODO: proof
+theorem to_tokens_stalled_tail_shape
+    (d : DV) (v r : D) (minLen : Nat) (hminLen_def : minLen = min d.length (min v.length r.length))
+    (tailLen : Nat) (hdvr' : dvr_stable' d v r)
+    (htail : token_to_stalled_token (to_tokens d v r) r
+      = to_tokens_filled d v r false false none ++
+        List.replicate tailLen ((to_tokens_filled d v r false false none).getLastD none))
+    (hne : tailLen ≠ 0) :
+    -- v-shape: wherever `v` actually extends past `minLen` (capped to its own length -- the
+    -- stutter is caused by `v` running out, not by `v` somehow gaining extra elements), it must
+    -- have gone (and stayed) `true`
+    ((v.take minLen).getLastD false = true ∧
+     v.take (minLen + min tailLen (v.length - minLen))
+       = v.take minLen ++ List.replicate (min tailLen (v.length - minLen)) true)
+    ∧
+    -- r-shape: during the stutter window, `r` must have gone (and mostly stayed) `false`, with
+    -- the last bit's freedom depending on whether the stalled token is length-capped by `r` --
+    -- `r` is always long enough to state this in full, since it's `r` staying low that *causes*
+    -- the stutter, never the other way around, so no capping is needed here
+    ((r.take minLen).getLastD false = false ∧
+     r.take (minLen + tailLen - 1) = r.take minLen ++ List.replicate (tailLen - 1) false ∧
+     ((token_to_stalled_token (to_tokens d v r) r).length = r.length ∨
+       (r.take (minLen + tailLen)).getLastD false = true))
+    ∧
+    -- d-shape: wherever `d` actually extends past `minLen` (capped to its own length, same
+    -- reasoning as v-shape), its extra entries there must equal the held value too
+    (d.take (minLen + min tailLen (d.length - minLen))
+      = d.take minLen ++ List.replicate (min tailLen (d.length - minLen)) ((d.take minLen).getLastD default)) := by
+  have hminLen_d : minLen ≤ d.length := by rw [hminLen_def]; exact Nat.min_le_left _ _
+  have hminLen_v : minLen ≤ v.length := by
+    rw [hminLen_def]; exact le_trans (Nat.min_le_right _ _) (Nat.min_le_left _ _)
+  have hminLen_r : minLen ≤ r.length := by
+    rw [hminLen_def]; exact le_trans (Nat.min_le_right _ _) (Nat.min_le_right _ _)
+  have htok_eq : to_tokens d v r = to_tokens d (v.take minLen) r := by
+    rw [hminLen_def]; exact to_tokens_take_min d v r false false
+  have htokf_eq : to_tokens_filled d v r false false none
+      = to_tokens_filled d (v.take minLen) r false false none := by
+    rw [hminLen_def]; exact to_tokens_filled_take_min d v r false false none
+  have hdvr'2 : dvr_stable' d (v.take minLen) r :=
+    dvr_stable'_take_v d v r 0 false false minLen hdvr'
+  have hv'len : (v.take minLen).length = minLen := by
+    rw [List.length_take]; omega
+  have hv'd : (v.take minLen).length ≤ d.length := by rw [hv'len]; exact hminLen_d
+  obtain ⟨tailLen', htail', hbundle'⟩ :=
+    to_tokens_stalled_tail_shape_aux minLen (v.take minLen) r d hv'len hv'd hdvr'2
+  rw [← htok_eq, ← htokf_eq] at htail'
+  have hlen_eq : tailLen' = tailLen := by
+    have hc := htail'.symm.trans htail
+    have hlc := congrArg List.length hc
+    simp only [List.length_append, List.length_replicate] at hlc
+    omega
+  have hne' : tailLen' ≠ 0 := by rw [hlen_eq]; exact hne
+  rw [← hlen_eq]
+  obtain ⟨hvgl, hrgl, hrtake3, hrdisj, hdtake5⟩ := hbundle' hne'
+  have hminLen_pos : 1 ≤ minLen := by
+    rcases Nat.eq_zero_or_pos minLen with h0 | hpos
+    · exfalso; rw [h0] at hvgl; simp at hvgl
+    · exact hpos
+  have hpeel := dvr_stable'_peel d v r minLen hminLen_d hminLen_v hminLen_r hminLen_pos hvgl hrgl hdvr'
+  have hpeel_vr : vr_stable' (v.drop minLen) (r.drop minLen) true false :=
+    dvr_stable'_imp_vr_stable' (d.drop minLen) (v.drop minLen) (r.drop minLen)
+      ((d.take minLen).getLastD default) true false hpeel
+  have hrlen_ge : tailLen' - 1 ≤ (r.drop minLen).length := by
+    have hc := congrArg List.length hrtake3
+    simp only [List.length_take, List.length_replicate] at hc
+    omega
+  set kv := min tailLen' (v.length - minLen) with hkv_def
+  have hkv_le_v : kv ≤ (v.drop minLen).length := by
+    rw [List.length_drop]; omega
+  have hkv_hr : kv = 0 ∨ (kv - 1 ≤ (r.drop minLen).length ∧
+      (r.drop minLen).take (kv - 1) = List.replicate (kv - 1) false) := by
+    rcases Nat.eq_zero_or_pos kv with h0 | hpos
+    · exact Or.inl h0
+    · right
+      refine ⟨by omega, ?_⟩
+      exact take_prefix_of_replicate_false (r.drop minLen) (tailLen' - 1) (kv - 1) (by omega) hrtake3
+  have hvtake_k : (v.drop minLen).take kv = List.replicate kv true :=
+    vr_stable'_hold (v.drop minLen) (r.drop minLen) kv hkv_le_v hkv_hr hpeel_vr
+  have hv_split : v.take (minLen + kv) = v.take minLen ++ (v.drop minLen).take kv :=
+    List.take_add
+  have hr_split3 : r.take (minLen + (tailLen' - 1))
+      = r.take minLen ++ (r.drop minLen).take (tailLen' - 1) :=
+    List.take_add
+  have hr_split4 : r.take (minLen + tailLen') = r.take minLen ++ (r.drop minLen).take tailLen' :=
+    List.take_add
+  set kd := min tailLen' (d.length - minLen) with hkd_def
+  have hd_split : d.take (minLen + kd) = d.take minLen ++ (d.drop minLen).take kd :=
+    List.take_add
+  refine ⟨⟨hvgl, ?_⟩, ⟨hrgl, ?_, ?_⟩, ?_⟩
+  · rw [hv_split, hvtake_k]
+  · have heq : minLen + tailLen' - 1 = minLen + (tailLen' - 1) := by omega
+    rw [heq, hr_split3, hrtake3]
+  · rcases hrdisj with hleft | hright
+    · left
+      rw [htok_eq]
+      exact hleft
+    · right
+      have hrdtake_ne : (r.drop minLen).take tailLen' ≠ [] := by
+        intro h0
+        rw [h0] at hright
+        simp at hright
+      rw [hr_split4, getLastD_append_right_bool _ _ hrdtake_ne false]
+      exact hright
+  · rw [hd_split, hdtake5]
+
+theorem to_tokens_stalled_tail_v_shape
+    (d : DV) (v r : D) (minLen : Nat) (hminLen_def : minLen = min d.length (min v.length r.length))
+    (tailLen : Nat) (hdvr' : dvr_stable' d v r)
+    (htail : token_to_stalled_token (to_tokens d v r) r
+      = to_tokens_filled d v r false false none ++
+        List.replicate tailLen ((to_tokens_filled d v r false false none).getLastD none))
+    (hne : tailLen ≠ 0) :
+    (v.take minLen).getLastD false = true ∧
+    v.take (minLen + min tailLen (v.length - minLen))
+      = v.take minLen ++ List.replicate (min tailLen (v.length - minLen)) true :=
+  (to_tokens_stalled_tail_shape d v r minLen hminLen_def tailLen hdvr' htail hne).1
+
+theorem to_tokens_stalled_tail_r_shape
+    (d : DV) (v r : D) (minLen : Nat) (hminLen_def : minLen = min d.length (min v.length r.length))
+    (tailLen : Nat) (hdvr' : dvr_stable' d v r)
+    (htail : token_to_stalled_token (to_tokens d v r) r
+      = to_tokens_filled d v r false false none ++
+        List.replicate tailLen ((to_tokens_filled d v r false false none).getLastD none))
+    (hne : tailLen ≠ 0) :
+    (r.take minLen).getLastD false = false ∧
+    r.take (minLen + tailLen - 1) = r.take minLen ++ List.replicate (tailLen - 1) false ∧
+    ((token_to_stalled_token (to_tokens d v r) r).length = r.length ∨
+      (r.take (minLen + tailLen)).getLastD false = true) :=
+  (to_tokens_stalled_tail_shape d v r minLen hminLen_def tailLen hdvr' htail hne).2.1
+
+theorem to_tokens_stalled_tail_d_shape
+    (d : DV) (v r : D) (minLen : Nat) (hminLen_def : minLen = min d.length (min v.length r.length))
+    (tailLen : Nat) (hdvr' : dvr_stable' d v r)
+    (htail : token_to_stalled_token (to_tokens d v r) r
+      = to_tokens_filled d v r false false none ++
+        List.replicate tailLen ((to_tokens_filled d v r false false none).getLastD none))
+    (hne : tailLen ≠ 0) :
+    d.take (minLen + min tailLen (d.length - minLen))
+      = d.take minLen ++ List.replicate (min tailLen (d.length - minLen)) ((d.take minLen).getLastD default) :=
+  (to_tokens_stalled_tail_shape d v r minLen hminLen_def tailLen hdvr' htail hne).2.2
 
 ----------------------------------------------------------------------------
 -- content-correctness of `to_tokens_filled`: under BOTH stability conditions,
