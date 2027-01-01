@@ -842,7 +842,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
               refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_bd_in,s_bd_out⟩,⟨s_h_d,mi_v,s_h_r⟩,⟨s_t_Di,s_t_ro,s_t_do⟩⟩, Di_new, ?_, ?_⟩
               · exact ⟨⟨⟨⟨rfl, hDi_eq⟩, rfl⟩, rfl⟩, rfl⟩
               · exact ⟨⟨⟨⟨hstrict, rfl, rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩
-            · -- final state matches φ
+            · -- φ
               simp only [φ, hDi_eq2]
               have hminLen_mono :
                   min mi_d.length (min i_v.length mi_r.length) ≤ minLen_new := by
@@ -875,17 +875,18 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
             -- after step (1): only t_Di has advanced so far
             let mid1 : h2t_t2h_buf_m_t :=
               ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_bd_in, s_bd_out ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do ⟩⟩
-            -- the new buffered tail released by t2h's `do`, once Di_new is in place: must satisfy
-            -- `s_t_do <<: s_t_do_new` and `token_data (token_to_stalled_token Di_new s_t_ro) s_t_do_new`.
-            -- Built as `s_t_do` plus a canonical witness (`token_data_map_getD`) for the new
-            -- token's extra tail beyond `s_t_do` -- this makes both requirements immediate from
-            -- `h13`/`token_data_append`, without needing to know the new token's tail is an
-            -- *active stall* (unlike `hd_eq`, which needed exactly that). Whether this witness
-            -- also matches the canonical `mi_d.take minLen_new ++ ...`-shape φ ultimately wants
-            -- is a separate question, deferred to the "final state matches φ" bullet.
+            -- the new buffered tail released by t2h's `do`, once Di_new is in place: set
+            -- directly to the canonical `mi_d.take minLen_new ++ replicate ...`-shape (matching
+            -- φ's own conjunct-14 shape), using the *new* stalled token's own length so the
+            -- lengths line up automatically. `token_data` then follows directly from the general
+            -- `token_data_stalled_token_filled` lemma (no witness-construction needed); the only
+            -- remaining requirement, `s_t_do <<: s_t_do_new` (growth), needs knowing `mi_d` holds
+            -- its value constant from the old stall-point out to `minLen_new` -- not yet proven,
+            -- deferred (see the `sorry`s below and in the "final state matches φ" bullet).
             let s_t_do_new : DV :=
-              s_t_do ++ ((token_to_stalled_token Di_new s_t_ro).drop s_t_do.length).map
-                (·.getD ((mi_d.take minLen_new).getLastD default))
+              mi_d.take minLen_new ++
+                List.replicate ((token_to_stalled_token Di_new s_t_ro).length - minLen_new)
+                  ((mi_d.take minLen_new).getLastD default)
             -- after step (2): t_do/bd_in have advanced too
             let mid2 : h2t_t2h_buf_m_t :=
               ⟨⟨ s_bv_in, s_bv_out ⟩, ⟨ s_t_do_new, s_bd_out ⟩, ⟨ s_h_d, mi_v, s_h_r ⟩, ⟨ Di_new, s_t_ro, s_t_do_new ⟩⟩
@@ -925,43 +926,31 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
                 · exact ⟨⟨⟨⟨rfl, hDi_eq⟩, rfl⟩, rfl⟩, rfl⟩
                 · exact ⟨⟨⟨⟨hstrict, rfl, rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩
               · -- (2): mid1 -> mid2 satisfies the t2h.do -> buf_d.in connect's relation --
-                -- strict growth is by construction (`s_t_do` plus a witness tail, nonempty
-                -- because `hg_eq`'s negation + monotonicity force the new token strictly past
-                -- `s_t_do`'s own token's length); `token_data` w.r.t. the new token follows from
-                -- `h13` + `token_data_append` + the witness's own defining property
+                -- `s_t_do_new` is the canonical shape directly, so `token_data` follows from the
+                -- general `token_data_stalled_token_filled` lemma; growth (`s_t_do <<: s_t_do_new`)
+                -- needs "`mi_d` holds during the stall", not yet proven -- deferred
                 dsimp [mid1, mid2, s_t_do_new, Module.liftL, Module.liftR]
-                have hmono_tok : token_to_stalled_token s_t_Di s_t_ro
-                    <+: token_to_stalled_token Di_new s_t_ro :=
-                  token_to_stalled_token_mono_data s_t_Di s_t_ro 0 Di_new hDi_mono
-                have hstrict_tok : token_to_stalled_token s_t_Di s_t_ro
-                    <<: token_to_stalled_token Di_new s_t_ro :=
-                  (strict_prefix_iff_prefix_neq _ _).mpr ⟨hmono_tok, hg_eq⟩
-                have hlen_eq : (token_to_stalled_token s_t_Di s_t_ro).length = s_t_do.length :=
-                  token_data_length _ _ h13
-                have hlen_lt : s_t_do.length < (token_to_stalled_token Di_new s_t_ro).length := by
-                  rw [← hlen_eq]
-                  exact ((strict_prefix_iff_prefix_length _ _).mp hstrict_tok).2
-                obtain ⟨t, ht⟩ := hmono_tok
-                have hdrop_eq : (token_to_stalled_token Di_new s_t_ro).drop s_t_do.length = t := by
-                  rw [← ht]; exact List.drop_left' hlen_eq
-                have hgrow : s_t_do <<: s_t_do ++
-                    ((token_to_stalled_token Di_new s_t_ro).drop s_t_do.length).map
-                      (·.getD ((mi_d.take minLen_new).getLastD default)) := by
-                  refine (strict_prefix_iff_prefix_length _ _).mpr ⟨List.prefix_append _ _, ?_⟩
-                  rw [List.length_append, List.length_map, List.length_drop]
-                  omega
+                have hdvr' : dvr_stable' mi_d mi_v mi_r := by rw [hb]; exact he
+                have hDi_new_eq2 : to_tokens mi_d (mi_v.take minLen_new) mi_r = Di_new := by
+                  rw [hDi_new_def, h4, to_tokens_take_min mi_d mi_v mi_r false false, hminLen_new_def]
+                have hs_t_ro_eq : s_t_ro = mi_r := by rw [h7, h4]
+                have hminmin2 : minLen_new
+                    = min mi_d.length (min (mi_v.take minLen_new).length mi_r.length) := by
+                  rw [List.length_take]; omega
                 have htd : token_data (token_to_stalled_token Di_new s_t_ro)
-                    (s_t_do ++ ((token_to_stalled_token Di_new s_t_ro).drop s_t_do.length).map
-                      (·.getD ((mi_d.take minLen_new).getLastD default))) := by
-                  rw [hdrop_eq, ← ht]
-                  exact token_data_append _ _ _ _ hlen_eq h13 (token_data_map_getD t _)
+                    (mi_d.take minLen_new ++
+                      List.replicate ((token_to_stalled_token Di_new s_t_ro).length - minLen_new)
+                        ((mi_d.take minLen_new).getLastD default)) := by
+                  rw [hs_t_ro_eq]
+                  have hkey := token_data_stalled_token_filled mi_d (mi_v.take minLen_new) mi_r
+                    minLen_new hminmin2 (dvr_stable'_take_v mi_d mi_v mi_r 0 false false minLen_new hdvr')
+                  rwa [hDi_new_eq2] at hkey
+                have hgrow : s_t_do <<: s_t_do_new := by sorry
                 refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
                 refine ⟨⟨⟨s_bv_in,s_bv_out⟩,⟨s_bd_in,s_bd_out⟩,⟨s_h_d,mi_v,s_h_r⟩,⟨Di_new,s_t_ro,s_t_do_new⟩⟩,
                   s_t_do_new, ?_, ?_⟩
                 · exact ⟨⟨⟨⟨rfl, rfl, hgrow, htd, rfl⟩, rfl⟩, rfl⟩, rfl⟩
                 · exact ⟨⟨⟨(by rw [h8]; exact hgrow), rfl, rfl⟩, rfl⟩, rfl⟩
-                       -- (needs `s_t_do_new`'s defining properties, i.e. the `hd_eq`-style
-                       -- tail-shape argument)
               · -- (3): mid2 -> mid3 satisfies the t2h.vo -> buf_v.in connect's relation --
                 -- t2h's `vo` output is pure combinational (reads the state, doesn't change it),
                 -- so the only real content is `s_bv_in <<: s_bv_in_new`, which follows from
@@ -1007,36 +996,32 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
                 have h6' := h6
                 rw [hitake_eq] at h6'
                 exact h6'.trans (List.take_prefix_take_left hminLen_mono)
-              have hmono_tok : token_to_stalled_token s_t_Di s_t_ro
-                  <+: token_to_stalled_token Di_new s_t_ro :=
-                token_to_stalled_token_mono_data s_t_Di s_t_ro 0 Di_new hDi_mono
-              have hlen_eq : (token_to_stalled_token s_t_Di s_t_ro).length = s_t_do.length :=
-                token_data_length _ _ h13
-              obtain ⟨t, ht⟩ := hmono_tok
-              have hdrop_eq : (token_to_stalled_token Di_new s_t_ro).drop s_t_do.length = t := by
-                rw [← ht]; exact List.drop_left' hlen_eq
-              have hgrow : s_t_do <+: s_t_do_new := by
-                dsimp only [s_t_do_new]; exact List.prefix_append _ _
+              have hdvr' : dvr_stable' mi_d mi_v mi_r := by rw [hb]; exact he
+              have hDi_new_eq2 : to_tokens mi_d (mi_v.take minLen_new) mi_r = Di_new := by
+                rw [hDi_new_def, h4, to_tokens_take_min mi_d mi_v mi_r false false, hminLen_new_def]
+              have hs_t_ro_eq : s_t_ro = mi_r := by rw [h7, h4]
+              have hvtake_len : (mi_v.take minLen_new).length = minLen_new := by
+                rw [List.length_take]; omega
+              have hminmin2 : minLen_new
+                  = min mi_d.length (min (mi_v.take minLen_new).length mi_r.length) := by
+                rw [List.length_take]; omega
               have htd : token_data (token_to_stalled_token Di_new s_t_ro) s_t_do_new := by
                 dsimp only [s_t_do_new]
-                rw [hdrop_eq, ← ht]
-                exact token_data_append _ _ _ _ hlen_eq h13 (token_data_map_getD t _)
+                rw [hs_t_ro_eq]
+                have hkey := token_data_stalled_token_filled mi_d (mi_v.take minLen_new) mi_r
+                  minLen_new hminmin2 (dvr_stable'_take_v mi_d mi_v mi_r 0 false false minLen_new hdvr')
+                rwa [hDi_new_eq2] at hkey
+              have hgrow : s_t_do <+: s_t_do_new := by sorry
               have hbd_mono : s_bd_out <+: s_t_do_new := by
                 rw [h8] at h9; exact h9.trans hgrow
               have hbv_mono : s_bv_in <+: s_bv_in_new := by
                 rw [h10]; dsimp only [s_bv_in_new]; simp only [token_valid]
                 exact List.IsPrefix.map Option.isSome (token_to_stalled_token_mono_data
                   s_t_Di s_t_ro 0 Di_new hDi_mono)
-              have hdvr' : dvr_stable' mi_d mi_v mi_r := by rw [hb]; exact he
-              have hvtake_len : (mi_v.take minLen_new).length = minLen_new := by
-                rw [List.length_take]; omega
               obtain ⟨tailLen2, heq2, hcond2⟩ :=
                 to_tokens_stalled_tail_shape_aux minLen_new (mi_v.take minLen_new) mi_r mi_d
                   hvtake_len (by omega)
                   (dvr_stable'_take_v mi_d mi_v mi_r 0 false false minLen_new hdvr')
-              have hDi_new_eq2 : to_tokens mi_d (mi_v.take minLen_new) mi_r = Di_new := by
-                rw [hDi_new_def, h4, to_tokens_take_min mi_d mi_v mi_r false false, hminLen_new_def]
-              have hs_t_ro_eq : s_t_ro = mi_r := by rw [h7, h4]
               rw [hDi_new_eq2] at heq2
               set F : Tok := to_tokens_filled mi_d (mi_v.take minLen_new) mi_r false false none
                 with hF_def
@@ -1072,14 +1057,9 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
               exact ⟨(show dvr_stable' mi_d mi_v mi_r by rw [hb]; exact he),
                 h2, trivial, h4, hbd_out_le, hbv_out_le, h7, trivial, hbd_mono, rfl,
                 h11.trans hbv_mono, hDi_new_def, htd,
-                -- `s_t_do_new`'s canonical `mi_d.take minLen_new ++ replicate ...`-shape:
-                -- unlike `hv_eq` (closed above via `token_valid_to_tokens_filled`, which is an
-                -- exact equality with no freedom), `token_data` doesn't pin down a unique DV at
-                -- `none` positions, so this needs a `hd_eq`-style "d holds during the stall"
-                -- argument for *this* branch -- and `hd_eq`'s own hard case leaned on `hg_eq`
-                -- (old stalled token = new one) to get an exact length relation, which isn't
-                -- available here (case 2.2 is exactly where they differ). Deferred.
-                (by sorry), hv_eq⟩
+                -- `s_t_do_new`'s canonical shape is now true by construction; only its length
+                -- needs rewriting to match the replicate count used in `s_t_do_new`'s own def
+                (by rw [← token_data_length _ _ htd]), hv_eq⟩
       · -- ro input: growing r always needs h2t's "ri" internal step (to resync s_h_r),
         -- then 3 levels depending on how far the growth propagates:
         --   0. to_tokens(d,v,r) unchanged AND the stalled token (token_to_stalled_token Di r)
