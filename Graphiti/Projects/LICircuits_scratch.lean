@@ -4138,6 +4138,52 @@ theorem dvr_stable'_bottleneck_stutter_take
           rw [List.length_take]; omega),
         List.take_replicate, min_eq_left hnK]
 
+-- IMPORTANT: this is the "short `d`, later extended" counterpart to
+-- `dvr_stable'_bottleneck_stutter_take` above. There, `v` is the bottleneck and `d` stays
+-- fixed throughout -- the lemma answers "does `d` keep repeating past `v`'s boundary?". Here
+-- it's `d` itself that's short/fixed-at-first and gets extended to a longer `d'` (against the
+-- *same*, unchanged `v, r`) -- needed for circuit-input cases where it's the DATA port that
+-- grows, not `v` (so the thing we want repeat-info about, `d`, is also the thing that just
+-- changed, unlike the `v`-grows case). Unlike `dvr_stable'_bottleneck_stutter_take`, which
+-- derives its own boundary facts internally via `to_tokens_stalled_tail_shape_aux`, this
+-- lemma takes the hold-boundary facts (`hvlast`, `hrlast`, `hrtail`) as hypotheses, mirroring
+-- `dvr_stable'_drop_hold`'s own style -- establishing them from the circuit's actual
+-- invariants (rather than deriving them from `hshort`/`hdvr` alone, which is NOT sufficient:
+-- `d` running out early does not by itself pin down which of the three `dvr_stable'` modes is
+-- active at that boundary) is left to the caller.
+theorem dvr_stable'_extend_hold_take
+    (d d' : DV) (v r : D) (hdext : d <+: d') (hdne : d ≠ [])
+    (hvlen : d.length ≤ v.length) (hrlen : d.length ≤ r.length)
+    (hvlast : (v.take d.length).getLastD false = true)
+    (hrlast : (r.take d.length).getLastD false = false)
+    (hdvr' : dvr_stable' d' v r)
+    (n : Nat) (hn1 : d.length ≤ n) (hnd : n ≤ d'.length) (hnv : n ≤ v.length)
+    (hrtail : (n - d.length) = 0 ∨
+      ((n - d.length) - 1 ≤ (r.drop d.length).length ∧
+       (r.drop d.length).take ((n - d.length) - 1) = List.replicate ((n - d.length) - 1) false)) :
+    d'.take n = d ++ List.replicate (n - d.length) (d.getLastD default) := by
+  have hdlen_le : d.length ≤ d'.length := hdext.length_le
+  have hnpos : 1 ≤ d.length := by
+    rcases d with _ | ⟨x, xs⟩
+    · exact absurd rfl hdne
+    · simp
+  have hpeel := dvr_stable'_peel d' v r d.length hdlen_le hvlen hrlen hnpos hvlast hrlast hdvr'
+  have hdtake_eq : d'.take d.length = d := by
+    obtain ⟨t, ht⟩ := hdext
+    rw [← ht, List.take_append_of_le_length (le_refl _)]
+    exact List.take_of_length_le (le_refl _)
+  rw [hdtake_eq] at hpeel
+  have hhold := dvr_stable'_hold_weak (d'.drop d.length) (v.drop d.length) (r.drop d.length)
+    (d.getLastD default) (n - d.length)
+    (by rw [List.length_drop]; omega) (by rw [List.length_drop]; omega) hrtail hpeel
+  have hsplit : d'.take n = d'.take d.length ++ (d'.drop d.length).take (n - d.length) := by
+    conv_lhs => rw [← List.take_append_drop d.length d']
+    rw [List.take_append, List.length_take,
+        show min d.length d'.length = d.length by omega,
+        List.take_of_length_le (show (d'.take d.length).length ≤ n by
+          rw [List.length_take]; omega)]
+  rw [hsplit, hdtake_eq, hhold.1]
+
 theorem to_tokens_stalled_tail_v_shape
     (d : DV) (v r : D) (minLen : Nat) (hminLen_def : minLen = min d.length (min v.length r.length))
     (tailLen : Nat) (hdvr' : dvr_stable' d v r)

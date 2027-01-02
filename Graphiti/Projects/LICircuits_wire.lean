@@ -619,11 +619,21 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
             rw [htake] at h5 h14
             exact ⟨(show dvr_stable' mi_d mi_v mi_r by rw [hb]; exact he),
                    True.intro, h3, h4, h5, h6, h7, h8, h9, h10, h11, heq, h13, h14, h15⟩
-        · -- di input, genuinely grows: mirrors "vi" case's split on hcap, with d/v roles swapped
-          by_cases hcap : (token_to_stalled_token s_t_Di s_t_ro).length = s_t_ro.length
-          · -- 2.1: ready already capped -> stalled token unchanged; buffers just release more
+        · -- di input, genuinely grows: mirrors "vi" case's split on hg_eq (lines 661-672),
+          -- with d/v roles swapped (v/r roles here play the part mi_d/s_h_r played there)
+          have hdd : i_d <<: mi_d := by rw [hb]; exact ha
+          set Di_new := to_tokens mi_d mi_v s_h_r with hDi_new_def
+          set minLen_new := min mi_d.length (min mi_v.length mi_r.length) with hminLen_new_def
+          have hminLen_new_le_d : minLen_new ≤ mi_d.length := by rw [hminLen_new_def]; omega
+          have hDi_mono : s_t_Di <+: Di_new := by
+            rw [h12, hDi_new_def]
+            exact to_tokens_mono i_d mi_d mi_v mi_v s_h_r s_h_r
+              (strict_prefix_is_prefix _ _ hdd) (List.prefix_refl _) (List.prefix_refl _)
+          by_cases hg_eq : token_to_stalled_token s_t_Di s_t_ro
+              = token_to_stalled_token Di_new s_t_ro
+          · -- 2.1: stalled token unchanged -- mirrors vi's `hd_eq` (lines 673-809)
             sorry
-          · -- 2.2: chain (a)(b)(c)(d)(e), stalled token also grows
+          · -- 2.2: stalled token also grows -- mirrors vi's `hgrow0` + chain (lines 810-1113)
             sorry
       · -- vi input
         rw [PortMap.rw_rule_execution (by dsimp [reducePortMapgetIO])] at hi
