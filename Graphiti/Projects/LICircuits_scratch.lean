@@ -1586,6 +1586,26 @@ def token_data (D : Tok) (d : DV) : Prop :=
   | none :: xs, _ :: ys    => token_data xs ys
   | some x :: xs, y :: ys  => x = y ∧ token_data xs ys
 
+-- `token_data`-related lists are always the same length: the match falsifies as soon as one
+-- side runs out before the other, so every surviving case strips one element off each side
+theorem token_data_length (A : Tok) (C : DV) (h : token_data A C) : A.length = C.length := by
+  induction A generalizing C with
+  | nil =>
+    cases C with
+    | nil => rfl
+    | cons _ _ => simp [token_data] at h
+  | cons x xs ih =>
+    cases C with
+    | nil => cases x <;> simp [token_data] at h
+    | cons y ys =>
+      cases x with
+      | none =>
+        simp only [token_data] at h
+        simp [ih ys h]
+      | some z =>
+        simp only [token_data] at h
+        simp [ih ys h.2]
+
 -- dvr_stable hold lemma: while r stays false (active hold), d stays pinned at d0, v stays true
 theorem dvr_stable_hold (d : DV) (v r : D) (d0 : BitVec 32) (n : Nat) :
     n ≤ d.length → n ≤ v.length → n ≤ r.length →
@@ -2311,6 +2331,66 @@ theorem to_tokens_filled_length (d : DV) (v r : D) (v0 r0 : Bool) (last : Option
             | (rw [ih vt rt vh rh last]; omega)
             | (rw [ih vt rt vh rh (some dh)]; omega)
 
+-- `token_valid` of `to_tokens_filled` is just `v` itself (truncated to the usual bottleneck
+-- length): a position is `none` exactly when `¬vh`, and everywhere else (fresh emit or hold
+-- continuation) it's some `some _`, provided any already-active hold (`v0 = true`) started from
+-- a non-`none` `last` -- which is the invariant every caller of `to_tokens_filled` maintains
+-- (holds are only ever entered via the "fresh emit" branch, which sets `last := some dh`)
+theorem token_valid_to_tokens_filled (d : DV) (v r : D) (v0 r0 : Bool) (last : Option (BitVec 32))
+    (hlast : v0 = true → last.isSome = true) :
+    token_valid (to_tokens_filled d v r v0 r0 last) = v.take (min d.length (min v.length r.length)) := by
+  induction d generalizing v r v0 r0 last with
+  | nil => simp [to_tokens_filled, token_valid]
+  | cons dh dt ih =>
+    cases v with
+    | nil => simp [to_tokens_filled, token_valid]
+    | cons vh vt =>
+      cases r with
+      | nil => simp [to_tokens_filled, token_valid]
+      | cons rh rt =>
+        have hmin : min (dt.length + 1) (min (vt.length + 1) (rt.length + 1))
+            = min dt.length (min vt.length rt.length) + 1 := by omega
+        have hgoal : (vh :: vt).take (min (dh :: dt).length (min (vh :: vt).length (rh :: rt).length))
+            = vh :: vt.take (min dt.length (min vt.length rt.length)) := by
+          simp only [List.length_cons, hmin, List.take_succ_cons]
+        rw [hgoal]
+        by_cases hv : vh = true
+        · subst hv
+          by_cases hhold : v0 = true ∧ r0 = false
+          · have hstep : to_tokens_filled (dh :: dt) (true :: vt) (rh :: rt) v0 r0 last
+                = last :: to_tokens_filled dt vt rt true rh last := by
+              show (if ¬(true : Bool) then (none : Option (BitVec 32)) :: to_tokens_filled dt vt rt true rh last
+                    else if v0 ∧ ¬r0 then last :: to_tokens_filled dt vt rt true rh last
+                    else some dh :: to_tokens_filled dt vt rt true rh (some dh))
+                  = last :: to_tokens_filled dt vt rt true rh last
+              rw [if_neg (by simp), if_pos ⟨hhold.1, by simp [hhold.2]⟩]
+            rw [hstep, token_valid, List.map_cons, ← token_valid,
+                ih vt rt true rh last (fun _ => hlast hhold.1)]
+            congr 1
+            exact hlast hhold.1
+          · have hstep : to_tokens_filled (dh :: dt) (true :: vt) (rh :: rt) v0 r0 last
+                = some dh :: to_tokens_filled dt vt rt true rh (some dh) := by
+              show (if ¬(true : Bool) then (none : Option (BitVec 32)) :: to_tokens_filled dt vt rt true rh last
+                    else if v0 ∧ ¬r0 then last :: to_tokens_filled dt vt rt true rh last
+                    else some dh :: to_tokens_filled dt vt rt true rh (some dh))
+                  = some dh :: to_tokens_filled dt vt rt true rh (some dh)
+              rw [if_neg (by simp), if_neg (fun h => hhold ⟨h.1, by simpa using h.2⟩)]
+            rw [hstep, token_valid, List.map_cons, ← token_valid,
+                ih vt rt true rh (some dh) (fun _ => by simp)]
+            rfl
+        · have hvh : vh = false := by simpa using hv
+          subst hvh
+          have hstep : to_tokens_filled (dh :: dt) (false :: vt) (rh :: rt) v0 r0 last
+              = none :: to_tokens_filled dt vt rt false rh last := by
+            show (if ¬(false : Bool) then (none : Option (BitVec 32)) :: to_tokens_filled dt vt rt false rh last
+                  else if v0 ∧ ¬r0 then last :: to_tokens_filled dt vt rt false rh last
+                  else some dh :: to_tokens_filled dt vt rt false rh (some dh))
+                = none :: to_tokens_filled dt vt rt false rh last
+            rw [if_pos (by simp)]
+          rw [hstep, token_valid, List.map_cons, ← token_valid,
+              ih vt rt false rh last (fun h => absurd h (by simp))]
+          rfl
+
 -- `to_tokens_filled` only ever consumes `d.length` elements of `v` (mirrors `to_tokens_take_v`)
 theorem to_tokens_filled_take_v (d : DV) (v r : D) (v0 r0 : Bool) (last : Option (BitVec 32))
     (h : d.length ≤ v.length) :
@@ -2675,6 +2755,22 @@ theorem getLastD_replicate_succ (m : Nat) (x d : Option (BitVec 32)) :
     (List.replicate (m+1) x).getLastD d = x := by
   rw [List.replicate_succ']
   exact List.getLastD_concat
+
+-- `Option.isSome`'s last entry of a `token_valid`-mapped list is the same as whether the
+-- original list's own last entry was a real value -- used to transfer a `getLastD`-level
+-- fact about a `Tok` (e.g. "the last emitted token was real") to its `token_valid` image
+theorem getLastD_map_isSome (l : Tok) :
+    (l.map Option.isSome).getLastD false = (l.getLastD none).isSome := by
+  induction l with
+  | nil => rfl
+  | cons x xs ih =>
+    cases xs with
+    | nil => cases x <;> rfl
+    | cons y ys =>
+      rw [getLastD_cons_right x (y :: ys) (by simp) none,
+          show ((x :: y :: ys).map Option.isSome) = x.isSome :: (y :: ys).map Option.isSome from rfl,
+          getLastD_cons_right_bool x.isSome ((y :: ys).map Option.isSome) (by simp) false]
+      exact ih
 
 -- the raw (non-`to_tokens_filled`) counterpart: if the "filled" value is `[]`, the raw
 -- `token_to_stalled_token (to_tokens ...) ...` term is `[]` too, via the same bottleneck
@@ -4132,6 +4228,17 @@ theorem to_tokens_filled_token_data (d : DV) (v r : D)
       (d.take (min d.length (min v.length r.length))) :=
   to_tokens_filled_token_data_aux d v r false false none 0 (by simp) (by simpa using hdvr)
     (by simpa using hvr)
+
+-- every `Tok` has a trivial witness `DV` it's `token_data`-related to: fill `none` positions
+-- with an arbitrary fixed default, `some x` positions are forced to `x` anyway
+theorem token_data_map_getD (A : Tok) (d : BitVec 32) :
+    token_data A (A.map (·.getD d)) := by
+  induction A with
+  | nil => simp [token_data]
+  | cons x xs ih =>
+    cases x with
+    | none => simpa [token_data] using ih
+    | some y => simpa [token_data] using ih
 
 -- `token_data` respects `++`: once the two heads match (same length, pointwise compatible),
 -- the tails are an independent sub-obligation
