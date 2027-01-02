@@ -4106,6 +4106,38 @@ theorem to_tokens_stalled_tail_shape
       exact hright
   · rw [hd_split, hdtake5]
 
+-- general fact: whenever `v` is the bottleneck of a `dvr_stable'` triple, the *real* data `d`
+-- repeats its `v.length`-th value for as long as the associated stalled token's own length says
+-- it should (any anchor `n` within that span) -- not just the token's placeholder value, but
+-- `d`'s own actual entries. Built directly from `to_tokens_stalled_tail_shape`'s own `d`-shape
+-- conjunct (a take-of-take away), rather than re-deriving the hold/peel argument from scratch.
+theorem dvr_stable'_bottleneck_stutter_take
+    (d : DV) (v r : D) (hdvr : dvr_stable' d v r)
+    (hbneck : v.length ≤ min d.length r.length)
+    (n : Nat) (hn1 : v.length ≤ n)
+    (hn2 : n ≤ (token_to_stalled_token (to_tokens d v r) r).length) (hnd : n ≤ d.length) :
+    d.take n = d.take v.length ++
+      List.replicate (n - v.length) ((d.take v.length).getLastD default) := by
+  obtain ⟨tailLen, heq1, hcond1⟩ :=
+    to_tokens_stalled_tail_shape_aux v.length v r d rfl (by omega) hdvr
+  have hlen1 : (to_tokens_filled d v r false false none).length = v.length := by
+    rw [to_tokens_filled_length]; omega
+  have hOLDlen : (token_to_stalled_token (to_tokens d v r) r).length = v.length + tailLen := by
+    rw [heq1, List.length_append, List.length_replicate, hlen1]
+  by_cases hzero : tailLen = 0
+  · have hn_eq : n = v.length := by omega
+    simp [hn_eq]
+  · have hnK : n - v.length ≤ min tailLen (d.length - v.length) := by omega
+    have hdshape := (to_tokens_stalled_tail_shape d v r v.length (by omega) tailLen hdvr
+      heq1 hzero).2.2
+    have hntake : (d.take (v.length + min tailLen (d.length - v.length))).take n = d.take n := by
+      rw [List.take_take]; congr 1; omega
+    rw [← hntake, hdshape, List.take_append, List.length_take,
+        show min v.length d.length = v.length by omega,
+        List.take_of_length_le (show (d.take v.length).length ≤ n by
+          rw [List.length_take]; omega),
+        List.take_replicate, min_eq_left hnK]
+
 theorem to_tokens_stalled_tail_v_shape
     (d : DV) (v r : D) (minLen : Nat) (hminLen_def : minLen = min d.length (min v.length r.length))
     (tailLen : Nat) (hdvr' : dvr_stable' d v r)

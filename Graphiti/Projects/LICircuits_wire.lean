@@ -663,6 +663,7 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
           have hvv : i_v <<: mi_v := by rw [hb]; exact ha
           set Di_new := to_tokens mi_d mi_v s_h_r with hDi_new_def
           set minLen_new := min mi_d.length (min mi_v.length mi_r.length) with hminLen_new_def
+          have hminLen_new_le_d : minLen_new ≤ mi_d.length := by rw [hminLen_new_def]; omega
           have hDi_mono : s_t_Di <+: Di_new := by
             rw [h12, hDi_new_def]
             exact to_tokens_mono mi_d mi_d i_v mi_v s_h_r s_h_r
@@ -680,39 +681,21 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
               set minLen_old0 := min mi_d.length (min i_v.length mi_r.length) with hminLen_old0_def
               have hvlen0 : i_v.length ≤ mi_v.length := (strict_prefix_is_prefix _ _ hvv).length_le
               by_cases hbneck : i_v.length ≤ min mi_d.length mi_r.length
-              · -- hard case: v was the bottleneck -- close via the tail-shape lemma applied
-                -- at both the old (i_v.length) and new (minLen_new) anchors, bridged by hg_eq
+              · -- hard case: v was the bottleneck -- `mi_d` itself repeats the stutter value
+                -- past `i_v.length`, via the shared `dvr_stable'_bottleneck_stutter_take`
+                -- (scratch.lean); `hg_eq` (old token = new token) bridges the old/new anchors
                 have hdvr' : dvr_stable' mi_d mi_v mi_r := by rw [hb]; exact he
                 have hold0_eq : minLen_old0 = i_v.length := by rw [hminLen_old0_def]; omega
-                have hnew_mono : minLen_old0 ≤ minLen_new := by
-                  rw [hminLen_old0_def, hminLen_new_def]; omega
-                have hiv_eq_take : mi_v.take i_v.length = i_v := by
-                  rw [← take_eq_of_prefix_of_le i_v mi_v (strict_prefix_is_prefix _ _ hvv)
-                    i_v.length (le_refl _)]
-                  exact List.take_of_length_le (le_refl _)
-                have hminLen_new_gt : i_v.length < minLen_new := by
-                  by_contra hcon
-                  push Not at hcon
-                  have heq_lens : minLen_new = i_v.length := by omega
-                  refine heq ?_
-                  rw [h12, h4, hDi_new_def, h4, to_tokens_take_min mi_d mi_v mi_r false false,
-                      ← hminLen_new_def, heq_lens, hiv_eq_take]
-                obtain ⟨tailLen1, heq1, hcond1⟩ :=
-                  to_tokens_stalled_tail_shape_aux i_v.length i_v mi_r mi_d rfl (by omega) h1
+                have hnew_mono : i_v.length ≤ minLen_new := by rw [hminLen_new_def]; omega
                 have hvtake_len : (mi_v.take minLen_new).length = minLen_new := by
                   rw [List.length_take]; omega
                 obtain ⟨tailLen2, heq2, hcond2⟩ :=
                   to_tokens_stalled_tail_shape_aux minLen_new (mi_v.take minLen_new) mi_r mi_d
                     hvtake_len (by omega)
                     (dvr_stable'_take_v mi_d mi_v mi_r 0 false false minLen_new hdvr')
-                have hlen1 : (to_tokens_filled mi_d i_v mi_r false false none).length = i_v.length := by
-                  rw [to_tokens_filled_length]; omega
                 have hlen2 : (to_tokens_filled mi_d (mi_v.take minLen_new) mi_r false false none).length
                     = minLen_new := by
                   rw [to_tokens_filled_length, List.length_take]; omega
-                have hOLDlen : (token_to_stalled_token (to_tokens mi_d i_v mi_r) mi_r).length
-                    = i_v.length + tailLen1 := by
-                  rw [heq1, List.length_append, List.length_replicate, hlen1]
                 have hNEWlen : (token_to_stalled_token (to_tokens mi_d (mi_v.take minLen_new) mi_r) mi_r).length
                     = minLen_new + tailLen2 := by
                   rw [heq2, List.length_append, List.length_replicate, hlen2]
@@ -720,72 +703,33 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
                 have hDi_new_eq2 : to_tokens mi_d (mi_v.take minLen_new) mi_r = Di_new := by
                   rw [hDi_new_def, h4, to_tokens_take_min mi_d mi_v mi_r false false, hminLen_new_def]
                 have hs_t_ro_eq : s_t_ro = mi_r := by rw [h7, h4]
-                rw [hs_t_Di_eq, ← hs_t_ro_eq] at hOLDlen
                 rw [hDi_new_eq2, ← hs_t_ro_eq] at hNEWlen
-                have hg_len : (token_to_stalled_token s_t_Di s_t_ro).length
-                    = (token_to_stalled_token Di_new s_t_ro).length := congrArg List.length hg_eq
-                have hcombine : i_v.length + tailLen1 = minLen_new + tailLen2 := by
-                  rw [← hOLDlen, ← hNEWlen]; exact hg_len
-                have htail1_pos : tailLen1 ≠ 0 := by omega
-                obtain ⟨hvgl, hrgl, hrtail, -, -⟩ := hcond1 htail1_pos
-                have hnpos : 1 ≤ i_v.length := by
-                  rcases i_v with _ | ⟨x, xs⟩
-                  · simp at hvgl
-                  · simp
-                have hvgl' : (mi_v.take i_v.length).getLastD false = true := by
-                  rw [hiv_eq_take]; exact hvgl
-                have hpeel := dvr_stable'_peel mi_d mi_v mi_r i_v.length (by omega) hvlen0 (by omega)
-                  hnpos hvgl' hrgl hdvr'
-                have hj_le : minLen_new - i_v.length - 1 ≤ tailLen1 - 1 := by omega
-                have hrtail' : (mi_r.drop i_v.length).take (minLen_new - i_v.length - 1)
-                    = List.replicate (minLen_new - i_v.length - 1) false :=
-                  take_prefix_of_replicate_false (mi_r.drop i_v.length) (tailLen1 - 1)
-                    (minLen_new - i_v.length - 1) hj_le hrtail
-                have hhold := dvr_stable'_hold_weak (mi_d.drop i_v.length) (mi_v.drop i_v.length)
-                  (mi_r.drop i_v.length) ((mi_d.take i_v.length).getLastD default)
-                  (minLen_new - i_v.length)
-                  (by rw [List.length_drop]; omega) (by rw [List.length_drop]; omega)
-                  (Or.inr ⟨by rw [List.length_drop]; omega, hrtail'⟩) hpeel
-                have hdtake : (mi_d.drop i_v.length).take (minLen_new - i_v.length)
-                    = List.replicate (minLen_new - i_v.length)
-                        ((mi_d.take i_v.length).getLastD default) := hhold.1
-                have hsplit : mi_d.take minLen_new
-                    = mi_d.take i_v.length ++ (mi_d.drop i_v.length).take (minLen_new - i_v.length) := by
-                  conv_lhs => rw [← List.take_append_drop i_v.length mi_d]
-                  rw [List.take_append, List.length_take,
-                      show min i_v.length mi_d.length = i_v.length by omega,
-                      List.take_of_length_le (show (mi_d.take i_v.length).length ≤ minLen_new by
-                        rw [List.length_take]; omega)]
-                have hgen : mi_d.take minLen_new = mi_d.take i_v.length ++
-                    List.replicate (minLen_new - i_v.length) ((mi_d.take i_v.length).getLastD default) := by
-                  rw [hsplit, hdtake]
-                have hlastval_eq : (mi_d.take minLen_new).getLastD default
-                    = (mi_d.take i_v.length).getLastD default := by
-                  rw [hgen, getLastD_append_right_dv _ _ (by
-                    intro hcontra
-                    have hlc := congrArg List.length hcontra
-                    simp at hlc
-                    omega)]
-                  have hsucc : minLen_new - i_v.length = (minLen_new - i_v.length - 1) + 1 := by omega
-                  rw [hsucc, getLastD_replicate_succ_dv]
                 have htdlen13 : (token_to_stalled_token s_t_Di s_t_ro).length = s_t_do.length :=
                   token_data_length _ _ h13
-                have hL_eq : s_t_do.length = i_v.length + tailLen1 := by
-                  rw [← htdlen13]; exact hOLDlen
+                have hn2bound : minLen_new ≤ s_t_do.length := by
+                  rw [← htdlen13, hg_eq]; omega
                 rw [hold0_eq] at h14
-                have hreplicate_split :
-                    List.replicate (s_t_do.length - i_v.length) ((mi_d.take i_v.length).getLastD default)
-                      = List.replicate (minLen_new - i_v.length) ((mi_d.take i_v.length).getLastD default) ++
-                        List.replicate (tailLen1 - (minLen_new - i_v.length))
-                          ((mi_d.take i_v.length).getLastD default) := by
-                  have hexp : s_t_do.length - i_v.length
-                      = (minLen_new - i_v.length) + (tailLen1 - (minLen_new - i_v.length)) := by omega
-                  rw [hexp, List.replicate_add]
+                have hgen : mi_d.take minLen_new = mi_d.take i_v.length ++
+                    List.replicate (minLen_new - i_v.length) ((mi_d.take i_v.length).getLastD default) :=
+                  dvr_stable'_bottleneck_stutter_take mi_d i_v mi_r h1 hbneck minLen_new hnew_mono
+                    (by rw [hs_t_Di_eq, ← hs_t_ro_eq, htdlen13]; exact hn2bound) hminLen_new_le_d
+                have hlastval_eq : (mi_d.take minLen_new).getLastD default
+                    = (mi_d.take i_v.length).getLastD default := by
+                  by_cases hgap : minLen_new = i_v.length
+                  · rw [hgap]
+                  · have hgt : i_v.length < minLen_new := lt_of_le_of_ne hnew_mono (Ne.symm hgap)
+                    rw [hgen, getLastD_append_right_dv _ _ (by
+                      intro hcontra
+                      have hlc := congrArg List.length hcontra
+                      simp at hlc
+                      omega)]
+                    have hsucc : minLen_new - i_v.length = (minLen_new - i_v.length - 1) + 1 := by omega
+                    rw [hsucc, getLastD_replicate_succ_dv]
+                have hk2eq : (minLen_new - i_v.length) + (s_t_do.length - minLen_new)
+                    = s_t_do.length - i_v.length := by omega
                 rw [hlastval_eq]
                 conv_lhs => rw [h14]
-                rw [hreplicate_split, ← List.append_assoc, ← hgen]
-                have hfin : tailLen1 - (minLen_new - i_v.length) = s_t_do.length - minLen_new := by omega
-                rw [hfin]
+                rw [hgen, List.append_assoc, ← List.replicate_add, hk2eq]
               · -- v was NOT the bottleneck: growing v doesn't change minLen
                 have hn_eq : minLen_new = minLen_old0 := by
                   rw [hminLen_new_def, hminLen_old0_def]; omega
@@ -924,124 +868,62 @@ theorem refines' : wire_top_m ⊑_{φ} h2t_t2h_buf_m := by
                 intro A x k1 k2 hk
                 refine ⟨List.replicate (k2 - k1) x, ?_⟩
                 rw [List.append_assoc, ← List.replicate_add, show k1 + (k2 - k1) = k2 by omega]
-              have hminLen_new_le_d : minLen_new ≤ mi_d.length := by rw [hminLen_new_def]; omega
-              have hminLen_new_le_r : minLen_new ≤ mi_r.length := by rw [hminLen_new_def]; omega
-              set minLen_old0 := min mi_d.length (min i_v.length mi_r.length) with hminLen_old0_def
               have hvlen0 : i_v.length ≤ mi_v.length := (strict_prefix_is_prefix _ _ hvv).length_le
+              set minLen_old0 := min mi_d.length (min i_v.length mi_r.length) with hminLen_old0_def
               by_cases hbneck : i_v.length ≤ min mi_d.length mi_r.length
-              · -- hard case: v was the old bottleneck
+              · -- hard case: v was the old bottleneck. `dvr_stable'_bottleneck_stutter_take`
+                -- (scratch.lean) gives the real `mi_d` data's stutter shape directly, up to
+                -- whichever of `s_t_do.length`/`minLen_new` is smaller.
                 have hold0_eq : minLen_old0 = i_v.length := by rw [hminLen_old0_def]; omega
                 have hnew_mono : i_v.length ≤ minLen_new := by rw [hminLen_new_def]; omega
-                have hiv_eq_take : mi_v.take i_v.length = i_v := by
-                  rw [← take_eq_of_prefix_of_le i_v mi_v (strict_prefix_is_prefix _ _ hvv)
-                    i_v.length (le_refl _)]
-                  exact List.take_of_length_le (le_refl _)
-                obtain ⟨tailLen1, heq1, hcond1⟩ :=
-                  to_tokens_stalled_tail_shape_aux i_v.length i_v mi_r mi_d rfl (by omega) h1
-                have hlen1 : (to_tokens_filled mi_d i_v mi_r false false none).length
-                    = i_v.length := by rw [to_tokens_filled_length]; omega
-                have hOLDlen : (token_to_stalled_token (to_tokens mi_d i_v mi_r) mi_r).length
-                    = i_v.length + tailLen1 := by
-                  rw [heq1, List.length_append, List.length_replicate, hlen1]
                 have hs_t_Di_eq : to_tokens mi_d i_v mi_r = s_t_Di := by rw [h12, h4]
-                rw [hs_t_Di_eq, ← hs_t_ro_eq] at hOLDlen
-                have hL_eq : s_t_do.length = i_v.length + tailLen1 := by
-                  rw [← htdlen13]; exact hOLDlen
-                have hLtotal : i_v.length + tailLen1
-                    ≤ (token_to_stalled_token Di_new s_t_ro).length := by
-                  rw [← hL_eq]; exact hLtotal_simple
+                have htokLen_eq : (token_to_stalled_token (to_tokens mi_d i_v mi_r) mi_r).length
+                    = s_t_do.length := by rw [hs_t_Di_eq, ← hs_t_ro_eq]; exact htdlen13
                 rw [hold0_eq] at h14
-                by_cases htail1 : tailLen1 = 0
-                · -- old had no stutter at all: `s_t_do` equals real `mi_d` data exactly
-                  have hstdo_eq : s_t_do = mi_d.take i_v.length := by
-                    rw [h14, show s_t_do.length - i_v.length = 0 by omega]; simp
+                have hL_ge : i_v.length ≤ s_t_do.length := by
+                  have hlc := congrArg List.length h14
+                  simp only [List.length_append, List.length_replicate, List.length_take] at hlc
+                  omega
+                by_cases hcase : s_t_do.length ≤ minLen_new
+                · -- old buffer's whole length already fits within the new real-data window
+                  have hgen : mi_d.take s_t_do.length = mi_d.take i_v.length ++
+                      List.replicate (s_t_do.length - i_v.length)
+                        ((mi_d.take i_v.length).getLastD default) :=
+                    dvr_stable'_bottleneck_stutter_take mi_d i_v mi_r h1 hbneck s_t_do.length
+                      hL_ge htokLen_eq.symm.le (by omega)
+                  have hstdo_eq : s_t_do = mi_d.take s_t_do.length := h14.trans hgen.symm
                   rw [hstdo_eq]
-                  exact (List.take_prefix_take_left hnew_mono).trans (List.prefix_append _ _)
-                · -- old does stutter: `mi_d` itself repeats the stutter value there
-                  obtain ⟨hvgl, hrgl, hrtail, -, -⟩ := hcond1 htail1
-                  have hnpos : 1 ≤ i_v.length := by
-                    rcases i_v with _ | ⟨x, xs⟩
-                    · simp at hvgl
-                    · simp
-                  have hvgl' : (mi_v.take i_v.length).getLastD false = true := by
-                    rw [hiv_eq_take]; exact hvgl
-                  have hpeel := dvr_stable'_peel mi_d mi_v mi_r i_v.length (by omega) hvlen0
-                    (by omega) hnpos hvgl' hrgl hdvr'
-                  by_cases hcase : tailLen1 ≤ minLen_new - i_v.length
-                  · -- old stutter run fully absorbed by the new real-data window
-                    have hdtake1 : (mi_d.drop i_v.length).take tailLen1
-                        = List.replicate tailLen1 ((mi_d.take i_v.length).getLastD default) :=
-                      (dvr_stable'_hold_weak (mi_d.drop i_v.length) (mi_v.drop i_v.length)
-                        (mi_r.drop i_v.length) ((mi_d.take i_v.length).getLastD default) tailLen1
-                        (by rw [List.length_drop]; omega) (by rw [List.length_drop]; omega)
-                        (Or.inr ⟨by rw [List.length_drop]; omega, hrtail⟩) hpeel).1
-                    have hsplit1 : mi_d.take (i_v.length + tailLen1)
-                        = mi_d.take i_v.length ++ (mi_d.drop i_v.length).take tailLen1 := by
-                      conv_lhs => rw [← List.take_append_drop i_v.length mi_d]
-                      rw [List.take_append, List.length_take,
-                          show min i_v.length mi_d.length = i_v.length by omega,
-                          List.take_of_length_le
-                            (show (mi_d.take i_v.length).length ≤ i_v.length + tailLen1 by
-                              rw [List.length_take]; omega),
-                          show i_v.length + tailLen1 - i_v.length = tailLen1 by omega]
-                    have hgen1 : mi_d.take (i_v.length + tailLen1) = mi_d.take i_v.length ++
-                        List.replicate tailLen1 ((mi_d.take i_v.length).getLastD default) := by
-                      rw [hsplit1, hdtake1]
-                    have hstdo_eq : s_t_do = mi_d.take (i_v.length + tailLen1) := by
-                      rw [h14, show s_t_do.length - i_v.length = tailLen1 by omega, hgen1]
-                    rw [hstdo_eq]
-                    exact (List.take_prefix_take_left (by omega : i_v.length + tailLen1 ≤ minLen_new)).trans
-                      (List.prefix_append _ _)
-                  · -- old stutter run extends past the new real-data window
-                    push Not at hcase
-                    have hj_le : minLen_new - i_v.length - 1 ≤ tailLen1 - 1 := by omega
-                    have hrtail' : (mi_r.drop i_v.length).take (minLen_new - i_v.length - 1)
-                        = List.replicate (minLen_new - i_v.length - 1) false :=
-                      take_prefix_of_replicate_false (mi_r.drop i_v.length) (tailLen1 - 1)
-                        (minLen_new - i_v.length - 1) hj_le hrtail
-                    have hdtake2 : (mi_d.drop i_v.length).take (minLen_new - i_v.length)
-                        = List.replicate (minLen_new - i_v.length)
-                            ((mi_d.take i_v.length).getLastD default) :=
-                      (dvr_stable'_hold_weak (mi_d.drop i_v.length) (mi_v.drop i_v.length)
-                        (mi_r.drop i_v.length) ((mi_d.take i_v.length).getLastD default)
-                        (minLen_new - i_v.length)
-                        (by rw [List.length_drop]; omega) (by rw [List.length_drop]; omega)
-                        (Or.inr ⟨by rw [List.length_drop]; omega, hrtail'⟩) hpeel).1
-                    have hsplit2 : mi_d.take minLen_new = mi_d.take i_v.length ++
-                        (mi_d.drop i_v.length).take (minLen_new - i_v.length) := by
-                      conv_lhs => rw [← List.take_append_drop i_v.length mi_d]
-                      rw [List.take_append, List.length_take,
-                          show min i_v.length mi_d.length = i_v.length by omega,
-                          List.take_of_length_le
-                            (show (mi_d.take i_v.length).length ≤ minLen_new by
-                              rw [List.length_take]; omega)]
-                    have hgen2 : mi_d.take minLen_new = mi_d.take i_v.length ++
-                        List.replicate (minLen_new - i_v.length)
-                          ((mi_d.take i_v.length).getLastD default) := by
-                      rw [hsplit2, hdtake2]
-                    have hlastval_eq : (mi_d.take minLen_new).getLastD default
-                        = (mi_d.take i_v.length).getLastD default := by
-                      by_cases hgap : minLen_new = i_v.length
-                      · rw [hgap]
-                      · have hgt : i_v.length < minLen_new :=
-                          lt_of_le_of_ne hnew_mono (Ne.symm hgap)
-                        rw [hgen2, getLastD_append_right_dv _ _ (by
-                          intro hcontra
-                          have hlc := congrArg List.length hcontra
-                          simp at hlc
-                          omega)]
-                        have hsucc : minLen_new - i_v.length = (minLen_new - i_v.length - 1) + 1 := by
-                          omega
-                        rw [hsucc, getLastD_replicate_succ_dv]
-                    have hk2eq : (minLen_new - i_v.length)
-                        + ((token_to_stalled_token Di_new s_t_ro).length - minLen_new)
-                        = (token_to_stalled_token Di_new s_t_ro).length - i_v.length := by omega
-                    have hle_final : tailLen1
-                        ≤ (token_to_stalled_token Di_new s_t_ro).length - i_v.length := by omega
-                    rw [h14, show s_t_do.length - i_v.length = tailLen1 by omega,
-                        hlastval_eq, hgen2, List.append_assoc, ← List.replicate_add, hk2eq]
-                    exact hrepl_prefix (mi_d.take i_v.length)
-                      ((mi_d.take i_v.length).getLastD default) tailLen1 _ hle_final
+                  exact (List.take_prefix_take_left hcase).trans (List.prefix_append _ _)
+                · -- old buffer's length extends past the new real-data window
+                  push Not at hcase
+                  have hgen : mi_d.take minLen_new = mi_d.take i_v.length ++
+                      List.replicate (minLen_new - i_v.length)
+                        ((mi_d.take i_v.length).getLastD default) :=
+                    dvr_stable'_bottleneck_stutter_take mi_d i_v mi_r h1 hbneck minLen_new
+                      hnew_mono (by rw [htokLen_eq]; omega) hminLen_new_le_d
+                  have hlastval_eq : (mi_d.take minLen_new).getLastD default
+                      = (mi_d.take i_v.length).getLastD default := by
+                    by_cases hgap : minLen_new = i_v.length
+                    · rw [hgap]
+                    · have hgt : i_v.length < minLen_new :=
+                        lt_of_le_of_ne hnew_mono (Ne.symm hgap)
+                      rw [hgen, getLastD_append_right_dv _ _ (by
+                        intro hcontra
+                        have hlc := congrArg List.length hcontra
+                        simp at hlc
+                        omega)]
+                      have hsucc : minLen_new - i_v.length = (minLen_new - i_v.length - 1) + 1 := by
+                        omega
+                      rw [hsucc, getLastD_replicate_succ_dv]
+                  have hk2eq : (minLen_new - i_v.length)
+                      + ((token_to_stalled_token Di_new s_t_ro).length - minLen_new)
+                      = (token_to_stalled_token Di_new s_t_ro).length - i_v.length := by omega
+                  have hle_final : s_t_do.length - i_v.length
+                      ≤ (token_to_stalled_token Di_new s_t_ro).length - i_v.length := by omega
+                  rw [h14, hlastval_eq, hgen, List.append_assoc, ← List.replicate_add, hk2eq]
+                  exact hrepl_prefix (mi_d.take i_v.length)
+                    ((mi_d.take i_v.length).getLastD default) (s_t_do.length - i_v.length) _
+                    hle_final
               · -- v was NOT the old bottleneck: growing v doesn't move `minLen` at all, so both
                 -- shapes share the same real prefix and only their stutter-tail lengths differ
                 have hn_eq : minLen_new = minLen_old0 := by
